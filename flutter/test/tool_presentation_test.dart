@@ -68,6 +68,12 @@ void main() {
     );
   });
 
+  test('thinking pill counts characters as thinking streams', () {
+    expect(thinkingPillLabel('', active: true), '思考中…');
+    expect(thinkingPillLabel('先看目录结构', active: true), '思考中… · 6 字');
+    expect(thinkingPillLabel('先看目录结构', active: false), '思考过程 · 6 字');
+  });
+
   test('work disclosure label merges thinking and tool counts', () {
     expect(workLabel(0, 0, 0), '');
     expect(workLabel(2, 0, 0), '思考过程 2 段');

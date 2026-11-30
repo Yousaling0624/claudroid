@@ -200,6 +200,14 @@ String toolCallLabel(int count, int errorCount) => errorCount > 0
     ? '工具调用 $count · $errorCount 个错误'
     : '工具调用 $count';
 
+/// Label for the live thinking pill. While thinking is still streaming the
+/// character count grows in place, so a long silence is visibly making
+/// progress; before the first segment arrives there is nothing to count.
+String thinkingPillLabel(String text, {required bool active}) {
+  if (!active) return '思考过程 · ${text.length} 字';
+  return text.isEmpty ? '思考中…' : '思考中… · ${text.length} 字';
+}
+
 /// Label for the unified work disclosure; both halves are optional, so a turn
 /// that only reasoned or only called tools still reads meaningfully.
 String workLabel(int thinkingCount, int toolCount, int errorCount) {

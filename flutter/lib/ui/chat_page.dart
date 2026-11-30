@@ -1832,7 +1832,7 @@ class _ThinkingPill extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  active ? '思考中…' : '思考过程 · ${text.length} 字',
+                  thinkingPillLabel(text, active: active),
                   style: AppTextStyle.caption1
                       .of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
