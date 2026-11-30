@@ -33,7 +33,6 @@ class SessionDrawer extends StatefulWidget {
     required this.onNew,
     required this.onRename,
     required this.onDelete,
-    required this.onChooseHost,
     required this.onSelectHost,
     required this.onWorkspace,
     required this.onOpenHostSettings,
@@ -55,7 +54,6 @@ class SessionDrawer extends StatefulWidget {
   final VoidCallback onNew;
   final void Function(String id, String title) onRename;
   final ValueChanged<String> onDelete;
-  final VoidCallback onChooseHost;
 
   /// Switches the app-wide current host; null means the local engine.
   final ValueChanged<String?> onSelectHost;
@@ -118,7 +116,6 @@ class _SessionDrawerState extends State<SessionDrawer> {
           children: [
             _header(context),
             _newChat(context),
-            _hostBar(context),
             Padding(
               padding: const EdgeInsets.fromLTRB(kPageInset, 12, kPageInset, 0),
               child: Container(
@@ -560,59 +557,6 @@ class _SessionDrawerState extends State<SessionDrawer> {
                     .of(context, emphasized: true)
                     .copyWith(color: scheme.onPrimaryContainer),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Names the context every row below belongs to. Tapping it opens the same
-  /// host picker as the composer, which persists the switch app-wide.
-  Widget _hostBar(BuildContext context) {
-    final scheme = context.colorScheme;
-    final host = widget.activeHost;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(kPageInset, 10, kPageInset, 0),
-      child: PressSurface(
-        fill: scheme.surfaceContainerHigh,
-        shape: AppShape.full,
-        onPressed: widget.onChooseHost,
-        padding: EdgeInsets.zero,
-        child: SizedBox(
-          height: 44,
-          child: Row(
-            children: [
-              const SizedBox(width: 12),
-              GlyphIcon(
-                host == null ? AppGlyphs.cpu : AppGlyphs.plug,
-                size: 17,
-                color: scheme.primary,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  host == null ? '本机' : host.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.footnote
-                      .of(context, emphasized: true)
-                      .copyWith(color: scheme.onSurface),
-                ),
-              ),
-              Text(
-                host == null ? '会话与设置' : host.phaseLabel,
-                style: AppTextStyle.caption2
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(width: 6),
-              GlyphIcon(
-                Glyphs.picker,
-                size: 14,
-                color: scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 12),
             ],
           ),
         ),

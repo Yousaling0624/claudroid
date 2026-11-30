@@ -14,7 +14,6 @@ import 'home_page.dart';
 import 'left_side_sheet.dart';
 import 'localizations.dart';
 import 'palette.dart';
-import 'remote_host_picker.dart';
 import 'scroll_behavior.dart';
 import 'session_drawer.dart';
 import 'settings/remote_files_page.dart';
@@ -367,48 +366,6 @@ class _Shell extends StatelessWidget {
     );
   }
 
-  /// Switching the current host is a context switch, not a per-draft choice:
-  /// the picker persists the selection and every surface re-scopes to it.
-  Future<void> _chooseHost(BuildContext context) async {
-    final current = stateListenable.value;
-    final choice = await showRemoteHostPicker(
-      context,
-      hosts: current.hosts,
-      currentHostId: current.hosts.defaultHostId,
-    );
-    if (choice == null || !context.mounted) return;
-    switch (choice.intent) {
-      case RemoteHostPickerIntent.configureLocal:
-        _openSettings(context, destination: SettingsDestination.engine);
-      case RemoteHostPickerIntent.configureHost:
-        final hostId = choice.hostId;
-        if (hostId != null) {
-          _openSettings(
-            context,
-            destination: SettingsDestination.remoteHosts,
-            remoteHostId: hostId,
-          );
-        }
-      case RemoteHostPickerIntent.addHost:
-        final host = await BaseNavigator.push<RemoteHost>(
-          context,
-          SettingsPage(
-            bridge: bridge,
-            stateListenable: stateListenable,
-            onUpdateSettings: onUpdateSettings,
-            onToast: onToast,
-            destination: SettingsDestination.remoteHosts,
-            pairRemoteHost: true,
-          ),
-        );
-        if (host == null || !context.mounted) return;
-        await onSelectHost(host.id);
-        onToast('已添加并切换到「${host.displayName}」');
-      case null:
-        await onSelectHost(choice.hostId);
-    }
-  }
-
   void _openDrawer(BuildContext context) {
     showLeftSideSheet<void>(
       context: context,
@@ -431,10 +388,6 @@ class _Shell extends StatelessWidget {
         },
         onRename: onRenameSession,
         onDelete: onDeleteSession,
-        onChooseHost: () {
-          Navigator.of(sheetContext).pop();
-          _chooseHost(context);
-        },
         onSelectHost: (hostId) {
           Navigator.of(sheetContext).pop();
           unawaited(onSelectHost(hostId));

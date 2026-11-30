@@ -12,13 +12,9 @@ import 'package:prism_ui/prism_ui.dart';
 /// press keeps the shortcut into the current executor's settings page.
 void main() {
   testWidgets('tapping the local footer opens the host menu', (tester) async {
-    var picks = 0;
     var settings = 0;
     await tester.pumpWidget(
-      _harness(
-        onChooseHost: () => picks++,
-        onSettings: (_) => settings++,
-      ),
+      _harness(onSettings: (_) => settings++),
     );
 
     await tester.tap(find.text('引擎状态'));
@@ -26,7 +22,6 @@ void main() {
 
     expect(find.byType(PopupMenu), findsOneWidget);
     expect(find.text('开发机'), findsOneWidget);
-    expect(picks, 0);
     expect(settings, 0);
   });
 
@@ -50,12 +45,8 @@ void main() {
     tester,
   ) async {
     SettingsDestination? destination;
-    var picks = 0;
     await tester.pumpWidget(
-      _harness(
-        onChooseHost: () => picks++,
-        onSettings: (value) => destination = value,
-      ),
+      _harness(onSettings: (value) => destination = value),
     );
 
     await tester.longPress(find.text('引擎状态'));
@@ -63,7 +54,6 @@ void main() {
 
     expect(destination, SettingsDestination.engine);
     expect(find.byType(PopupMenu), findsNothing);
-    expect(picks, 0);
   });
 
   testWidgets('the remote footer menu offers the local engine too', (
@@ -89,11 +79,9 @@ void main() {
     tester,
   ) async {
     String? opened;
-    var picks = 0;
     await tester.pumpWidget(
       _harness(
         activeHost: _host,
-        onChooseHost: () => picks++,
         onOpenHostSettings: (id) => opened = id,
       ),
     );
@@ -103,7 +91,6 @@ void main() {
 
     expect(opened, _host.id);
     expect(find.byType(PopupMenu), findsNothing);
-    expect(picks, 0);
   });
 }
 
@@ -115,7 +102,6 @@ const _host = RemoteHost(
 
 Widget _harness({
   RemoteHost? activeHost,
-  VoidCallback? onChooseHost,
   ValueChanged<String?>? onSelectHost,
   ValueChanged<String>? onOpenHostSettings,
   ValueChanged<SettingsDestination>? onSettings,
@@ -133,7 +119,6 @@ Widget _harness({
       onNew: () {},
       onRename: (_, _) {},
       onDelete: (_) {},
-      onChooseHost: onChooseHost ?? () {},
       onSelectHost: onSelectHost ?? (_) {},
       onWorkspace: () {},
       onOpenHostSettings: onOpenHostSettings ?? (_) {},
