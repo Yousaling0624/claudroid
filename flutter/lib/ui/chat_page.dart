@@ -1395,12 +1395,17 @@ class _UserBubble extends StatelessWidget {
                           size: 54,
                           padding: EdgeInsets.only(bottom: hasBody ? 8 : 0),
                         ),
+                      // prism 的 SelectableText 是只读 TextField，会撑满可用宽度，
+                      // 短消息的气泡就会显得过长。Text + SelectionArea 同样可选中，
+                      // 但按文字实际宽度排版，气泡随之收缩。
                       if (hasBody)
-                        SelectableText(
-                          text,
-                          contextMenuBuilder: appEditableTextMenu,
-                          style: context.listTitleStyle.copyWith(
-                            color: scheme.onSurface,
+                        SelectionArea(
+                          contextMenuBuilder: appSelectionMenu,
+                          child: Text(
+                            text,
+                            style: context.listTitleStyle.copyWith(
+                              color: scheme.onSurface,
+                            ),
                           ),
                         ),
                     ],
