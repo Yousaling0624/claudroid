@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -5,10 +7,13 @@ import 'package:prism_ui/prism_ui.dart';
 
 import 'glass_controls.dart';
 
-/// The page chrome: a static, page-colored header with the leading control,
-/// title and actions on one row. The backdrop stays still so scrolled content
-/// never reads through the title, while the bar's icon buttons sit on liquid
-/// glass — the material FlClash gives its chrome, and what makes the menu,
+/// The page chrome: a frosted, page-tinted header with the leading control,
+/// title and actions on one row. A backdrop blur turns scrolled content
+/// passing under the bar into a soft colour block instead of sharp text, and
+/// the page tint keeps the title legible over it; the tint fades out at the
+/// bar's foot. This is the app's only hand-built backdrop blur — popups and
+/// sheets keep prism_ui's own glass. The bar's icon buttons sit on liquid
+/// glass, the material FlClash gives its chrome, and what makes the menu,
 /// search and new-chat keys read as controls instead of loose glyphs.
 ///
 /// `preferredSize` stays 72/48 so [PrismScaffold]'s body padding and every
@@ -109,19 +114,29 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
       context,
       Stack(
         children: [
-          // A still scrim over the whole bar: titles stay legible while the
-          // transcript scrolls beneath, and nothing shows through the gaps the
-          // old glass capsules left. The last few dp fade out so the boundary
-          // has no hard edge.
+          // Frosted scrim over the whole bar, status bar included: the blur
+          // softens whatever scrolls beneath, the translucent page tint keeps
+          // the title and icons readable, and the tint's last few dp fade out
+          // so the bar's foot has no hard edge. The clip keeps the backdrop
+          // filter from sampling outside the bar.
           Positioned.fill(
             child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [page, page, page.withValues(alpha: 0)],
-                    stops: const [0, 0.84, 1],
+              child: ClipRect(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          page.withValues(alpha: 0.74),
+                          page.withValues(alpha: 0.74),
+                          page.withValues(alpha: 0),
+                        ],
+                        stops: const [0, 0.84, 1],
+                      ),
+                    ),
                   ),
                 ),
               ),

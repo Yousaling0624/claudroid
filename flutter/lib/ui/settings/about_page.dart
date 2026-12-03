@@ -32,7 +32,6 @@ class AboutPage extends StatelessWidget {
       builder: (context) => [
         _aboutSection(context),
         _diagnosticsSection(context),
-        const SettingsNote(text: '接口、模型与引擎都在这台设备上；改动即时保存。'),
       ],
     );
   }

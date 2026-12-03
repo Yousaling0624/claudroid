@@ -114,7 +114,7 @@ class _SettingsPageState extends State<SettingsPage> {
       title: '设置',
       listenable: _controller,
       builder: (context) => [
-        if (activeHost != null) ...[
+        if (activeHost != null)
           SettingsGroup(
             title: '当前主机',
             first: true,
@@ -133,12 +133,6 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ],
           ),
-          const SettingsNote(
-            text: '会话历史只显示这台主机；切回「本机」后才显示手机上的会话。'
-                '远程执行使用主机自己的 Claude 登录、模型和权限设置，'
-                '下面的本机服务与引擎配置不会发送到主机。',
-          ),
-        ],
         SettingsGroup(
           title: activeHost == null ? '模型与引擎' : '本机模型与引擎',
           first: activeHost == null,
@@ -232,11 +226,6 @@ class _SettingsPageState extends State<SettingsPage> {
               pageBuilder: (_) => AboutPage(controller: _controller),
             ),
           ],
-        ),
-        SettingsNote(
-          text: activeHost == null
-              ? '所有设置保存在本机，改动即时生效。'
-              : '外观、备份等应用设置保存在本机；执行相关设置跟随当前主机。',
         ),
       ],
     );

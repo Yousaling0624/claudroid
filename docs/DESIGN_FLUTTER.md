@@ -28,7 +28,7 @@
 
 | 需要什么 | 用 prism_ui 的 |
 | --- | --- |
-| 页面骨架、顶栏 | `PrismScaffold`；`bar` 用 `scaffold_bar.dart` 的 `ClaudroidBar`（静态页面色背板，图标键由内部 `TonalButtonTheme` 给玻璃胶囊），**不要**直接用 `ScaffoldBar` |
+| 页面骨架、顶栏 | `PrismScaffold`；`bar` 用 `scaffold_bar.dart` 的 `ClaudroidBar`（磨砂玻璃背板：半透明页面色 + 高斯模糊，图标键由内部 `TonalButtonTheme` 给玻璃胶囊），**不要**直接用 `ScaffoldBar` |
 | 容器 | `Surface`（`SurfaceLevel.page` / `.card` 取色） |
 | 设置项列表 | `SettingsSection` / `SettingsCard` / `SettingsRow`；根页用 `SettingsGroup` + `SettingsEntryRow` |
 | 分组行间距 | `ItemPosition.get(index, length)` 或 `ItemPositionProvider` |
@@ -98,16 +98,17 @@ const kSeedColor = Color(0xFFD97757); // 与 ui/theme/Theme.kt 的 orange 同值
 ## 3. 材质与动画
 
 - `PrismApp(liquidGlass: LiquidGlassQuality.standard)`：液态玻璃统一在这个层级开，
-  组件侧不单独配。**顶栏背板保持静态页面色**（整条 bar 覆盖，末尾约 16% 高度淡出），
-  滚动内容不会透过标题；但顶栏里的图标按钮由 `ClaudroidBar` 统一包在
-  `TonalButtonTheme(glass: LiquidGlassScope.of(context), size: TonalButtonSize.bar)`
+  组件侧不单独配。**顶栏背板是磨砂玻璃**（整条 bar 含状态栏覆盖，半透明页面色 +
+  `BackdropFilter` 高斯模糊，sigma 约 24），滚动内容从标题下方透出模糊色块，而不是清晰
+  文字；背板底边约 16% 高度让色块淡出，不出现硬边。顶栏里的图标按钮由 `ClaudroidBar`
+  统一包在 `TonalButtonTheme(glass: LiquidGlassScope.of(context), size: TonalButtonSize.bar)`
   里，菜单、搜索、返回、新建等键都是液态玻璃胶囊（与 FlClash 一致）。文本类动作（模型键）
   不受这个主题影响，仍是纯文字。玻璃同时用于聊天输入框（单个胶囊，内部按钮不叠 pane）
   和页面主操作按钮（`GlassTonalButton`）。无 `LiquidGlassScope` 时这些按钮降级为
   `raisedSurface` 填充。
 - 顶栏 `preferredSize` 必须保持 72dp（compact sheet 48dp），否则 `contentTopPadding`
-  会算错；静态背板让滚动内容从标题下方干净地滑过，就是设置页标题不跟着列表移动的
-  实现方式。
+  会算错；磨砂背板随 bar 一起覆盖状态栏与工具栏，标题固定在模糊色块上，只有它下面的
+  列表内容会移动。
 - **动作材质词汇**（同类操作必须同一个组件）：
 
   | 角色 | 组件 | 材质 |
@@ -123,7 +124,8 @@ const kSeedColor = Color(0xFFD97757); // 与 ui/theme/Theme.kt 的 orange 同值
   `showLeftSideSheet` 的 `PopupRoute`，复用 `SideSheet` 与 `SheetCoverRouteMixin`。
   对话框统一走 `dialog_motion.dart` 的 `showClaudroidDialog`：280ms 从 +10dp 上浮到 0、
   0.96→1 微缩放并玻璃淡入，退出 180ms；prism 的玻璃遮罩与 `AlertDialog` 表面不变。
-  **不要手写** `AnimatedOpacity` / `BackdropFilter`。
+  **不要手写** `AnimatedOpacity` / `BackdropFilter` —— 唯一例外是 `ClaudroidBar` 的
+  顶栏磨砂背板；弹层与抽屉仍用 prism_ui 自带玻璃。
 - 动效时长统一走 `context.motionDuration`，无障碍「减少动效」打开时它自动归零；
   `context.disableAnimations` 可作显式判断。**不要**写死 `Duration(milliseconds: …)`。
 - 液态玻璃按钮的长按拖动形变由 `glass_controls.dart` 的 `LiquidGlassMorph` 提供，
@@ -167,7 +169,7 @@ const kSeedColor = Color(0xFFD97757); // 与 ui/theme/Theme.kt 的 orange 同值
 | 设置分区说明 | `AppTextStyle.subheadline`（15、行高 1.5、`onSurfaceVariant`） |
 | 设置项主文本 | `context.listTitleStyle`（body 17、`onSurface`） |
 | 设置项行尾值 | `context.listSubtitleStyle`（subheadline 15、`onSurfaceVariant`） |
-| 说明/脚注 | `AppTextStyle.footnote`；设置页的提示与错误用 `SettingsNote`（subheadline 15、行高 1.45） |
+| 说明/脚注 | `AppTextStyle.footnote`；设置页的提示与错误用 `SettingsNote`（footnote 13、行高 1.45） |
 | 卡片头 | `context.cardHeaderStyle` |
 
 列表行的高度、内边距由共享的 `SettingsRow` 统一给（最小 58dp、左右 16dp），不要逐行覆写 ——
@@ -280,9 +282,11 @@ FlClash 的观感来自这些统一的行高。
   （用户要求「去除所有说明文字来降低行长」）。
 - 选择框右边缘对齐按钮右边缘，宽度受控（不要撑满整行）。
 - 开关用 `SettingsSwitchRow`，纯展示用 `SettingsInfoRow`，提示/错误用 `SettingsNote`
-  （`subheadline` 15 / 行高 1.45；错误仍用 `error` 色）。
-- 根设置页保留 `SettingsGroup` + `SettingsEntryRow` 的图标徽章入口结构，不做结构重做；
-  只让它的脚注/说明改用新的 `SettingsNote` 样式。
+  （`footnote` 13 / 行高 1.45；错误仍用 `error` 色）。页面级说明注释不再保留：
+  `SettingsNote` 只承载功能性提示（错误、状态、警告、安全说明），并以三级字号呈现，
+  即使是必须显示的说明也不会读成正文。
+- 根设置页保留 `SettingsGroup` + `SettingsEntryRow` 的图标徽章入口结构，不做结构重做，
+  也不放页面级说明注释；需要解释的行为放在对应二级页的功能性提示里。
 - 从外部快捷入口进设置时用 `SettingsDestination` 深链，不再先落根页：模型菜单的
   「接口与模型…」直接打开服务与模型页，首页引擎提示与抽屉引擎胶囊直接打开引擎页；
   只有 `/settings` 与抽屉齿轮按钮进根页。

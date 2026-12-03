@@ -649,6 +649,9 @@ class SettingsValueButton extends StatelessWidget {
   }
 }
 
+/// A functional note under a settings section: an error, a status, a warning
+/// or a safety hint. It uses the third text tier so it reads as a caption, not
+/// as body copy; pure page-level explanations do not belong here at all.
 class SettingsNote extends StatelessWidget {
   const SettingsNote({super.key, required this.text, this.isError = false});
 
@@ -662,7 +665,7 @@ class SettingsNote extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(kPageInset, 8, kPageInset, 10),
       child: Text(
         text,
-        style: AppTextStyle.subheadline.of(context).copyWith(
+        style: AppTextStyle.footnote.of(context).copyWith(
               color: isError ? scheme.error : scheme.onSurfaceVariant,
               height: 1.45,
             ),
