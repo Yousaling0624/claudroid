@@ -166,10 +166,10 @@ const kSeedColor = Color(0xFFD97757); // 与 ui/theme/Theme.kt 的 orange 同值
 | --- | --- |
 | 页面标题、品牌 | `AppTextStyle.headline` |
 | 设置二级页分区标题 | `AppTextStyle.title3` 强调字重（20/25、w700、`onSurface`） |
-| 设置分区说明 | `AppTextStyle.subheadline`（15、行高 1.5、`onSurfaceVariant`） |
+| 设置分区说明 | `AppTextStyle.footnote`（13、行高 1.45、`onSurfaceVariant.opacity80`） |
 | 设置项主文本 | `context.listTitleStyle`（body 17、`onSurface`） |
 | 设置项行尾值 | `context.listSubtitleStyle`（subheadline 15、`onSurfaceVariant`） |
-| 说明/脚注 | `AppTextStyle.footnote`；设置页的提示与错误用 `SettingsNote`（footnote 13、行高 1.45） |
+| 说明/脚注 | `AppTextStyle.footnote`；设置页的提示与错误用 `SettingsNote`（footnote 13、行高 1.45、`onSurfaceVariant.opacity80`；错误用 `error` 色） |
 | 卡片头 | `context.cardHeaderStyle` |
 
 列表行的高度、内边距由共享的 `SettingsRow` 统一给（最小 58dp、左右 16dp），不要逐行覆写 ——
@@ -271,9 +271,9 @@ FlClash 的观感来自这些统一的行高。
   与分组卡片一起构成参考稿的层级。二级页也复用同一个居中标题，标题始终固定在顶栏。
 - **二级页**用共享的 `SettingsSection`：`AppTextStyle.title3`（20/25、w700、`onSurface`）的
   分区标题与 `kPageInset` 左对齐；首块距顶栏约 20，后续分区上间距约 36。分区说明紧跟标题
-  （`subheadline` 15 / 行高 1.5 / `onSurfaceVariant`，距标题 6、距卡片 12）——原来的 footer
-  文案就是这段说明，不再落在卡片之后。`SettingsNote` 放进 `items` 时会被抬到卡片下方，
-  作为分区级提示，不混进设置行。
+  （`footnote` 13 / 行高 1.45 / `onSurfaceVariant.opacity80`，距标题 6、距卡片 12）——
+  原来的 footer 文案就是这段说明，不再落在卡片之后。`SettingsNote` 放进 `items` 时会被
+  抬到卡片下方，作为分区级提示，不混进设置行。
 - 分区卡片由 `SettingsCard` 统一画出：`surfaceBright` 填充、约 20 圆角、`outlineVariant`
   低透明度描边；行由 `SettingsRow`（内部 `ListRow`）组成，左右内边距 16、最小高度 58，
   行标题 `body` 17 `onSurface`，行尾值 `subheadline` 15 `onSurfaceVariant`。发丝分隔线
@@ -282,11 +282,11 @@ FlClash 的观感来自这些统一的行高。
   （用户要求「去除所有说明文字来降低行长」）。
 - 选择框右边缘对齐按钮右边缘，宽度受控（不要撑满整行）。
 - 开关用 `SettingsSwitchRow`，纯展示用 `SettingsInfoRow`，提示/错误用 `SettingsNote`
-  （`footnote` 13 / 行高 1.45；错误仍用 `error` 色）。页面级说明注释不再保留：
-  `SettingsNote` 只承载功能性提示（错误、状态、警告、安全说明），并以三级字号呈现，
-  即使是必须显示的说明也不会读成正文。
-- 根设置页保留 `SettingsGroup` + `SettingsEntryRow` 的图标徽章入口结构，不做结构重做，
-  也不放页面级说明注释；需要解释的行为放在对应二级页的功能性提示里。
+  （`footnote` 13 / 行高 1.45 / `onSurfaceVariant.opacity80`；错误仍用 `error` 色）。
+  注释一律用小号浅色，而不是正文字号：必要的页面级上下文可以保留（例如根页「当前主机」
+  下方说明会话历史跟随主机的注释），但不再读成正文。
+- 根设置页保留 `SettingsGroup` + `SettingsEntryRow` 的图标徽章入口结构，不做结构重做；
+  必要的主机上下文用 `SettingsNote` 的小号浅色注释说明。
 - 从外部快捷入口进设置时用 `SettingsDestination` 深链，不再先落根页：模型菜单的
   「接口与模型…」直接打开服务与模型页，首页引擎提示与抽屉引擎胶囊直接打开引擎页；
   只有 `/settings` 与抽屉齿轮按钮进根页。

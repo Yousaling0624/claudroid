@@ -121,9 +121,10 @@ class SettingsSection extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   description,
-                  style: AppTextStyle.subheadline
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+                  style: AppTextStyle.footnote.of(context).copyWith(
+                    color: scheme.onSurfaceVariant.opacity80,
+                    height: 1.45,
+                  ),
                 ),
               ],
               if (rows.isNotEmpty) ...[
@@ -650,8 +651,8 @@ class SettingsValueButton extends StatelessWidget {
 }
 
 /// A functional note under a settings section: an error, a status, a warning
-/// or a safety hint. It uses the third text tier so it reads as a caption, not
-/// as body copy; pure page-level explanations do not belong here at all.
+/// or a safety hint. It uses the third text tier and a lighter ink so it reads
+/// as a caption, never as body copy; only errors keep the full error colour.
 class SettingsNote extends StatelessWidget {
   const SettingsNote({super.key, required this.text, this.isError = false});
 
@@ -666,7 +667,7 @@ class SettingsNote extends StatelessWidget {
       child: Text(
         text,
         style: AppTextStyle.footnote.of(context).copyWith(
-              color: isError ? scheme.error : scheme.onSurfaceVariant,
+              color: isError ? scheme.error : scheme.onSurfaceVariant.opacity80,
               height: 1.45,
             ),
       ),
