@@ -47,11 +47,12 @@ class BackupPage extends StatelessWidget {
   Widget _statusSection(BuildContext context) {
     final status = _backup.status;
     final working = status.working;
-    return generateSection(
+    return SettingsSection(
       title: '状态',
+      first: true,
       items: [
         if (working) ...[
-          DecorationListItem(
+          SettingsRow(
             title: Text(
               status.stage.isEmpty
                   ? '正在${backupActionLabel(status.action)}…'
@@ -63,9 +64,10 @@ class BackupPage extends StatelessWidget {
               style: context.listCaptionStyle,
             ),
           ),
-          DecorationListItem(
+          SettingsRow(
             title: LinearProgressIndicator(value: status.fraction),
-            minVerticalPadding: 4,
+            minHeight: 0,
+            minVerticalPadding: 8,
           ),
           SettingsActionRow(
             label: '取消当前操作',
@@ -111,9 +113,9 @@ class BackupPage extends StatelessWidget {
 
   Widget _targetSection(BuildContext context) {
     final config = _backup.config;
-    return generateSection(
+    return SettingsSection(
       title: '同步目标',
-      footer: '备份包含所有工作区文件、会话历史与设置；不含 API Key 与额外环境变量。',
+      description: '备份包含所有工作区文件、会话历史与设置；不含 API Key 与额外环境变量。',
       items: [
         SettingsPickerRow<BackupTargetKind>(
           label: '目标',
@@ -372,9 +374,9 @@ class BackupPage extends StatelessWidget {
     final auto = config.auto;
     final warning = autoBackupWarning(config);
     final active = _backup.active;
-    return generateSection(
+    return SettingsSection(
       title: '自动备份',
-      footer: '联网时会在后台自动上传；任务或终端运行时会跳过当轮，'
+      description: '联网时会在后台自动上传；任务或终端运行时会跳过当轮，'
           '失败不弹通知，下个周期继续重试。'
           '系统省电策略可能延后执行；应用被强行停止后，要重新打开应用才会恢复。',
       items: [
@@ -408,11 +410,11 @@ class BackupPage extends StatelessWidget {
     final active = _backup.active;
     final ready = _backup.cloudReady;
     final requirement = _backup.requirementText;
-    return generateSection(
+    return SettingsSection(
       title: '云端操作',
       items: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: Row(
             children: [
               Expanded(
@@ -486,9 +488,9 @@ class BackupPage extends StatelessWidget {
 
   Widget _localSection(BuildContext context) {
     final active = _backup.active;
-    return generateSection(
+    return SettingsSection(
       title: '本地文件',
-      footer: '导出由系统选择保存位置；导入同样只合并数据，不覆盖本机已有文件。',
+      description: '导出由系统选择保存位置；导入同样只合并数据，不覆盖本机已有文件。',
       items: [
         SettingsActionRow(
           label: '导出备份文件',
@@ -534,9 +536,9 @@ class BackupPage extends StatelessWidget {
   // -- notes ----------------------------------------------------------------
 
   Widget _notesSection(BuildContext context) {
-    return generateSection(
+    return const SettingsSection(
       title: '说明',
-      items: const [
+      items: [
         SettingsNote(
           text: '恢复是安全合并：备份里没有的本机会话与文件保持不动，'
               '工作区文件已存在则跳过。',

@@ -18,9 +18,10 @@ class AppearancePage extends StatelessWidget {
       title: '外观',
       listenable: controller,
       builder: (context) => [
-        generateSection(
+        SettingsSection(
           title: '主题模式',
-          footer: '跟随系统会随 Android 的深色模式切换。',
+          first: true,
+          description: '跟随系统会随 Android 的深色模式切换。',
           items: [
             _ThemeCards(
               value: mode,

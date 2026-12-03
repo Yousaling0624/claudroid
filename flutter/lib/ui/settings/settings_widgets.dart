@@ -67,6 +67,173 @@ class SettingsScaffold extends StatelessWidget {
   }
 }
 
+/// One subpage section: a large title, its explanation, then a single rounded
+/// card of rows.
+///
+/// The footer text that used to sit after the card now opens the section, so
+/// the explanation reads before the settings it talks about. A [SettingsNote]
+/// passed among [items] is lifted below the card: notes describe the section
+/// as a whole and should not read as another setting row.
+class SettingsSection extends StatelessWidget {
+  const SettingsSection({
+    super.key,
+    required this.title,
+    this.description,
+    this.items = const [],
+    this.first = false,
+  });
+
+  final String title;
+  final String? description;
+  final List<Widget> items;
+
+  /// The first section sits close under the bar; later ones get a wider break.
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final description = this.description;
+    final rows = <Widget>[];
+    final notes = <Widget>[];
+    for (final item in items) {
+      (item is SettingsNote ? notes : rows).add(item);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: kPageInset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: first ? 8 : 36),
+              Text(
+                title,
+                style: AppTextStyle.title3
+                    .of(context)
+                    .copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                    ),
+              ),
+              if (description != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  description,
+                  style: AppTextStyle.subheadline
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+                ),
+              ],
+              if (rows.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SettingsCard(children: rows),
+              ],
+            ],
+          ),
+        ),
+        for (final note in notes) note,
+      ],
+    );
+  }
+}
+
+/// The rounded paper card shared by settings sections and one-off lists.
+///
+/// Rows carry no background of their own; this card does, so a section reads
+/// as one object instead of a stack of tiles. The hairline sits inside the
+/// card and in from both edges.
+class SettingsCard extends StatelessWidget {
+  const SettingsCard({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final radius = BorderRadius.circular(AppCorner.lg);
+    final divider = scheme.outlineVariant.withValues(alpha: 0.6);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceBright,
+        borderRadius: radius,
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var index = 0; index < children.length; index++) ...[
+              if (index > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: kPageInset),
+                  child: SizedBox(height: 1, child: ColoredBox(color: divider)),
+                ),
+              children[index],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A row inside a section card: title on the left, an optional subtitle, and
+/// the live value or action on the right.
+///
+/// Presses belong to the row itself rather than to another card, so the ink
+/// spans the full width of the grouped list.
+class SettingsRow extends StatelessWidget {
+  const SettingsRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onPressed,
+    this.invalid = false,
+    this.contentPadding = const EdgeInsets.symmetric(horizontal: kPageInset),
+    this.minHeight = 58,
+    this.minVerticalPadding = 12,
+  });
+
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onPressed;
+
+  /// An error row tints its fill; the card still owns the radius.
+  final bool invalid;
+
+  final EdgeInsetsGeometry contentPadding;
+  final double minHeight;
+  final double minVerticalPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final content = ListRow(
+      padding: contentPadding,
+      minHeight: minHeight,
+      minVerticalPadding: minVerticalPadding,
+      title: title,
+      subtitle: subtitle,
+      trailing: trailing,
+    );
+    final surface = onPressed == null
+        ? content
+        : PressSurface(
+            fill: const Color(0x00000000),
+            shape: AppShape.none,
+            onPressed: onPressed,
+            child: content,
+          );
+    if (!invalid) return surface;
+    return ColoredBox(color: scheme.errorContainer, child: surface);
+  }
+}
+
 /// A settings hub section: a quiet header, then one rounded card holding the
 /// rows. The hub deliberately leaves FlClash's flush list behind — the card
 /// carries the grouping, so the rows can breathe and lead with a tinted glyph
@@ -179,7 +346,7 @@ class SettingsEntryRow extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyle.callout.of(context),
+                style: context.listTitleStyle,
               ),
             ),
             if (value != null && value.isNotEmpty) ...[
@@ -191,9 +358,7 @@ class SettingsEntryRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
-                  style: AppTextStyle.footnote
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
+                  style: context.listSubtitleStyle,
                 ),
               ),
             ],
@@ -272,7 +437,7 @@ class _SettingsPickerRowState<T> extends State<SettingsPickerRow<T>> {
     if (!widget.enabled) {
       return SettingsInfoRow(label: widget.label, value: widget.value);
     }
-    return DecorationListItem(
+    return SettingsRow(
       title: Text(widget.label),
       onPressed: () => _open?.call(),
       trailing: PopupAnchor(
@@ -305,7 +470,7 @@ class SettingsValueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecorationListItem(
+    return SettingsRow(
       title: Text(label),
       onPressed: onPressed,
       trailing: SettingsValueButton(
@@ -337,7 +502,7 @@ class SettingsActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
-    return DecorationListItem(
+    return SettingsRow(
       title: Text(label),
       onPressed: onPressed,
       trailing: busy
@@ -370,13 +535,13 @@ class SettingsCopyRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
-    return DecorationListItem(
+    return SettingsRow(
       title: Text(label),
       onPressed: onPressed,
       subtitle: SelectableText(
         value,
         contextMenuBuilder: appEditableTextMenu,
-        style: context.listCaptionStyle.copyWith(
+        style: context.listSubtitleStyle.copyWith(
           fontFamily: 'monospace',
           height: 1.35,
         ),
@@ -407,7 +572,7 @@ class SettingsSwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onChanged = this.onChanged;
-    return DecorationListItem(
+    return SettingsRow(
       title: Text(label),
       onPressed: onChanged == null ? null : () => onChanged(!value),
       trailing: Switch(
@@ -427,7 +592,7 @@ class SettingsInfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecorationListItem(
+    return SettingsRow(
       title: Text(label),
       trailing: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 180),
@@ -463,7 +628,7 @@ class SettingsValueButton extends StatelessWidget {
       onPressed: onPressed,
       style: ButtonStyle.from(
         foregroundColor: context.colorScheme.onSurfaceVariant,
-        textStyle: context.listTitleStyle,
+        textStyle: context.listSubtitleStyle,
         padding: const EdgeInsets.symmetric(horizontal: 8),
       ),
       child: Row(
@@ -497,11 +662,9 @@ class SettingsNote extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(kPageInset, 8, kPageInset, 10),
       child: Text(
         text,
-        style: AppTextStyle.caption1
-            .of(context)
-            .copyWith(
+        style: AppTextStyle.subheadline.of(context).copyWith(
               color: isError ? scheme.error : scheme.onSurfaceVariant,
-              height: 1.4,
+              height: 1.45,
             ),
       ),
     );

@@ -233,7 +233,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         ),
-        ListFooter(
+        SettingsNote(
           text: activeHost == null
               ? '所有设置保存在本机，改动即时生效。'
               : '外观、备份等应用设置保存在本机；执行相关设置跟随当前主机。',

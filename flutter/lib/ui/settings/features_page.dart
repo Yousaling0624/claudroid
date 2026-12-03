@@ -34,9 +34,10 @@ class FeaturesPage extends StatelessWidget {
 
   Widget _switchesSection(BuildContext context) {
     final settings = controller.settings;
-    return generateSection(
+    return SettingsSection(
       title: '功能开关',
-      footer: '实验功能可能随时变动；切换后对新会话生效。',
+      first: true,
+      description: '实验功能可能随时变动；切换后对新会话生效。',
       items: [
         for (final entry in featureFlagDefaults.entries)
           SettingsSwitchRow(
@@ -50,7 +51,7 @@ class FeaturesPage extends StatelessWidget {
 
   Widget _modelsSection(BuildContext context) {
     final settings = controller.settings;
-    return generateSection(
+    return SettingsSection(
       title: '模型与推理',
       items: [
         SettingsPickerRow<String>(

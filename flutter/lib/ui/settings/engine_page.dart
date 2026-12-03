@@ -53,7 +53,7 @@ class EnginePage extends StatelessWidget {
       title: 'Claude Code 引擎',
       listenable: controller,
       builder: (context) => [
-        _statusSection(context),
+        _statusSection(context, first: true),
         _runOptionsSection(context),
         _networkSection(context),
         _maintenanceSection(context),
@@ -63,14 +63,15 @@ class EnginePage extends StatelessWidget {
     );
   }
 
-  Widget _statusSection(BuildContext context) {
+  Widget _statusSection(BuildContext context, {required bool first}) {
     final engine = controller.engine;
     final working = engine.phase == 'Working';
-    return generateSection(
+    return SettingsSection(
       title: '状态',
+      first: first,
       items: [
         if (working)
-          DecorationListItem(
+          SettingsRow(
             title: Text(engine.stage.isEmpty ? '正在准备引擎…' : engine.stage),
             subtitle: engine.detail.isEmpty ? null : Text(engine.detail),
             trailing: Text(
@@ -79,16 +80,17 @@ class EnginePage extends StatelessWidget {
             ),
           ),
         if (working)
-          DecorationListItem(
+          SettingsRow(
             title: LinearProgressIndicator(value: engine.fraction),
-            minVerticalPadding: 4,
+            minHeight: 0,
+            minVerticalPadding: 8,
           ),
         SettingsInfoRow(label: '已安装', value: engine.installedVersion ?? '未安装'),
         SettingsInfoRow(label: '官方最新', value: engine.latestVersion ?? '未知'),
         if (engine.installedVersion != null &&
             engine.latestVersion != null &&
             engine.latestVersion != engine.installedVersion)
-          DecorationListItem(
+          SettingsRow(
             title: const Text('有可用更新'),
             trailing: TonalChip(
               label: '可更新',
@@ -120,9 +122,9 @@ class EnginePage extends StatelessWidget {
 
   Widget _runOptionsSection(BuildContext context) {
     final settings = controller.settings;
-    return generateSection(
+    return SettingsSection(
       title: '运行选项',
-      footer: '远程主机的权限模式在「设置 → 远程主机 → 该主机」里单独选择。',
+      description: '远程主机的权限模式在「设置 → 远程主机 → 该主机」里单独选择。',
       items: [
         SettingsPickerRow<String>(
           label: '引擎模式',
@@ -161,9 +163,9 @@ class EnginePage extends StatelessWidget {
 
   Widget _networkSection(BuildContext context) {
     final proxy = controller.settings.str('networkProxy');
-    return generateSection(
+    return SettingsSection(
       title: '网络',
-      footer: '留空自动使用系统代理。Clash 等按应用分流的 VPN 不会覆盖本应用：'
+      description: '留空自动使用系统代理。Clash 等按应用分流的 VPN 不会覆盖本应用：'
           '把本应用加入 VPN 的分流列表，或在这里填它的 HTTP 代理端口'
           '（Clash 默认 7890）。仅支持 HTTP/HTTPS。',
       items: [
@@ -200,11 +202,11 @@ class EnginePage extends StatelessWidget {
     final working = engine.phase == 'Working';
     final busy = controller.busy;
     final action = enginePrimaryAction(engine);
-    return generateSection(
+    return SettingsSection(
       title: '维护',
       items: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: Row(
             children: [
               Expanded(
@@ -270,10 +272,10 @@ class EnginePage extends StatelessWidget {
 
   Widget _dangerSection(BuildContext context) {
     final busy = controller.busy;
-    return generateSection(
+    return SettingsSection(
       title: '危险操作',
       items: [
-        DecorationListItem(
+        SettingsRow(
           title: const Text('卸载引擎'),
           subtitle: const Text('删除 CLI 与运行时；可选择是否同时删除工作区。'),
           trailing: TonalButton(
@@ -291,13 +293,13 @@ class EnginePage extends StatelessWidget {
     final selfTest = controller.selfTest.isNotEmpty
         ? controller.selfTest
         : (engine.selfTest ?? '');
-    return generateSection(
+    return SettingsSection(
       title: '报告',
       items: [
         if (controller.networkStatus.isNotEmpty)
           SettingsNote(text: controller.networkStatus),
         if (engine.error != null && engine.error!.isNotEmpty)
-          DecorationListItem(
+          SettingsRow(
             invalid: true,
             title: const Text('引擎错误'),
             subtitle: Text(engine.error!),
@@ -308,7 +310,7 @@ class EnginePage extends StatelessWidget {
             ),
           ),
         if (controller.rootReport.isNotEmpty)
-          DecorationListItem(
+          SettingsRow(
             title: const Text('Root 探测报告'),
             subtitle: SelectableText(
               controller.rootReport,
@@ -317,7 +319,7 @@ class EnginePage extends StatelessWidget {
             ),
           ),
         if (selfTest.isNotEmpty)
-          DecorationListItem(
+          SettingsRow(
             title: const Text('自检报告'),
             subtitle: SelectableText(
               selfTest,

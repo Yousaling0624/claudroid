@@ -218,10 +218,12 @@ class _RemoteHostDetailPageState extends State<RemoteHostDetailPage> {
 
   Widget _statusSection(BuildContext context, RemoteHost host) {
     final defaultHost = _controller.hosts.defaultHostId == host.id;
-    return generateSection(
+    final error = host.error ?? '';
+    return SettingsSection(
       title: '连接',
-      footer: (host.error ?? '').isEmpty ? null : host.error,
+      first: true,
       items: [
+        if (error.isNotEmpty) SettingsNote(text: error, isError: true),
         SettingsInfoRow(label: '状态', value: host.phaseLabel),
         SettingsInfoRow(
           label: '主机',
@@ -259,9 +261,9 @@ class _RemoteHostDetailPageState extends State<RemoteHostDetailPage> {
   Widget _executionSection(BuildContext context, RemoteHost host) {
     final bypassAllowed = host.allowBypassPermissions;
     final bypassSelected = host.permissionMode == 'bypassPermissions';
-    return generateSection(
+    return SettingsSection(
       title: '执行',
-      footer: '权限模式只影响这台主机的远程回合，下次回合生效。'
+      description: '权限模式只影响这台主机的远程回合，下次回合生效。'
           '远程会话仍使用主机自己的 Claude 登录、API Key 和模型配置；'
           '手机不发送任何供应商凭据。',
       items: [
@@ -320,9 +322,9 @@ class _RemoteHostDetailPageState extends State<RemoteHostDetailPage> {
   Widget _tunnelSection(BuildContext context, RemoteHost host) {
     final tunnel = host.tunnel;
     final url = tunnel.url ?? '';
-    return generateSection(
+    return SettingsSection(
       title: '隧道',
-      footer: tunnel.mode == 'external'
+      description: tunnel.mode == 'external'
           ? '隧道由主机上的部署服务（systemd）维护，升级守护进程不会改变公网地址。'
           : '临时隧道的公网地址每次重启都会变化；长期使用请在主机上配置固定隧道。',
       items: [
@@ -386,9 +388,9 @@ class _RemoteHostDetailPageState extends State<RemoteHostDetailPage> {
   }
 
   Widget _accessSection(BuildContext context, RemoteHost host) {
-    return generateSection(
+    return SettingsSection(
       title: '访问保护',
-      footer: '只有隧道前面加了 Cloudflare Access 时才需要填写；两项要一起配置。',
+      description: '只有隧道前面加了 Cloudflare Access 时才需要填写；两项要一起配置。',
       items: [
         SettingsValueRow(
           label: 'Access Client ID',
@@ -425,7 +427,7 @@ class _RemoteHostDetailPageState extends State<RemoteHostDetailPage> {
   }
 
   Widget _maintenanceSection(BuildContext context, RemoteHost host) {
-    return generateSection(
+    return SettingsSection(
       title: '维护',
       items: [
         SettingsValueRow(

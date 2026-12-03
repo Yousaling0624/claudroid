@@ -156,20 +156,14 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
           if (parent != null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: kPageInset),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.colorScheme.surfaceBright,
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: context.colorScheme.outlineVariant
-                        .withValues(alpha: 0.6),
+              child: SettingsCard(
+                children: [
+                  SettingsActionRow(
+                    label: '上一级',
+                    glyph: Glyphs.arrowBack,
+                    onPressed: _loading ? null : () => _load(parent),
                   ),
-                ),
-                child: SettingsActionRow(
-                  label: '上一级',
-                  glyph: Glyphs.arrowBack,
-                  onPressed: _loading ? null : () => _load(parent),
-                ),
+                ],
               ),
             ),
           Padding(

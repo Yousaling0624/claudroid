@@ -24,15 +24,16 @@ class ServiceModelsPage extends StatelessWidget {
       title: '服务与模型',
       listenable: controller,
       builder: (context) => [
-        if (controller.providers.isNotEmpty) _providerSection(context),
-        _apiSection(context),
+        if (controller.providers.isNotEmpty)
+          _providerSection(context, first: true),
+        _apiSection(context, first: controller.providers.isEmpty),
         _modelSection(context),
         _tierSection(context),
       ],
     );
   }
 
-  Widget _providerSection(BuildContext context) {
+  Widget _providerSection(BuildContext context, {required bool first}) {
     var activeLabel = '自定义';
     ProviderPreset? active;
     for (final preset in controller.providers) {
@@ -43,9 +44,10 @@ class ServiceModelsPage extends StatelessWidget {
       }
     }
     final hint = active?.hint.trim() ?? '';
-    return generateSection(
+    return SettingsSection(
       title: '服务商预设',
-      footer: hint.isNotEmpty
+      first: first,
+      description: hint.isNotEmpty
           ? hint
           : '应用后会自动填好 Base URL、鉴权方式和默认模型；API Key 保持不变。',
       items: [
@@ -65,10 +67,11 @@ class ServiceModelsPage extends StatelessWidget {
     );
   }
 
-  Widget _apiSection(BuildContext context) {
+  Widget _apiSection(BuildContext context, {required bool first}) {
     final settings = controller.settings;
-    return generateSection(
+    return SettingsSection(
       title: '接口',
+      first: first,
       items: [
         SettingsPickerRow<String>(
           label: '协议',
@@ -144,7 +147,7 @@ class ServiceModelsPage extends StatelessWidget {
 
   Widget _modelSection(BuildContext context) {
     final settings = controller.settings;
-    return generateSection(
+    return SettingsSection(
       title: '模型',
       items: [
         SettingsValueRow(
@@ -178,14 +181,13 @@ class ServiceModelsPage extends StatelessWidget {
             hint: '留空则用 CLI 默认',
           ),
         ),
-        DecorationListItem(
+        SettingsRow(
           title: const Text('模型列表'),
           subtitle: Text(
             controller.modelList.isEmpty
                 ? '从接口拉取后可搜索选择'
                 : '已拉取 ${controller.modelList.length} 个模型',
           ),
-          minVerticalPadding: 12,
           trailing: Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -238,9 +240,9 @@ class ServiceModelsPage extends StatelessWidget {
 
   Widget _tierSection(BuildContext context) {
     final settings = controller.settings;
-    return generateSection(
+    return SettingsSection(
       title: '模型档位',
-      footer: controller.labels.tierSummary.isEmpty
+      description: controller.labels.tierSummary.isEmpty
           ? null
           : controller.labels.tierSummary,
       items: [

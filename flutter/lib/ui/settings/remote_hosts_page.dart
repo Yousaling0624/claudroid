@@ -35,9 +35,10 @@ class RemoteHostsPage extends StatelessWidget {
       title: '远程主机',
       listenable: controller,
       builder: (context) => [
-        generateSection(
+        SettingsSection(
           title: '已配对',
-          footer: '主机运行 claudroid-bridge，Claude Code 与登录态都在主机上；'
+          first: true,
+          description: '主机运行 claudroid-bridge，Claude Code 与登录态都在主机上；'
               '手机只负责界面与确认。',
           items: [
             if (controller.hosts.hosts.isEmpty)
@@ -196,9 +197,10 @@ class _RemoteHostPairPageState extends State<RemoteHostPairPage> {
       title: '添加远程主机',
       listenable: controllerListenable,
       builder: (context) => [
-        generateSection(
+        SettingsSection(
           title: '扫码配对',
-          footer: '扫描主机终端上打印的二维码，地址和一次性配对码会自动填入并直接配对。',
+          first: true,
+          description: '扫描主机终端上打印的二维码，地址和一次性配对码会自动填入并直接配对。',
           items: [
             SettingsActionRow(
               label: _scanning ? '正在打开相机…' : '扫描二维码',
@@ -208,9 +210,9 @@ class _RemoteHostPairPageState extends State<RemoteHostPairPage> {
             ),
           ],
         ),
-        generateSection(
+        SettingsSection(
           title: '手动填写',
-          footer: '也可以在主机上启动 claudroid-bridge start，按提示获取 8 位配对码；'
+          description: '也可以在主机上启动 claudroid-bridge start，按提示获取 8 位配对码；'
               '经 Cloudflare Tunnel 暴露时，地址填隧道公网 URL。',
           items: [
             SettingsValueRow(

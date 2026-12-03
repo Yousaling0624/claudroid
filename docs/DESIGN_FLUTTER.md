@@ -30,7 +30,7 @@
 | --- | --- |
 | 页面骨架、顶栏 | `PrismScaffold`；`bar` 用 `scaffold_bar.dart` 的 `ClaudroidBar`（静态页面色背板，图标键由内部 `TonalButtonTheme` 给玻璃胶囊），**不要**直接用 `ScaffoldBar` |
 | 容器 | `Surface`（`SurfaceLevel.page` / `.card` 取色） |
-| 设置项列表 | `generateSection` / `generateGroup` / `ListRow` / `DecorationListItem`；根页用 `SettingsGroup` + `SettingsEntryRow` |
+| 设置项列表 | `SettingsSection` / `SettingsCard` / `SettingsRow`；根页用 `SettingsGroup` + `SettingsEntryRow` |
 | 分组行间距 | `ItemPosition.get(index, length)` 或 `ItemPositionProvider` |
 | 搜索框 | `SearchField` |
 | 弹出菜单 | `PopupAnchor` + `PopupMenu` + `PopupMenuItem` |
@@ -163,13 +163,14 @@ const kSeedColor = Color(0xFFD97757); // 与 ui/theme/Theme.kt 的 orange 同值
 | 场景 | 样式 |
 | --- | --- |
 | 页面标题、品牌 | `AppTextStyle.headline` |
-| 区块小标题 | `context.listTitleStyle` |
-| 设置项主文本 | `AppTextStyle.callout`（强调加 `emphasized: true`） |
-| 设置项副文本 | `context.listSubtitleStyle` |
-| 说明/脚注 | `AppTextStyle.footnote` |
+| 设置二级页分区标题 | `AppTextStyle.title3` 强调字重（20/25、w700、`onSurface`） |
+| 设置分区说明 | `AppTextStyle.subheadline`（15、行高 1.5、`onSurfaceVariant`） |
+| 设置项主文本 | `context.listTitleStyle`（body 17、`onSurface`） |
+| 设置项行尾值 | `context.listSubtitleStyle`（subheadline 15、`onSurfaceVariant`） |
+| 说明/脚注 | `AppTextStyle.footnote`；设置页的提示与错误用 `SettingsNote`（subheadline 15、行高 1.45） |
 | 卡片头 | `context.cardHeaderStyle` |
 
-列表行的高度、内边距交给 `ListRow` / `DecorationListItem` 的默认值，不要逐行覆写 ——
+列表行的高度、内边距由共享的 `SettingsRow` 统一给（最小 58dp、左右 16dp），不要逐行覆写 ——
 FlClash 的观感来自这些统一的行高。
 
 **衬线**只用于单行展示型文字：首页问候语（约 30/38、字重 500）与空对话标题「开始对话」。
@@ -251,8 +252,9 @@ FlClash 的观感来自这些统一的行高。
 
 ### 设置页 —— 分组卡片 + 图标徽章
 
-设置页借鉴 FlClash 的「分组标题 + 一组行 + 行尾值/箭头」结构，但根页改为一屏可读完的
-入口卡片，不再用 Material 的卡片堆叠：
+设置页借鉴 FlClash 的「分组标题 + 一组行 + 行尾值/箭头」结构，以及 Claude 官方 App 的
+编辑感排版：分区标题更大、说明紧跟标题、行距更透气。根页是一屏可读完的入口卡片，
+不再用 Material 的卡片堆叠：
 
 - **当前主机**：当前主机是远程时，根页最上方多一组「当前主机」（主机名 + 在线状态，进入
   主机详情页），下方组标题改为「本机模型与引擎」，并在组间提示远程执行使用主机自己的登录、
@@ -265,11 +267,22 @@ FlClash 的观感来自这些统一的行高。
   做展开转场。
 - 根页顶栏标题居中、字号放大到 `AppTextStyle.headline`（`ClaudroidBar.centerTitle`），
   与分组卡片一起构成参考稿的层级。二级页也复用同一个居中标题，标题始终固定在顶栏。
-- **二级页**沿用 FlClash 的 `ListRow` 语言：`SettingsScaffold` + `generateSection`，
-  选择类设置用 `PopupAnchor` 弹出 `PopupMenu`，**行尾只显示当前值**，不写解释性副标题
+- **二级页**用共享的 `SettingsSection`：`AppTextStyle.title3`（20/25、w700、`onSurface`）的
+  分区标题与 `kPageInset` 左对齐；首块距顶栏约 20，后续分区上间距约 36。分区说明紧跟标题
+  （`subheadline` 15 / 行高 1.5 / `onSurfaceVariant`，距标题 6、距卡片 12）——原来的 footer
+  文案就是这段说明，不再落在卡片之后。`SettingsNote` 放进 `items` 时会被抬到卡片下方，
+  作为分区级提示，不混进设置行。
+- 分区卡片由 `SettingsCard` 统一画出：`surfaceBright` 填充、约 20 圆角、`outlineVariant`
+  低透明度描边；行由 `SettingsRow`（内部 `ListRow`）组成，左右内边距 16、最小高度 58，
+  行标题 `body` 17 `onSurface`，行尾值 `subheadline` 15 `onSurfaceVariant`。发丝分隔线
+  左右各内缩 16、用更淡的 `outlineVariant`。只有说明、没有设置行时不画空卡片。
+- 选择类设置用 `PopupAnchor` 弹出 `PopupMenu`，**行尾只显示当前值**，不写解释性副标题
   （用户要求「去除所有说明文字来降低行长」）。
 - 选择框右边缘对齐按钮右边缘，宽度受控（不要撑满整行）。
-- 开关用 `SettingsSwitchRow`，纯展示用 `SettingsInfoRow`，提示/错误用 `SettingsNote`。
+- 开关用 `SettingsSwitchRow`，纯展示用 `SettingsInfoRow`，提示/错误用 `SettingsNote`
+  （`subheadline` 15 / 行高 1.45；错误仍用 `error` 色）。
+- 根设置页保留 `SettingsGroup` + `SettingsEntryRow` 的图标徽章入口结构，不做结构重做；
+  只让它的脚注/说明改用新的 `SettingsNote` 样式。
 - 从外部快捷入口进设置时用 `SettingsDestination` 深链，不再先落根页：模型菜单的
   「接口与模型…」直接打开服务与模型页，首页引擎提示与抽屉引擎胶囊直接打开引擎页；
   只有 `/settings` 与抽屉齿轮按钮进根页。
@@ -294,7 +307,7 @@ FlClash 的观感来自这些统一的行高。
   glyph，运行中禁用，取消只在 `phase == 'Working'` 时出现）；「网络」分区放「网络代理」
   文本行与「刷新网络配置」动作行；「卸载引擎」单独放「危险操作」分区。安装位置整行可点复制。
   「官方最新」与「已安装」不一致时，状态区显示主色「可更新」chip。
-- 服务与模型页在选中预设带有非空 `hint` 时，用该 hint 作为服务商分区的 footer。
+- 服务与模型页在选中预设带有非空 `hint` 时，用该 hint 作为服务商分区的说明。
 - 日志页顶部是过滤框（`filterLogLines`，大小写不敏感），并显示「N / M 行」；复制与清空
   仍作用于全部日志，空日志隐藏过滤框。
 - 外观页的三张主题预览卡是唯一例外：预览本身就是内容，用 `claudroidColorScheme` 的

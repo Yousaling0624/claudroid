@@ -32,6 +32,7 @@ class AboutPage extends StatelessWidget {
       builder: (context) => [
         _aboutSection(context),
         _diagnosticsSection(context),
+        const SettingsNote(text: '接口、模型与引擎都在这台设备上；改动即时保存。'),
       ],
     );
   }
@@ -39,8 +40,9 @@ class AboutPage extends StatelessWidget {
   Widget _aboutSection(BuildContext context) {
     final release = controller.release;
     final releaseStatus = release?.status;
-    return generateSection(
+    return SettingsSection(
       title: '应用',
+      first: true,
       items: [
         if (controller.appVersion.isNotEmpty)
           SettingsInfoRow(label: '应用版本', value: controller.appVersion),
@@ -48,7 +50,7 @@ class AboutPage extends StatelessWidget {
           label: '后端',
           value: 'Claude Code CLI（官方 npm 发布物）',
         ),
-        DecorationListItem(
+        SettingsRow(
           title: const Text('最新发布'),
           subtitle: Text(
             release == null
@@ -84,12 +86,11 @@ class AboutPage extends StatelessWidget {
                 '无法连接 GitHub：${controller.releaseError}。可以重试，或直接打开项目的 Release 页。',
           ),
       ],
-      footer: '接口、模型与引擎都在这台设备上；改动即时保存。',
     );
   }
 
   Widget _diagnosticsSection(BuildContext context) {
-    return generateSection(
+    return SettingsSection(
       title: '诊断',
       items: [
         SettingsValueRow(

@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:prism_ui/prism_ui.dart';
 
 import 'settings_controller.dart';
 import 'settings_dialogs.dart';
@@ -31,8 +30,9 @@ class AdvancedPage extends StatelessWidget {
 
   Widget _runSection(BuildContext context) {
     final settings = controller.settings;
-    return generateSection(
+    return SettingsSection(
       title: '更新与运行',
+      first: true,
       items: [
         SettingsSwitchRow(
           label: '启动时自动检查更新',
@@ -59,9 +59,9 @@ class AdvancedPage extends StatelessWidget {
 
   Widget _promptSection(BuildContext context) {
     final settings = controller.settings;
-    return generateSection(
+    return SettingsSection(
       title: '提示词',
-      footer: '额外环境变量每行一条 KEY=VALUE，只对之后的 CLI 进程生效。',
+      description: '额外环境变量每行一条 KEY=VALUE，只对之后的 CLI 进程生效。',
       items: [
         SettingsValueRow(
           label: '系统提示词',
