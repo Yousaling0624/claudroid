@@ -876,6 +876,7 @@ class _ChatPageState extends State<ChatPage> {
           if (_remote && _hostIssue != null)
             _RemoteHostBanner(
               message: _hostIssue!,
+              topInset: _searching ? 4 : context.contentTopPadding,
               onOpenSettings: () =>
                   widget.onOpenSettings(SettingsDestination.remoteHosts),
             ),
@@ -1017,10 +1018,16 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Widget _buildTranscript(BuildContext context) {
+    // The search bar and the offline-host banner already clear the floating
+    // bar; the transcript follows them instead of clearing it a second time.
+    final topInset = _searching || (_remote && _hostIssue != null)
+        ? 8.0
+        : context.contentTopPadding;
     if (_chat.messages.isEmpty) {
       return ContentWidth(
         maxWidth: kChatContentWidth,
         child: _EmptyConversation(
+          topInset: topInset,
           bridge: widget.bridge,
           onSuggestion: (text) {
             _input.text = text;
@@ -1042,7 +1049,7 @@ class _ChatPageState extends State<ChatPage> {
         controller: _scroll,
         padding: EdgeInsets.fromLTRB(
           kPageInset,
-          _searching ? 8 : context.contentTopPadding,
+          topInset,
           kPageInset,
           56,
         ),
@@ -1152,9 +1159,14 @@ class _ChatPageState extends State<ChatPage> {
 // ---------------------------------------------------------------------------
 
 class _EmptyConversation extends StatefulWidget {
-  const _EmptyConversation({required this.bridge, required this.onSuggestion});
+  const _EmptyConversation({
+    required this.bridge,
+    required this.topInset,
+    required this.onSuggestion,
+  });
 
   final Bridge bridge;
+  final double topInset;
   final ValueChanged<String> onSuggestion;
 
   @override
@@ -1191,7 +1203,7 @@ class _EmptyConversationState extends State<_EmptyConversation> {
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         kPageInset,
-        context.contentTopPadding,
+        widget.topInset,
         kPageInset,
         24,
       ),
@@ -1941,10 +1953,15 @@ class _ActivityLine extends StatelessWidget {
 class _RemoteHostBanner extends StatelessWidget {
   const _RemoteHostBanner({
     required this.message,
+    required this.topInset,
     required this.onOpenSettings,
   });
 
   final String message;
+
+  /// The body runs under the floating bar, so the first child has to clear it
+  /// itself; the transcript and the search bar do the same.
+  final double topInset;
   final VoidCallback onOpenSettings;
 
   @override
@@ -1955,7 +1972,7 @@ class _RemoteHostBanner extends StatelessWidget {
       heightFactor: 1,
       alignment: Alignment.center,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(kPageInset, 4, kPageInset, 4),
+        padding: EdgeInsets.fromLTRB(kPageInset, topInset, kPageInset, 4),
         child: Container(
           padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
           decoration: BoxDecoration(
