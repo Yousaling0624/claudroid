@@ -266,14 +266,15 @@ FlClash 的观感来自这些统一的行高。
 - **根页**只放入口行：三组「模型与引擎 / 应用 / 其他」，每组是 `SettingsGroup`
   （组标题 + 圆角 22dp 的 `surfaceBright` 卡片 + 发丝分隔线）。每行是
   `SettingsEntryRow(glyph, title, value, tone, pageBuilder)`，左侧 42dp 圆形图标徽章，
-  行尾只放一行实时值（服务商 · 模型、引擎版本/进度、开关数、主题、自动更新/轮数、
-  版本/发布状态）与 chevron，长值省略；不写第二行说明。行 → 页仍用 `OpenContainer`
+  右侧放一行实时值（服务商 · 模型、引擎版本/进度、开关数、主题、自动更新/轮数、
+  版本/发布状态）与 chevron；值在一行内放得下时贴行尾，放不下时移到标题下方占两行，
+  不截成难以辨认的短片段。不写解释性副标题。行 → 页仍用 `OpenContainer`
   做展开转场。
 - 根页顶栏标题居中、字号放大到 `AppTextStyle.headline`（`ClaudroidBar.centerTitle`），
   与分组卡片一起构成参考稿的层级。二级页也复用同一个居中标题，标题始终固定在顶栏。
 - **二级页**用共享的 `SettingsSection`：`AppTextStyle.title3`（20/25、w700、`onSurface`）的
   分区标题与 `kPageInset` 左对齐；首块距顶栏约 20，后续分区上间距约 36。分区说明紧跟标题
-  （`footnote` 13 / 行高 1.45 / `onSurfaceVariant.opacity80`，距标题 6、距卡片 12）——
+  （`footnote` 13 / 行高 1.45 / `onSurfaceVariant`，距标题 6、距卡片 12）——
   原来的 footer 文案就是这段说明，不再落在卡片之后。`SettingsNote` 放进 `items` 时会被
   抬到卡片下方，作为分区级提示，不混进设置行。
 - 分区卡片由 `SettingsCard` 统一画出：`surfaceBright` 填充、约 20 圆角、`outlineVariant`

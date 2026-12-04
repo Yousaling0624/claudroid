@@ -16,12 +16,14 @@ import 'chat_search.dart';
 import 'claude_dir_dialog.dart';
 import 'composer.dart';
 import 'conversation_export.dart';
+import 'dialog_motion.dart';
 import 'drafts.dart';
 import 'fold.dart';
 import 'glyphs.dart';
 import 'layout.dart';
 import 'markdown.dart';
 import 'model_menu.dart';
+import 'palette.dart';
 import 'permission_card.dart';
 import 'permission_menu.dart';
 import 'reply_share.dart';
@@ -400,6 +402,25 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _clear() async {
+    final confirmed = await showClaudroidDialog<bool>(
+      context: context,
+      child: AlertDialog(
+        title: '清空对话上下文？',
+        destructive: true,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('清空'),
+          ),
+        ],
+        child: const Text('当前对话的消息会被清空，无法恢复；工作区文件不受影响。'),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     _input.clear();
     _composerKey.currentState?.clearAttachments();
     setState(() {
@@ -1236,7 +1257,7 @@ class _EmptyConversationState extends State<_EmptyConversation> {
           ),
           const SizedBox(height: 8),
           Text(
-            '它跑在你手机里的 Claude Code：PRoot 免 root 就能读写工作区，root 模式下还能改系统、刷 Magisk 模块。',
+            'Claude Code 直接跑在这台手机上，不用连电脑。默认在隔离的工作区里读写文件；开启 root 模式后可以改动整个系统。',
             textAlign: TextAlign.center,
             style: context.listSubtitleStyle,
           ),
@@ -2342,7 +2363,7 @@ class _ToolCard extends StatelessWidget {
                       '运行中',
                       style: AppTextStyle.caption2
                           .of(context)
-                          .copyWith(color: scheme.primary),
+                          .copyWith(color: linkColor(scheme)),
                     ),
                   ] else if (block.isError)
                     Text(
@@ -2487,7 +2508,7 @@ class _SourcesSectionState extends State<_SourcesSection> {
                               '${index + 1}',
                               style: AppTextStyle.caption2
                                   .of(context)
-                                  .copyWith(color: scheme.primary),
+                                  .copyWith(color: linkColor(scheme)),
                             ),
                           ),
                         ),
@@ -2537,7 +2558,7 @@ class _SourcesSectionState extends State<_SourcesSection> {
                   _showAll ? '收起' : '展开全部 ${widget.sources.length} 个来源',
                   style: AppTextStyle.caption1
                       .of(context)
-                      .copyWith(color: scheme.primary),
+                      .copyWith(color: linkColor(scheme)),
                 ),
               ),
             ),

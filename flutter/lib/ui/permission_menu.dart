@@ -3,6 +3,7 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import 'dialog_motion.dart';
+import 'palette.dart';
 import 'settings/settings_labels.dart';
 
 /// Dialog form of the permission choice, shared by the `/plan` companion
@@ -57,7 +58,7 @@ class _PermissionModeDialog extends StatelessWidget {
                         GlyphIcon(
                           Glyphs.check,
                           size: 17,
-                          color: scheme.primary,
+                          color: linkColor(scheme),
                         ),
                     ],
                   ),

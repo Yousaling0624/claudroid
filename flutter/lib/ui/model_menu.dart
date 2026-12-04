@@ -4,6 +4,7 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../models/models.dart';
 import 'dialog_motion.dart';
+import 'palette.dart';
 
 /// The model-tier choices, in display order. One list feeds the chat header
 /// popup, the `/model` dialog and the settings picker so their wording can
@@ -66,27 +67,30 @@ class ModelTierButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PopupAnchor(
-      targetBuilder: (open) => TextButton(
-        onPressed: open,
-        style: ButtonStyle.from(
-          foregroundColor: context.colorScheme.onSurfaceVariant,
-          textStyle: context.listTitleStyle,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 120),
-              child: Text(
-                labels.short,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+      targetBuilder: (open) => Tooltip(
+        message: labels.chat,
+        child: TextButton(
+          onPressed: open,
+          style: ButtonStyle.from(
+            foregroundColor: context.colorScheme.onSurfaceVariant,
+            textStyle: context.listTitleStyle,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120),
+                child: Text(
+                  labels.short,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
-            const SizedBox(width: 4),
-            const GlyphIcon(Glyphs.picker, size: 16),
-          ],
+              const SizedBox(width: 4),
+              const GlyphIcon(Glyphs.picker, size: 16),
+            ],
+          ),
         ),
       ),
       popupBuilder: (_) => buildModelTierMenu(
@@ -164,7 +168,7 @@ class _ModelTierDialog extends StatelessWidget {
                         GlyphIcon(
                           Glyphs.check,
                           size: 17,
-                          color: context.colorScheme.primary,
+                          color: linkColor(context.colorScheme),
                         ),
                     ],
                   ),

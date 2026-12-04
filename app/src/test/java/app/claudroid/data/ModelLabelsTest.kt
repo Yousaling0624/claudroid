@@ -79,14 +79,20 @@ class ModelLabelsTest {
 
     @Test
     fun shortLabelFallsBackToTheRawModel() {
-        assertEquals("auto/hy4free", shortModelLabel(base))
+        assertEquals("hy4free", shortModelLabel(base))
         assertEquals("CLI 默认", shortModelLabel(base.copy(activeTier = AppSettings.AUTO_MODEL)))
         assertEquals("默认", shortModelLabel(AppSettings(model = "")))
     }
 
     @Test
+    fun shortLabelUsesTheLastPathSegment() {
+        val nested = AppSettings(model = "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b")
+        assertEquals("nemotron-3.5…", shortModelLabel(nested))
+    }
+
+    @Test
     fun shortLabelTruncatesVeryLongModelIds() {
         val long = AppSettings(model = "vendor/some-very-long-routing-group")
-        assertEquals("vendor/some-ver…", shortModelLabel(long))
+        assertEquals("some-very-lo…", shortModelLabel(long))
     }
 }

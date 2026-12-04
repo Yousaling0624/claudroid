@@ -36,15 +36,22 @@ fun tierMappingLabel(settings: AppSettings, tier: ModelTier): String =
     settings.tierModel(tier).ifEmpty { "官方默认" }
 
 /**
- * Compact label for the floating model pill. The pill has room for one short word,
- * so a selected tier shows its name only; the full mapping stays in the picker and
- * in the assistant signature.
+ * Compact label for the floating model pill. The pill has room for one short
+ * word, so a selected tier shows its name only; the full mapping stays in the
+ * picker and in the assistant signature.
+ *
+ * Raw ids use their last path segment ("nvidia/nemotron-…" → "nemotron-…"):
+ * the vendor prefix repeats what the provider row already says, while the
+ * segment is what tells one model from another. Long names keep their start,
+ * which is the family name people recognize; the full label is in the tooltip
+ * and the settings page.
  */
 fun shortModelLabel(settings: AppSettings): String {
     if (settings.usesAutoModel) return "CLI 默认"
     settings.resolvedActiveTier?.let { return it.label }
     val raw = settings.model.trim().ifBlank { "默认" }
-    return if (raw.length > 16) raw.take(15) + "…" else raw
+    val name = raw.substringAfterLast('/').ifEmpty { raw }
+    return if (name.length > 13) name.take(12) + "…" else name
 }
 
 /** One-line summary for the tier chip row's supporting copy. */

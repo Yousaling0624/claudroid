@@ -72,17 +72,23 @@ data class ChatSession(
     val hasContent: Boolean
         get() = messages.any { it.blocks.isNotEmpty() }
 
+    /**
+     * The resume card's one-liner. Only visible prose counts: reasoning, tool
+     * JSON and error details stay behind their disclosures, and the newest
+     * answer with no prose falls back to the user's last message instead of
+     * leaking what the model was thinking.
+     */
     val preview: String
-        get() = messages.asReversed().firstOrNull { it.role == Role.ASSISTANT || it.role == Role.USER }
-            ?.let { m ->
-                m.blocks.mapNotNull { block ->
-                    when (block) {
-                        is Block.Text -> block.text
-                        is Block.Thinking -> block.text
-                        is Block.Error -> block.text
-                        is Block.Tool -> listOfNotNull(block.name, block.output).joinToString(" ")
-                    }
-                }.joinToString(" ")
+        get() = messages.asReversed().firstNotNullOfOrNull { message ->
+            if (message.role != Role.ASSISTANT && message.role != Role.USER) {
+                return@firstNotNullOfOrNull null
             }
-            ?.takeIf { it.isNotBlank() } ?: "还没有消息"
+            message.blocks
+                .filterIsInstance<Block.Text>()
+                .map { it.text.trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString(" ")
+                .replace(Regex("\\s+"), " ")
+                .takeIf { it.isNotEmpty() }
+        } ?: "还没有消息"
 }

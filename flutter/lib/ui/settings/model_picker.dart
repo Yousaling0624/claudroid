@@ -9,6 +9,7 @@ import '../app_search_field.dart';
 import '../dialog_motion.dart';
 import '../glass_controls.dart';
 import '../glyphs.dart';
+import '../palette.dart';
 import '../press_guard.dart';
 import 'settings_controller.dart';
 import 'settings_dialogs.dart';
@@ -491,7 +492,7 @@ class _ModelCard extends StatelessWidget {
           ),
           if (current) ...[
             const SizedBox(width: 8),
-            GlyphIcon(Glyphs.check, size: 18, color: scheme.primary),
+            GlyphIcon(Glyphs.check, size: 18, color: linkColor(scheme)),
           ],
         ],
       ),

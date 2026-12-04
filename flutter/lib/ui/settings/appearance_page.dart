@@ -161,7 +161,9 @@ class _ThemeCard extends StatelessWidget {
               style: AppTextStyle.caption2
                   .of(context, emphasized: selected)
                   .copyWith(
-                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                    color: selected
+                        ? linkColor(scheme)
+                        : scheme.onSurfaceVariant,
                   ),
             ),
           ),

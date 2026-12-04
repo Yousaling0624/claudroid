@@ -145,14 +145,16 @@ Kotlin，Dart 不复制：
 [{"id":"uuid","title":"...","createdAt":0,"updatedAt":0,
   "claudeSessionId":"..."|null,"model":"..."|null,
   "hostId":"..."|null,"remoteCwd":"/home/me/project"|null,
-  "hasContent":true,"preview":"最后一条消息的摘要",
+  "hasContent":true,"preview":"最后一条可见文字消息的摘要",
   "searchText":"标题之外的可搜索文本（截断）"}]
 ```
 
 `hostId` 非空表示该会话由远程主机执行，`remoteCwd` 是主机上的工作目录；
 两者缺省为 `null`，即现有本地引擎。旧会话文件没有这两个字段，解码为 `null`，无需迁移。
 
-`hasContent` 与 `preview` 由 Kotlin 的 `ChatSession.hasContent/preview` 计算；`searchText`
+`hasContent` 与 `preview` 由 Kotlin 的 `ChatSession.hasContent/preview` 计算；`preview`
+只取最后一条角色为 assistant/user 的消息里的可见文字块（思考、工具调用与错误详情不进入
+摘要，最新回答没有正文时回退到用户最后一条消息）。`searchText`
 是全部消息文本块/工具输出的截断拼接（每会话最多 2000 字符），供抽屉做内容搜索。Dart 不读
 磁盘，也不自己拼这些字段。
 

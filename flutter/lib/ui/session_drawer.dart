@@ -97,9 +97,31 @@ class _SessionDrawerState extends State<SessionDrawer> {
     widget.onRename(session.id, trimmed);
   }
 
-  // Same as the Compose drawer: the red menu item deletes straight away, no
-  // second dialog. The menu item itself is the confirmation.
-  void _delete(ChatSession session) => widget.onDelete(session.id);
+  /// Deleting a conversation is irreversible: the transcript lives only on
+  /// this device. The red menu item states the intent; the alert gives it one
+  /// deliberate confirmation, as the engine's uninstall flow does.
+  Future<void> _delete(ChatSession session) async {
+    final title = session.title.isEmpty ? '新对话' : session.title;
+    final confirmed = await showClaudroidDialog<bool>(
+      context: context,
+      child: AlertDialog(
+        title: '删除对话？',
+        destructive: true,
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+        child: Text('「$title」及其消息会从本机删除，无法恢复。'),
+      ),
+    );
+    if (confirmed == true && mounted) widget.onDelete(session.id);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -259,8 +281,10 @@ class _SessionDrawerState extends State<SessionDrawer> {
                 shape: AppShape.full,
                 onPressed: openMenu,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: SizedBox(
-                  height: 56,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  alignment: Alignment.center,
                   child: Row(
                     children: [
                       Container(
@@ -402,8 +426,10 @@ class _SessionDrawerState extends State<SessionDrawer> {
                 shape: AppShape.full,
                 onPressed: openMenu,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: SizedBox(
-                  height: 56,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  alignment: Alignment.center,
                   child: Row(
                     children: [
                       Container(

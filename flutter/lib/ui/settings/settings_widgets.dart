@@ -122,7 +122,7 @@ class SettingsSection extends StatelessWidget {
                 Text(
                   description,
                   style: AppTextStyle.footnote.of(context).copyWith(
-                    color: scheme.onSurfaceVariant.opacity80,
+                    color: scheme.onSurfaceVariant,
                     height: 1.45,
                   ),
                 ),
@@ -307,6 +307,11 @@ class SettingsGroup extends StatelessWidget {
 /// chevron. On mobile it opens [pageBuilder] with prism_ui's container
 /// transition, the way FlClash's `ListItem.open` does; a row with [onTap]
 /// stays plain.
+///
+/// The live value trails the title while it fits in 100dp at the current text
+/// scale. Longer values (model ids, install paths, version lines) move under
+/// the title instead of being ellipsized to a few characters; both the title
+/// and the value get two lines, so a 200% text setting never hides the value.
 class SettingsEntryRow extends StatelessWidget {
   const SettingsEntryRow({
     super.key,
@@ -321,16 +326,22 @@ class SettingsEntryRow extends StatelessWidget {
   final Glyph glyph;
   final String title;
 
-  /// One-line live status on the trailing side; long values ellipsize.
+  /// One-line live status on the trailing side; long values move below.
   final String? value;
   final SettingsTone tone;
   final WidgetBuilder? pageBuilder;
   final VoidCallback? onTap;
 
+  static const double _trailingValueWidth = 100;
+
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
+    final valueStyle = context.listSubtitleStyle;
     final value = this.value;
+    final trailingValue = value != null &&
+        value.isNotEmpty &&
+        _fitsOnOneLine(context, value, valueStyle, _trailingValueWidth);
     Widget row(VoidCallback open) => PressSurface(
       fill: const Color(0x00000000),
       shape: AppShape.all(AppCorner.md),
@@ -343,23 +354,39 @@ class SettingsEntryRow extends StatelessWidget {
             _GlyphBadge(glyph: glyph, tone: tone),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.listTitleStyle,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.listTitleStyle,
+                  ),
+                  if (value != null && value.isNotEmpty && !trailingValue) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      value,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: valueStyle,
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (value != null && value.isNotEmpty) ...[
+            if (trailingValue) ...[
               const SizedBox(width: 10),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 100),
+                constraints: const BoxConstraints(
+                  maxWidth: _trailingValueWidth,
+                ),
                 child: Text(
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
-                  style: context.listSubtitleStyle,
+                  style: valueStyle,
                 ),
               ),
             ],
@@ -384,6 +411,25 @@ class SettingsEntryRow extends StatelessWidget {
       openBuilder: (context, _) => pageBuilder(context),
     );
   }
+}
+
+/// Whether [text] fits on one line within [maxWidth] at the current text scale.
+/// The row uses this instead of a character count so CJK, Latin and enlarged
+/// text all fall back to the same readable two-line layout.
+bool _fitsOnOneLine(
+  BuildContext context,
+  String text,
+  TextStyle style,
+  double maxWidth,
+) {
+  if (text.contains('\n')) return false;
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  return painter.width <= maxWidth;
 }
 
 /// The circular, tinted badge that gives each hub section its colour.
@@ -667,7 +713,7 @@ class SettingsNote extends StatelessWidget {
       child: Text(
         text,
         style: AppTextStyle.footnote.of(context).copyWith(
-              color: isError ? scheme.error : scheme.onSurfaceVariant.opacity80,
+              color: isError ? scheme.error : scheme.onSurfaceVariant,
               height: 1.45,
             ),
       ),

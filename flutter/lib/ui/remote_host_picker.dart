@@ -9,6 +9,7 @@ import 'dialog_list.dart';
 import 'dialog_motion.dart';
 import 'glyphs.dart';
 import 'layout.dart';
+import 'palette.dart';
 
 /// What a settings shortcut in the picker should open on the home page.
 /// A normal selection leaves the intent null.
@@ -193,7 +194,7 @@ class _HostPickerDialogState extends State<_HostPickerDialog> {
                           glyph,
                           size: 18,
                           color: selected
-                              ? scheme.primary
+                              ? linkColor(scheme)
                               : scheme.onSurfaceVariant,
                         ),
                       ),
@@ -245,7 +246,7 @@ class _HostPickerDialogState extends State<_HostPickerDialog> {
                                 ? GlyphIcon(
                                     Glyphs.check,
                                     size: 17,
-                                    color: scheme.primary,
+                                    color: linkColor(scheme),
                                   )
                                 : null,
                           ),
@@ -460,7 +461,7 @@ class _RemoteDirectoryDialogState extends State<_RemoteDirectoryDialog> {
                 GlyphIcon(
                   AppGlyphs.folder,
                   size: 18,
-                  color: scheme.primary,
+                  color: linkColor(scheme),
                 ),
                 const SizedBox(width: 8),
                 Expanded(

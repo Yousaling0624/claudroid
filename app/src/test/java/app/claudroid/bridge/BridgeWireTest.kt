@@ -154,9 +154,47 @@ class BridgeWireTest {
         val json = BridgeWire.sessionsJson(listOf(used, empty))
         assertTrue(json.contains("\"hasContent\":true"))
         assertTrue(json.contains("\"hasContent\":false"))
-        assertTrue(json.contains("\"preview\":"))
+        assertTrue(json.contains("\"preview\":\"hi\""))
         assertTrue(json.contains("\"searchText\":"))
         assertFalse("searchText must not leak the tool JSON verbatim", json.contains("\"messages\":"))
+    }
+
+    @Test
+    fun `session preview keeps visible prose and hides reasoning`() {
+        val session = ChatSession(
+            id = "s",
+            messages = listOf(
+                ChatMessage(id = "u", role = Role.USER, blocks = listOf(Block.Text("用户的问题"))),
+                ChatMessage(
+                    id = "a",
+                    role = Role.ASSISTANT,
+                    blocks = listOf(
+                        Block.Thinking("隐藏的思考"),
+                        Block.Text("最终回答"),
+                    ),
+                ),
+            ),
+        )
+        assertEquals("最终回答", session.preview)
+    }
+
+    @Test
+    fun `session preview falls back to the last user text`() {
+        val session = ChatSession(
+            id = "s",
+            messages = listOf(
+                ChatMessage(id = "u", role = Role.USER, blocks = listOf(Block.Text("用户的问题"))),
+                ChatMessage(
+                    id = "a",
+                    role = Role.ASSISTANT,
+                    blocks = listOf(
+                        Block.Thinking("隐藏的思考"),
+                        Block.Tool(id = "t", name = "Bash", input = "{}", output = "secret"),
+                    ),
+                ),
+            ),
+        )
+        assertEquals("用户的问题", session.preview)
     }
 
     @Test

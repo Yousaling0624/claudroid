@@ -16,6 +16,7 @@ import 'glyphs.dart';
 import 'layout.dart';
 import 'model_menu.dart';
 import 'organic_halo.dart';
+import 'palette.dart';
 import 'permission_menu.dart';
 import 'remote_host_picker.dart';
 import 'scaffold_bar.dart';
@@ -829,7 +830,7 @@ class _EngineHint extends StatelessWidget {
               Text(
                 '去设置',
                 style: AppTextStyle.caption1.of(context).copyWith(
-                      color: scheme.primary,
+                      color: linkColor(scheme),
                       fontWeight: FontWeight.w600,
                     ),
               ),
@@ -951,49 +952,51 @@ class _TargetPill extends StatelessWidget {
       shape: AppShape.full,
       onPressed: onPressed,
       padding: EdgeInsets.zero,
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 11),
-        decoration: BoxDecoration(
-          borderRadius: AppRadius.full,
-          border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.8),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GlyphIcon(glyph, size: 15, color: scheme.onSurfaceVariant),
-            const SizedBox(width: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 170),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyle.caption1
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 32),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.full,
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.8),
             ),
-            if (dotColor != null) ...[
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GlyphIcon(glyph, size: 15, color: scheme.onSurfaceVariant),
               const SizedBox(width: 6),
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: dotColor,
-                  shape: BoxShape.circle,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 170),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
                 ),
               ),
+              if (dotColor != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ],
+              const SizedBox(width: 3),
+              GlyphIcon(
+                Glyphs.chevronDown,
+                size: 13,
+                color: scheme.onSurfaceVariant,
+              ),
             ],
-            const SizedBox(width: 3),
-            GlyphIcon(
-              Glyphs.chevronDown,
-              size: 13,
-              color: scheme.onSurfaceVariant,
-            ),
-          ],
+          ),
         ),
       ),
     );

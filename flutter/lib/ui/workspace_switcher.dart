@@ -8,6 +8,7 @@ import 'dialog_list.dart';
 import 'dialog_motion.dart';
 import 'glyphs.dart';
 import 'layout.dart';
+import 'palette.dart';
 import 'settings/settings_dialogs.dart';
 
 /// Opens the workspace picker. Returns `true` when the active workspace changed,
@@ -243,7 +244,7 @@ class _WorkspaceSwitcherDialogState extends State<_WorkspaceSwitcherDialog> {
       leading: GlyphIcon(
         AppGlyphs.folder,
         size: 18,
-        color: active ? scheme.primary : scheme.onSurfaceVariant,
+        color: active ? linkColor(scheme) : scheme.onSurfaceVariant,
       ),
       title: space.name,
       onPressed: _busy ? null : () => _select(space),
@@ -253,7 +254,7 @@ class _WorkspaceSwitcherDialogState extends State<_WorkspaceSwitcherDialog> {
           if (busy)
             ActivityIndicator(size: 14, color: scheme.onSurfaceVariant)
           else if (active)
-            GlyphIcon(Glyphs.check, size: 17, color: scheme.primary),
+            GlyphIcon(Glyphs.check, size: 17, color: linkColor(scheme)),
           if (!space.isDefault) ...[
             IconButton(
               onPressed: _busy ? null : () => _rename(space),
