@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
@@ -627,6 +629,15 @@ class _FooterCapsule extends StatefulWidget {
 }
 
 class _FooterCapsuleState extends State<_FooterCapsule> {
+  final GlobalKey _sourceKey = GlobalKey();
+  final ValueNotifier<bool> _sourceHidden = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _sourceHidden.dispose();
+    super.dispose();
+  }
+
   Rect? _anchorRect() {
     final box = context.findRenderObject();
     final navigatorBox =
@@ -642,15 +653,23 @@ class _FooterCapsuleState extends State<_FooterCapsule> {
 
   /// The same executor list as the centered picker, but anchored to the
   /// capsule like the model menu, so the choice stays where the finger is.
+  ///
+  /// The route gets the capsule's own picture, as [PopupAnchor] gives every
+  /// other menu here. Without it the platter blooms as a loose glass blob;
+  /// with it the menu grows out of the capsule and returns into it, matching
+  /// the bar keys' material and motion.
   void _openMenu() {
     final navigator = Navigator.maybeOf(context);
     final rect = _anchorRect();
     if (navigator == null || rect == null) return;
+    final snapshot = ValueNotifier<ui.Image?>(null);
     final route = AnchoredPopupRoute<void>(
       barrierLabel: UiLocalizations.of(context).close,
       anchorOf: () => rect,
       placement: PopupPlacement.overAnchorEnd,
       elevated: ElevatedSurfaceTheme.isIn(context),
+      sourceColor: context.colorScheme.surfaceContainerHigh,
+      sourceImage: snapshot,
       builder: (_) => PopupMenu(
         items: [
           PopupMenuItem(
@@ -669,6 +688,40 @@ class _FooterCapsuleState extends State<_FooterCapsule> {
       ),
     );
     unawaited(navigator.push(route));
+    void reveal() {
+      if (mounted) _sourceHidden.value = false;
+    }
+
+    route.animation!.addStatusListener((status) {
+      if (status == AnimationStatus.dismissed) reveal();
+    });
+    unawaited(
+      route.completed.whenComplete(() {
+        reveal();
+        snapshot.value?.dispose();
+        snapshot.dispose();
+      }),
+    );
+    // The capsule repaints its ink while the tap lands, so only the next frame
+    // has the resting picture the menu should grow out of.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _captureSource(route, snapshot);
+    });
+  }
+
+  void _captureSource(
+    AnchoredPopupRoute<void> route,
+    ValueNotifier<ui.Image?> snapshot,
+  ) {
+    if (!mounted || !route.isActive) return;
+    final boundary = _sourceKey.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary || !boundary.hasSize) return;
+    snapshot.value = LiquidGlass.withoutPanes(
+      () => boundary.toImageSync(
+        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+      ),
+    );
+    _sourceHidden.value = true;
   }
 
   @override
@@ -682,7 +735,15 @@ class _FooterCapsuleState extends State<_FooterCapsule> {
           unawaited(HapticFeedback.selectionClick());
           widget.onLongPress();
         },
-        child: widget.builder(_openMenu),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: _sourceHidden,
+          builder: (_, hidden, child) =>
+              Opacity(opacity: hidden ? 0 : 1, child: child),
+          child: RepaintBoundary(
+            key: _sourceKey,
+            child: widget.builder(_openMenu),
+          ),
+        ),
       ),
     );
   }

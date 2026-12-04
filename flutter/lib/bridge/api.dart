@@ -162,12 +162,18 @@ class Bridge {
     );
   }
 
-  /// Opens the system document picker in the host Activity. Returns workspace
-  /// relative paths (e.g. `attachments/foo.zip`); empty when cancelled.
-  Future<List<String>> pickAttachments() async {
+  /// Opens the system document picker in the host Activity with multi-select.
+  /// Returns workspace relative paths (e.g. `attachments/foo.zip`) for the
+  /// files that copied, and how many selected files could not be copied.
+  Future<({List<String> paths, int failed})> pickAttachments() async {
     final map = await _call('attachments.pick');
-    if (map['cancelled'] == true) return const [];
-    return _decodeStringList(map['relativePathsJson'] as String?);
+    if (map['cancelled'] == true) {
+      return (paths: const <String>[], failed: 0);
+    }
+    return (
+      paths: _decodeStringList(map['relativePathsJson'] as String?),
+      failed: (map['failedCount'] as num?)?.toInt() ?? 0,
+    );
   }
 
   /// Opens the system camera; the photo is copied into the active workspace by

@@ -290,7 +290,7 @@ Dart 里重写（它过滤以 `[` 或 `{` 开头的诊断输出，规则将来�
 | `app.openUrl` | `url` | `{ok}` | 只接受 http/https，`Intent.ACTION_VIEW` |
 | `share.text` | `text: String` | `{ok}` | `ACTION_SEND` + `text/plain` 系统分享面板；空白或超过 20 万字符返回中文错误 |
 | `share.image` | `bytes: ByteArray` | `{ok}` | 写入 `cacheDir/share/` 后经 FileProvider 以 `image/png` 分享；空或超过 24 MiB 返回中文错误 |
-| `attachments.pick` | — | `{ok, relativePathsJson, cancelled}` | 系统 `OpenDocument` 选择器 + `Attachments.import`，复制进**当前活动工作区**的 `attachments/<name>` |
+| `attachments.pick` | — | `{ok, relativePathsJson, cancelled, failedCount}` | 系统 `OpenDocument` 多选选择器 + `Attachments.import`，复制进**当前活动工作区**的 `attachments/<name>`；部分文件失败时仍返回已复制的路径与失败数 |
 | `attachments.capture` | — | `{ok, relativePathsJson, cancelled}` | 系统相机 `ACTION_IMAGE_CAPTURE` + `Attachments.import`；临时照片写入 `cacheDir/capture/`，调用前先申请 `CAMERA` 运行时权限 |
 | `logs.read` | — | `{ok, linesJson}` | `Logx.lines.value` |
 | `logs.clear` | — | `{ok}` | `Logx.clear()` |
@@ -308,8 +308,10 @@ Dart 里重写（它过滤以 `[` 或 `{` 开头的诊断输出，规则将来�
  "currentVersion":"0.1.40"}
 ```
 
-`attachments.pick` 必须在当前 Activity 上启动选择器；用户取消时返回
-`{"ok":true,"cancelled":true,"relativePathsJson":"[]"}`。Dart 把每个路径当作待发送附件，
+`attachments.pick` 必须在当前 Activity 上启动选择器，并带 `EXTRA_ALLOW_MULTIPLE`；
+用户取消时返回 `{"ok":true,"cancelled":true,"relativePathsJson":"[]"}`。多个文件逐个
+`Attachments.import`；全部失败时返回带原因的中文错误，部分失败时返回已复制的
+`relativePathsJson` 和 `failedCount`（Dart 用一条提示告知失败数）。Dart 把每个路径当作待发送附件，
 在提交时用 `composeChatPrompt` 把 `@attachments/<name>` 追加到 prompt；界面只显示预览图，
 不再把路径插进输入框。预览图直接复用 `workspace.preview` 读取图片字节，不新增通道方法。
 

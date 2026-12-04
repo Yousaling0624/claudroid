@@ -13,6 +13,10 @@ import 'glyphs.dart';
 import 'layout.dart';
 import 'selection_menu.dart';
 
+/// What a picker or the camera handed back: copied workspace paths, plus how
+/// many selected files failed to copy (zero for a single capture).
+typedef _PickedAttachments = ({List<String> paths, int failed});
+
 /// One entry in the slash palette. [command] is what the user types after `/`;
 /// [label] is the human-readable action shown in the list.
 class SlashAction {
@@ -324,20 +328,31 @@ class ChatComposerState extends State<ChatComposer> {
   /// the field so the user can type the message. [failure] is the leading phrase
   /// of the toast, e.g. 「没能添加附件」.
   Future<void> _addAttachments(
-    Future<List<String>> Function() pick,
+    Future<_PickedAttachments> Function() pick,
     String failure,
   ) async {
     if (_picking) return;
     setState(() => _picking = true);
     try {
-      final paths = await pick();
-      if (!mounted || paths.isEmpty) return;
-      setState(() {
-        for (final path in paths) {
-          if (!_attachments.contains(path)) _attachments.add(path);
-        }
-      });
-      widget.focusNode.requestFocus();
+      final picked = await pick();
+      if (!mounted) return;
+      if (picked.paths.isNotEmpty) {
+        setState(() {
+          for (final path in picked.paths) {
+            if (!_attachments.contains(path)) _attachments.add(path);
+          }
+        });
+        widget.focusNode.requestFocus();
+      }
+      if (picked.failed > 0) {
+        widget.onToast(
+          picked.paths.isEmpty
+              ? '有 ${picked.failed} 个文件没能添加。'
+              : '有 ${picked.failed} 个文件没能添加，'
+                  '已加入其余 ${picked.paths.length} 个。',
+          isError: true,
+        );
+      }
     } catch (error) {
       widget.onToast('$failure（$error）。再试一次。', isError: true);
     } finally {
@@ -345,11 +360,15 @@ class ChatComposerState extends State<ChatComposer> {
     }
   }
 
+  Future<_PickedAttachments> _captureOne() async => (
+        paths: await widget.bridge.captureAttachment(),
+        failed: 0,
+      );
+
   Future<void> pickAttachments() =>
       _addAttachments(widget.bridge.pickAttachments, '没能添加附件');
 
-  Future<void> captureAttachment() =>
-      _addAttachments(widget.bridge.captureAttachment, '没能拍照');
+  Future<void> captureAttachment() => _addAttachments(_captureOne, '没能拍照');
 
   @override
   Widget build(BuildContext context) {

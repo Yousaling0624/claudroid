@@ -95,7 +95,7 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
     /** The host Activity, used for the document picker, QR scanner and opening URLs. */
     private var activity: Activity? = null
     private var activityBinding: ActivityPluginBinding? = null
-    private var pendingPick: CompletableDeferred<Uri?>? = null
+    private var pendingPick: CompletableDeferred<List<Uri>>? = null
     private var pendingScan: CompletableDeferred<String?>? = null
     private var pendingCameraPermission: CompletableDeferred<Boolean>? = null
     private var pendingCapture: CompletableDeferred<Boolean>? = null
@@ -125,7 +125,19 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             ATTACHMENT_REQUEST -> {
                 val pending = pendingPick
                 pendingPick = null
-                pending?.complete(picked)
+                // The document picker returns a single uri unless the user
+                // selected several, in which case they all arrive in clipData.
+                val uris = if (result != Activity.RESULT_OK || data == null) {
+                    emptyList()
+                } else {
+                    val clip = data.clipData
+                    if (clip != null) {
+                        (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+                    } else {
+                        listOfNotNull(data.data)
+                    }
+                }
+                pending?.complete(uris)
                 true
             }
             ATTACHMENT_CAPTURE_REQUEST -> {
@@ -260,7 +272,7 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         activityBinding = null
         activity = null
         // A picker that never returned must not leave the Dart caller awaiting forever.
-        pendingPick?.complete(null)
+        pendingPick?.complete(emptyList())
         pendingPick = null
         pendingDocument?.complete(null)
         pendingDocument = null
@@ -472,33 +484,53 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
 
     private suspend fun attachmentsPick(): Map<String, Any?> {
         val host = activity ?: throw IllegalStateException("界面不在前台，无法选择文件")
-        val deferred = CompletableDeferred<Uri?>()
+        val deferred = CompletableDeferred<List<Uri>>()
         pendingPick = deferred
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         host.startActivityForResult(intent, ATTACHMENT_REQUEST)
-        val uri = try {
+        val uris = try {
             deferred.await()
         } finally {
             if (pendingPick === deferred) pendingPick = null
-        } ?: return mapOf(
-            "ok" to true,
-            "cancelled" to true,
-            "relativePathsJson" to "[]",
-        )
+        }
+        if (uris.isEmpty()) {
+            return mapOf(
+                "ok" to true,
+                "cancelled" to true,
+                "relativePathsJson" to "[]",
+            )
+        }
         // Copying can exceed 512 MB and must not run on the platform thread.
         val workspace = workspaceRoot()
-        val relative = withContext(Dispatchers.IO) {
-            val file = Attachments.import(host, uri, workspace).getOrThrow()
-            Attachments.relativePath(workspace, file)
+        val (relative, failed) = withContext(Dispatchers.IO) {
+            val paths = mutableListOf<String>()
+            var failed = 0
+            var firstError: String? = null
+            for (uri in uris) {
+                Attachments.import(host, uri, workspace)
+                    .onSuccess { paths += Attachments.relativePath(workspace, it) }
+                    .onFailure {
+                        failed++
+                        if (firstError == null) firstError = it.message
+                    }
+            }
+            if (paths.isEmpty()) {
+                throw IllegalStateException(
+                    firstError ?: "没能读取选中的文件，请换一个位置再试",
+                )
+            }
+            paths to failed
         }
         return mapOf(
             "ok" to true,
             "cancelled" to false,
-            "relativePathsJson" to BridgeWire.stringListJson(listOf(relative)),
+            "relativePathsJson" to BridgeWire.stringListJson(relative),
+            "failedCount" to failed,
         )
     }
 

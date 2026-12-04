@@ -51,7 +51,28 @@ class ClaudroidBar extends StatefulWidget implements PreferredSizeWidget {
   State<ClaudroidBar> createState() => _ClaudroidBarState();
 }
 
+/// The page bar's material, kept inside Apple's regular-glass range: the blur
+/// sits at the low end of the 20–40 px band, the fill stays translucent, and
+/// the last few dp fade to nothing so content crossing the bar's foot has no
+/// hard horizon. Extending blur past the bar and fading it is the scroll edge
+/// effect (`materials.md`, `liquid-glass.md`).
+const double _barBlurSigma = 20;
+const double _barTintOpacity = 0.68;
+const double _barEdgeFade = 20;
+const double _barFadeStart = 0.78;
+
 class _ClaudroidBarState extends State<ClaudroidBar> {
+  /// Flutter exposes no reduce-transparency signal; increased contrast is the
+  /// platform cue to drop the material for a solid bar (`liquid-glass.md`,
+  /// Flutter section).
+  bool _opaque = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _opaque = MediaQuery.maybeOf(context)?.highContrast ?? false;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -115,33 +136,11 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
       Stack(
         children: [
           // Frosted scrim over the whole bar, status bar included: the blur
-          // softens whatever scrolls beneath, the translucent page tint keeps
-          // the title and icons readable, and the tint's last few dp fade out
-          // so the bar's foot has no hard edge. The clip keeps the backdrop
-          // filter from sampling outside the bar.
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ClipRect(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          page.withValues(alpha: 0.74),
-                          page.withValues(alpha: 0.74),
-                          page.withValues(alpha: 0),
-                        ],
-                        stops: const [0, 0.84, 1],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          // softens whatever scrolls beneath and the translucent page tint
+          // keeps the title and icons readable. Both reach a little past the
+          // bar's foot and fade there, so the material meets the page without
+          // the hard line a clipped blur leaves.
+          _backdrop(page),
           AnnotatedRegion<SystemUiOverlayStyle>(
             value: _overlayStyleOn(page),
             child: SafeArea(
@@ -233,6 +232,49 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The bar's functional layer. The blur reaches past the bar's foot and
+  /// fades out with the tint, so scrolled content has no hard horizon where
+  /// the material stops; the shared mask keeps the two from parting.
+  Widget _backdrop(Color page) {
+    if (_opaque) {
+      return Positioned.fill(
+        child: IgnorePointer(child: ColoredBox(color: page)),
+      );
+    }
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: -_barEdgeFade,
+      child: IgnorePointer(
+        child: ClipRect(
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFFFFFFFF),
+                Color(0xFFFFFFFF),
+                Color(0x00FFFFFF),
+              ],
+              stops: [0, _barFadeStart, 1],
+            ).createShader(bounds),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(
+                sigmaX: _barBlurSigma,
+                sigmaY: _barBlurSigma,
+              ),
+              child: ColoredBox(
+                color: page.withValues(alpha: _barTintOpacity),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
