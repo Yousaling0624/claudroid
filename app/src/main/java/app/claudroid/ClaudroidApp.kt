@@ -19,7 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class ClaudroidApp : Application() {
 
@@ -57,11 +57,23 @@ class AppContainer(app: Application) {
     )
 
     /**
-     * A remote turn does not touch [engine], but it still owns the app-wide single-turn
-     * slot: backup, workspace switching and terminal guards must see it.
+     * Remote sessions may run several turns at once, and a local turn can overlap
+     * with them; backup, workspace switching and terminal guards only need to know
+     * whether *any* turn is still alive. ChatController increments before a turn
+     * starts and decrements when it settles.
      */
-    val turnRunning = AtomicBoolean(false)
-    val busy: Boolean get() = engine.busy || turnRunning.get()
+    private val runningTurns = AtomicInteger(0)
+
+    fun turnStarted() {
+        runningTurns.incrementAndGet()
+    }
+
+    /** Returns the number of turns still running after this one settled. */
+    fun turnFinished(): Int = runningTurns.updateAndGet { current ->
+        if (current > 0) current - 1 else 0
+    }
+
+    val busy: Boolean get() = engine.busy || runningTurns.get() > 0
 
     /** Packing/merging is plain file I/O; the manager owns the single-task slot. */
     val backup = BackupManager(

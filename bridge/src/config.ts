@@ -28,6 +28,11 @@ export interface BridgeConfig {
   defaultCwd: string;
   permissionTimeoutMs: number;
   maxUploadBytes: number;
+  /**
+   * How many turns one paired device may run at the same time. 1 restores the
+   * single-turn behavior; clients that do not opt in are always limited to 1.
+   */
+  maxConcurrentTurns: number;
   /** Bypass permission checks only when the host operator opts in. */
   allowBypassPermissions: boolean;
   /** Optional executable override; the Agent SDK resolves its bundled CLI by default. */
@@ -62,6 +67,7 @@ export function defaultConfig(): BridgeConfig {
     defaultCwd: root,
     permissionTimeoutMs: 120_000,
     maxUploadBytes: 100 * 1024 * 1024,
+    maxConcurrentTurns: 4,
     allowBypassPermissions: false,
     tunnel: { mode: "off" },
   };
@@ -106,6 +112,10 @@ function normalizeConfig(raw: unknown, base: BridgeConfig): BridgeConfig {
       typeof input.maxUploadBytes === "number" && input.maxUploadBytes > 0
         ? input.maxUploadBytes
         : base.maxUploadBytes,
+    maxConcurrentTurns:
+      typeof input.maxConcurrentTurns === "number" && Number.isInteger(input.maxConcurrentTurns)
+        ? Math.min(Math.max(input.maxConcurrentTurns, 1), 16)
+        : base.maxConcurrentTurns,
     allowBypassPermissions: input.allowBypassPermissions === true,
     claudeExecutable:
       typeof input.claudeExecutable === "string" && input.claudeExecutable
@@ -166,6 +176,7 @@ export function publicConfig(config: BridgeConfig): Record<string, unknown> {
     defaultCwd: config.defaultCwd,
     permissionTimeoutMs: config.permissionTimeoutMs,
     maxUploadBytes: config.maxUploadBytes,
+    maxConcurrentTurns: config.maxConcurrentTurns,
     allowBypassPermissions: config.allowBypassPermissions,
     tunnel: {
       mode: config.tunnel.mode,

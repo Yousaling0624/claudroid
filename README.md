@@ -320,7 +320,7 @@ Claude Code CLI --(Anthropic /v1/messages)--> 127.0.0.1:<随机端口>  内置�
 - PRoot 模式受 Android 沙箱限制，不能改 `/system` 或其他应用数据；需要这些能力请用 root 模式。
 - 没有「逐条批准工具调用」的图形界面（headless 下由 CLI 的权限模式决定）；远程会话
   支持逐条允许 / 拒绝。
-- 远程功能同一时刻只跑一个 turn，暂不支持多主机并发；隧道 binary 需装在主机侧。
+- 远程同一设备默认最多 4 个 turn 并发（主机 `maxConcurrentTurns` 可配），同一 CLI 会话仍不允许并发 resume；本地引擎仍为单 turn。隧道 binary 需装在主机侧。
 - 一个 turn 一个进程（+ `--resume`），换来稳定；代价是每轮约 100 ms 启动开销。
 - 截图为 Flutter 前端的真实截图。
 

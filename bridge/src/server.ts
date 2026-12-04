@@ -56,6 +56,7 @@ function hostInfo(deps: BridgeServerDeps): HostInfo {
     defaultModel: process.env.ANTHROPIC_MODEL,
     permissionModes: modes,
     allowBypassPermissions: deps.config.allowBypassPermissions,
+    maxConcurrentTurns: deps.config.maxConcurrentTurns,
     eventPoll: true,
     tunnel: deps.tunnel.current(),
   };

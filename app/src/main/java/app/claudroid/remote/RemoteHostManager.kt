@@ -23,12 +23,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Owns paired hosts, their per-host SSE connection and the one remote turn.
+ * Owns paired hosts, their per-host SSE connection and the remote turns.
  *
- * A stream is opened lazily when a turn starts and kept only while that host has an
- * active turn. If it drops, the manager reconnects with exponential backoff from the
- * last seen event sequence; the daemon replays the gap. Commands themselves are plain
- * POSTs, so a reconnect never repeats a turn.
+ * A stream is opened lazily when a turn starts and kept while that host has any
+ * active turn. If it drops, the manager reconnects with exponential backoff from
+ * the last seen event sequence; the daemon replays the gap. Commands themselves
+ * are plain POSTs, so a reconnect never repeats a turn.
  */
 class RemoteHostManager(
     stateFile: File,
@@ -56,7 +56,6 @@ class RemoteHostManager(
     private val seqLock = Any()
 
     private val collectors = CopyOnWriteArrayList<TurnCollector>()
-    private val activeTurnIds = ConcurrentHashMap<String, String>() // hostId -> running turnId
     private val turnHosts = ConcurrentHashMap<String, String>() // turnId -> hostId
     private val permissionTurns = ConcurrentHashMap<String, String>() // requestId -> turnId
 
@@ -165,9 +164,13 @@ class RemoteHostManager(
     suspend fun remove(id: String) = withContext(Dispatchers.IO) {
         load()
         val profile = store.find(id)
-        val turnId = activeTurnIds[id]
-        if (profile != null && turnId != null) {
-            runCatching { clientFor(profile).cancelTurn(turnId) }
+        if (profile != null) {
+            // A host may run several sessions at once; leaving any of them alive would
+            // orphan a turn the app can no longer reach.
+            turnHosts.entries
+                .filter { it.value == id }
+                .map { it.key }
+                .forEach { turnId -> runCatching { clientFor(profile).cancelTurn(turnId) } }
         }
         failCollectors(id, "主机已移除，本轮已中断。")
         synchronized(streamLock) {
@@ -238,6 +241,7 @@ class RemoteHostManager(
         hostId: String,
         cwd: String,
         request: TurnRequest,
+        handle: RemoteTurnHandle,
         isCancelled: () -> Boolean,
         onEvent: (RemoteEvent) -> Unit,
         onFailed: (String) -> Unit,
@@ -287,9 +291,19 @@ class RemoteHostManager(
             )
             collector.assign(snapshot.turnId)
             turnHosts[snapshot.turnId] = hostId
-            activeTurnIds[hostId] = snapshot.turnId
+            val cancelledWhileStarting = handle.attach(snapshot.turnId)
             if (health.eventPoll) watchSseProgress(hostId, collector)
             watchTurnStart(hostId, collector)
+            if (cancelledWhileStarting) {
+                runCatching { client.cancelTurn(snapshot.turnId) }
+                return@withContext -2
+            }
+            if (collector.isFinished()) {
+                // The start watchdog gave up while the POST was still in flight; stop
+                // the orphaned daemon turn instead of leaving it running unseen.
+                runCatching { client.cancelTurn(snapshot.turnId) }
+                return@withContext -1
+            }
             if (isCancelled()) {
                 runCatching { client.cancelTurn(snapshot.turnId) }
                 return@withContext -2
@@ -314,7 +328,6 @@ class RemoteHostManager(
             collectors.remove(collector)
             val turnId = collector.turnId
             if (turnId != null) {
-                activeTurnIds.remove(hostId, turnId)
                 turnHosts.remove(turnId)
                 purgeTurnPermissions(turnId)
             }
@@ -323,9 +336,9 @@ class RemoteHostManager(
         }
     }
 
-    /** Best-effort stop used by [RemoteTurnBackend.cancel]; idempotent on the daemon. */
-    fun cancelCurrentTurn(hostId: String) {
-        val turnId = activeTurnIds[hostId] ?: return
+    /** Best-effort stop for one turn; never touches another session on [hostId]. */
+    fun cancelTurn(hostId: String, handle: RemoteTurnHandle) {
+        val turnId = handle.cancel() ?: return
         val profile = store.find(hostId) ?: return
         scope.launch(Dispatchers.IO) {
             runCatching { clientFor(profile).cancelTurn(turnId) }
@@ -519,7 +532,9 @@ class RemoteHostManager(
         scope.launch {
             delay(NO_EVENT_FAIL_MS)
             if (!collectors.contains(collector) || collector.sawEvent()) return@launch
-            val turnId = activeTurnIds[hostId]
+            // Cancel only this collector's turn: another session on the same host may
+            // be running healthily at the same time.
+            val turnId = collector.turnId
             val profile = host(hostId)
             if (turnId != null && profile != null) {
                 runCatching { clientFor(profile).cancelTurn(turnId) }
@@ -674,6 +689,9 @@ class RemoteHostManager(
         /** True once any event for this turn arrived, whatever the transport. */
         @Synchronized
         fun sawEvent(): Boolean = firstEventAt > 0
+
+        @Synchronized
+        fun isFinished(): Boolean = finished
 
         @Synchronized
         fun millisSinceLastEvent(): Long = System.currentTimeMillis() - lastEventAt

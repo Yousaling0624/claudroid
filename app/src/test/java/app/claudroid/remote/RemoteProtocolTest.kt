@@ -64,6 +64,30 @@ class RemoteProtocolTest {
     }
 
     @Test
+    fun `turn requests opt into concurrent turns`() {
+        val payload = RemoteJson.json.encodeToString(
+            RemoteTurnBody.serializer(),
+            RemoteTurnBody(cwd = "/work", prompt = "hi"),
+        )
+        assertTrue("daemon needs the opt-in flag", payload.contains("\"concurrent\":true"))
+    }
+
+    @Test
+    fun `health reports the host concurrency limit`() {
+        val health = RemoteJson.json.decodeFromString(
+            RemoteHealth.serializer(),
+            """{"protocol":1,"maxConcurrentTurns":3}""",
+        )
+        assertEquals(3, health.maxConcurrentTurns)
+
+        val legacy = RemoteJson.json.decodeFromString(
+            RemoteHealth.serializer(),
+            """{"protocol":1}""",
+        )
+        assertEquals("old daemons only run one turn", 1, legacy.maxConcurrentTurns)
+    }
+
+    @Test
     fun `rejects unsafe or ambiguous host addresses`() {
         listOf("", "ftp://example.com", "https://example.com?x=1", "https://example.com#f").forEach { raw ->
             try {

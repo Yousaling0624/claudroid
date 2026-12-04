@@ -46,6 +46,8 @@ data class RemoteHealth(
     val defaultModel: String? = null,
     val permissionModes: List<String> = emptyList(),
     val allowBypassPermissions: Boolean = false,
+    /** Old daemons omit this; they only ever allow one turn at a time. */
+    val maxConcurrentTurns: Int = 1,
     /** Daemon exposes `GET /v1/events/batch`; quick tunnels buffer SSE, so the app polls. */
     val eventPoll: Boolean = false,
     val tunnel: RemoteTunnelStatus = RemoteTunnelStatus(),
@@ -91,6 +93,11 @@ data class RemoteTurnBody(
     val resumeSessionId: String? = null,
     val permissionMode: String? = null,
     val model: String? = null,
+    /**
+     * Declares that this app routes and cancels turns by id, so the daemon may run
+     * more than one for this device. Old daemons ignore the unknown field.
+     */
+    val concurrent: Boolean = true,
 )
 
 @Serializable

@@ -451,7 +451,7 @@ Android Keystore AES-GCM 加密后存放在 `files/hosts/hosts.json`，**绝不�
 | `hosts.pair` | `baseUrl`, `code`, `name?` | `{ok, hostsJson, hostJson}` | 用 8 位一次性配对码换 token；同一 `baseUrl` 重配对会更新原条目 |
 | `hosts.scanPairing` | — | `{ok, cancelled, text}` | 打开本地二维码扫描页；取消时 `cancelled:true`、`text` 为空。解码在设备本地完成 |
 | `hosts.update` | `id`, `name?`, `baseUrl?`, `accessClientId?`, `accessSecret?`, `permissionMode?` | `{ok, hostsJson}` | 缺省字段保持不变；`accessSecret=""` 表示清除 Cloudflare Access 凭据；`permissionMode` 只接受 `auto` / `default` / `acceptEdits` / `plan` / `bypassPermissions`，其他值返回错误 |
-| `hosts.remove` | `id` | `{ok, hostsJson}` | 同时停止该主机的 SSE；正在跑的 turn 会被取消 |
+| `hosts.remove` | `id` | `{ok, hostsJson}` | 同时停止该主机的 SSE；正在跑的 turn（可能多个）都会被取消 |
 | `hosts.test` | `id` | `{ok, healthJson, hostsJson}` | `GET /v1/health`；失败转 `ok:false` |
 | `hosts.setDefault` | `id?` | `{ok, hostsJson}` | 设置**当前主机**：会话抽屉、首页与设置根页都按它过滤；空值切回本机。选择持久化在 `hosts.json` |
 | `hosts.browse` | `id`, `path?` | `{ok, path, entriesJson}` | `path` 缺省为主机 `defaultCwd`；路径必须落在主机 roots 内 |
@@ -496,6 +496,13 @@ Claude 官方 Auto（主机侧分类器审核，通常不再逐条转发确认�
 不上报能力，此时 App 不拦截任何模式。daemon 拒绝不支持的 `permissionMode` 时返回 400，
 文案包含当前支持的模式列表与「请升级 claudroid-bridge」提示；`bypassPermissions` 未开启
 仍返回 403。
+
+远程回合默认每设备一个。新版 App 在 `POST /v1/turns` 的请求体里带 `"concurrent": true`，
+表示能按 `turnId` 路由事件、权限与取消；只有当前所有 running turn 都带该字段时，daemon
+才允许多个并发（上限 `maxConcurrentTurns`，默认 4，范围 1–16）。同一 `resumeSessionId`
+的并发请求返回 409，避免两个进程写同一份 CLI 会话记录。`GET /v1/health` 的
+`maxConcurrentTurns` 缺省表示旧 daemon，App 按 1 处理；旧 App 不带 `concurrent` 字段，
+daemon 继续按单 turn 拒绝。
 
 `entriesJson` 与 `workspace.list` 类似，但 `path` 是主机绝对路径：
 

@@ -148,7 +148,7 @@ describe("TurnManager", () => {
     ).toThrow(/无权/);
   });
 
-  it("rejects a second concurrent turn for the same device", async () => {
+  it("keeps the legacy one-turn rule for clients that did not opt in", async () => {
     const runner = new FakeRunner({
       onRun: async () => {
         await new Promise((resolve) => setTimeout(resolve, 150));
@@ -160,6 +160,93 @@ describe("TurnManager", () => {
     await expect(
       harness.turns.start("device-1", { cwd: harness.root, prompt: "two" }),
     ).rejects.toMatchObject({ status: 409 });
+    // Opting in on the second request is not enough: every live turn must have
+    // been started by a client that understands concurrent turns.
+    await expect(
+      harness.turns.start("device-1", { cwd: harness.root, prompt: "two", concurrent: true }),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("runs concurrent turns when the client and the daemon both allow it", async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const runner = new FakeRunner({
+      onRun: async (request) => {
+        await gate;
+        return { exitCode: 0, sessionId: `session-${request.prompt}` };
+      },
+    });
+    const harness = await makeHarness(runner);
+    const first = await harness.turns.start("device-1", {
+      cwd: harness.root,
+      prompt: "one",
+      concurrent: true,
+    });
+    const second = await harness.turns.start("device-1", {
+      cwd: harness.root,
+      prompt: "two",
+      concurrent: true,
+    });
+    expect(harness.turns.runningCount()).toBe(2);
+    expect(runner.requests.map((request) => request.prompt)).toEqual(["one", "two"]);
+    release();
+    expect((await waitForFinished(harness, first.turnId)).status).toBe("done");
+    expect((await waitForFinished(harness, second.turnId)).status).toBe("done");
+    expect(runner.requests[0]!.prompt).toBe("one");
+    expect(runner.requests[1]!.prompt).toBe("two");
+  });
+
+  it("enforces maxConcurrentTurns for one device", async () => {
+    const runner = new FakeRunner({
+      onRun: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return { exitCode: 0 };
+      },
+    });
+    const harness = await makeHarness(runner, { maxConcurrentTurns: 2 });
+    await harness.turns.start("device-1", { cwd: harness.root, prompt: "one", concurrent: true });
+    await harness.turns.start("device-1", { cwd: harness.root, prompt: "two", concurrent: true });
+    await expect(
+      harness.turns.start("device-1", { cwd: harness.root, prompt: "three", concurrent: true }),
+    ).rejects.toMatchObject({ status: 409, message: expect.stringContaining("上限 2") });
+    // Another device keeps its own slot budget.
+    await expect(
+      harness.turns.start("device-2", { cwd: harness.root, prompt: "other", concurrent: true }),
+    ).resolves.toMatchObject({ status: "running" });
+  });
+
+  it("refuses two concurrent turns resuming the same CLI session", async () => {
+    const runner = new FakeRunner({
+      onRun: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return { exitCode: 0 };
+      },
+    });
+    const harness = await makeHarness(runner);
+    await harness.turns.start("device-1", {
+      cwd: harness.root,
+      prompt: "one",
+      resumeSessionId: "cli-1",
+      concurrent: true,
+    });
+    await expect(
+      harness.turns.start("device-1", {
+        cwd: harness.root,
+        prompt: "same",
+        resumeSessionId: "cli-1",
+        concurrent: true,
+      }),
+    ).rejects.toMatchObject({ status: 409, message: expect.stringContaining("该会话") });
+    await expect(
+      harness.turns.start("device-1", {
+        cwd: harness.root,
+        prompt: "other",
+        resumeSessionId: "cli-2",
+        concurrent: true,
+      }),
+    ).resolves.toMatchObject({ status: "running" });
   });
 
   it("accepts auto and forwards it to the runner", async () => {

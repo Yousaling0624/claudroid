@@ -156,10 +156,16 @@ describe("Bridge HTTP server", () => {
       headers: authHeaders(harness.token),
     });
     expect(response.status).toBe(200);
-    const health = await json<{ protocol: number; workspaceRoots: string[]; eventPoll: boolean }>(response);
+    const health = await json<{
+      protocol: number;
+      workspaceRoots: string[];
+      eventPoll: boolean;
+      maxConcurrentTurns: number;
+    }>(response);
     expect(health.protocol).toBe(1);
     expect(health.workspaceRoots).toContain(harness.root);
     expect(health.eventPoll).toBe(true);
+    expect(health.maxConcurrentTurns).toBe(4);
   });
 
   it("refreshes the pairing QR through the local admin endpoint", async () => {

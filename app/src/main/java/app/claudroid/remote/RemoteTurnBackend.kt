@@ -22,6 +22,7 @@ class RemoteTurnBackend(
 ) : TurnBackend {
 
     private val generation = AtomicLong(0)
+    private val handle = RemoteTurnHandle()
     @Volatile private var reason: CancelReason? = null
     @Volatile private var stopped = false
 
@@ -37,7 +38,7 @@ class RemoteTurnBackend(
         this.reason = reason
         stopped = true
         generation.incrementAndGet()
-        manager.cancelCurrentTurn(hostId)
+        manager.cancelTurn(hostId, handle)
     }
 
     override fun cancelReason(): CancelReason? = reason
@@ -53,6 +54,7 @@ class RemoteTurnBackend(
             hostId = hostId,
             cwd = cwd,
             request = request,
+            handle = handle,
             isCancelled = { isCancelled(cancelToken) },
             onEvent = { event ->
                 when (event) {

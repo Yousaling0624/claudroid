@@ -526,7 +526,9 @@ ChatController → TurnBackend
   日志或备份。
 - **隧道**：cloudflared 只能跑在主机侧（手机里的二进制无法反向连接别人的主机），
   daemon 负责启动与监督，App 只展示状态和公网地址；APK 不含 cloudflared。
-- **并发**：v1 仍只有一个全局 turn 锁（`TurnRegistry`），远程与本地、备份、终端互斥。
+- **并发**：远程支持同一设备多个 turn 并发（默认上限 4，`maxConcurrentTurns` 可配；
+  客户端需在请求里带 `concurrent` 能力字段，同一 `resumeSessionId` 不能并发）。本地引擎
+  仍是单 turn；备份、工作区切换与终端只要看到任意 turn 在跑就会拒绝。
 
 协议、部署与安全模型见 [`REMOTE_HOST.md`](REMOTE_HOST.md) 与
 [`BRIDGE_CONTRACT.md`](BRIDGE_CONTRACT.md) §6.9。
@@ -539,7 +541,7 @@ ChatController → TurnBackend
 - 图片直接粘贴预览（目前只做文件引用）
 - 真机覆盖：目前主要在 MuMu（x86_64）上验证，arm64 真机与不同 root 环境仍靠用户反馈
 - PRoot 下的性能优化（大量小文件 I/O 目前受 ptrace 影响）
-- 远程主机的单文件二进制分发与多主机并发 turn（当前推荐 npm 安装、单 turn）
+- 远程主机的单文件二进制分发；多台手机共用一个 daemon 时的全局并发配额（当前只有每设备上限）
 
 ## 12. CI/CD
 

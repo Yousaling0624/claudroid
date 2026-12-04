@@ -82,6 +82,7 @@ App 不会读取或转发这些值。`claudeExecutable` 可指定主机上的 `c
   "defaultCwd": "/home/me",
   "permissionTimeoutMs": 120000,
   "maxUploadBytes": 104857600,
+  "maxConcurrentTurns": 4,
   "allowBypassPermissions": false,
   "tunnel": { "mode": "off" }
 }
@@ -90,6 +91,8 @@ App 不会读取或转发这些值。`claudeExecutable` 可指定主机上的 `c
 - `roots`：App 可浏览、可执行 Claude Code 的绝对路径白名单。
 - `defaultCwd`：手机未指定目录时使用的工作目录，必须落在 `roots` 内。
 - `permissionTimeoutMs`：工具确认等待上限；超时、断连一律拒绝。
+- `maxConcurrentTurns`：同一设备允许的并行 turn 数，默认 `4`，范围 `1–16`；
+  设为 `1` 即恢复旧的单 turn 行为。
 - `allowBypassPermissions`：默认 `false`。只有明确信任 App 侧操作时才打开。
 - daemon 只绑定 `127.0.0.1`；不要把它直接暴露到公网，公网访问请走隧道。
 
@@ -146,7 +149,11 @@ daemon 只保存令牌的 SHA-256 哈希，并支持 `claudroid-bridge devices r
   重连提示。
 - **隧道**：主机详情页可开启 / 重启 / 停止隧道并复制公网地址。
 
-同一时刻只允许一个 turn（与本地引擎共用全局 busy 锁），避免和备份、终端、工作区切换冲突。
+同一设备默认最多同时跑 4 个 turn（主机 `maxConcurrentTurns`，范围 1–16）；同一个 CLI
+会话不能并发 resume，第二个请求会得到 409。不同会话可以并行，各自按 turn id 接收事件与
+权限确认；但并行会话若共用同一工作目录，会同时改动同一批文件，冲突需由使用者自行避免。
+旧版 App 不带并发能力字段，仍保持单 turn。备份、终端与工作区切换按「是否有任意 turn 在
+跑」互斥；本地引擎仍是单 turn。
 
 ## 5. Cloudflare Tunnel
 
@@ -229,13 +236,15 @@ bash bridge/deploy/install.sh
 | 目录选择为空 | `defaultCwd` / `paths` 不在 `roots` 内，或主机的 `roots` 配错 |
 | 远程会话报“主机没有允许完全放行” | 改用其他权限模式，或在主机配置开启 `allowBypassPermissions` |
 | 远程会话报“claudroid-bridge 版本不支持「自动」权限模式” | 主机 daemon 过旧（0.1.7 之前没有 `auto`）；在主机升级并重启：`npm install -g claudroid-bridge`，或临时改用「每次确认」 |
+| 开第二个会话提示「该设备已有任务正在执行」 | App 或主机至少一侧是旧版：新版 App 会带 `concurrent` 能力字段，新版 daemon 才会放行多个 turn；两侧都升级后仍受 `maxConcurrentTurns` 限制 |
 | 「自动」模式的工具调用被拒，提示 Auto mode 的 safety check 不可用 | 主机 CLI 走网关/自定义端点时，服务端审查跑不了。在主机环境或 `~/.claude/settings.json` 设 `CLAUDE_CODE_AUTO_MODE_SERVER=0`（用内置分类器），或改用「自动改文件 / 每次确认」 |
 | 远程 WebFetch 报 “Unable to verify if domain … is safe to fetch”，但主机上直接运行 `claude` 正常 | daemon 由 systemd/launchd 启动时不会继承登录 shell 的 `HTTPS_PROXY`，而 WebFetch 的域名预检要访问 `api.anthropic.com`；交互式 CLI 有代理所以正常。新版 daemon 已通过 SDK flag settings 自动设置 `skipWebFetchPreflight`，升级后重启即可。其他联网工具仍需要代理时，在主机服务里配置 `Environment=HTTPS_PROXY=…`（或 `systemctl --user import-environment`） |
 
 ## 9. 当前限制
 
 - 只支持聊天 + 文件；没有远程终端、git 面板或端口转发。
-- 同一时刻一个 turn；多主机并发留到后续版本。
+- 同一设备默认最多 4 个 turn 并发（可配）；同一个 CLI 会话不能并行。多台手机共用主机时
+  没有全局并发配额。
 - 远程模型只读；模型切换在主机侧配置。
 - 会话列表按当前主机隔离，但记录仍保存在手机；主机上 `~/.claude` 里的 CLI 会话尚未同步到
   手机（需要主机侧新增会话读取协议）。

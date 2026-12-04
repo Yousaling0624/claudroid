@@ -33,7 +33,17 @@ describe("loadConfig", () => {
   });
 
   it("drops an empty public URL file", () => {
-    const config = loadConfig(configFile({ tunnel: { mode: "external", publicUrlFile: "" } }));
+    const config = loadConfig(
+      configFile({ tunnel: { mode: "external", publicUrlFile: "" } }),
+    );
     expect(config.tunnel.publicUrlFile).toBeUndefined();
+  });
+
+  it("defaults and clamps the concurrent turn limit", () => {
+    expect(loadConfig(configFile({})).maxConcurrentTurns).toBe(4);
+    expect(loadConfig(configFile({ maxConcurrentTurns: 2 })).maxConcurrentTurns).toBe(2);
+    expect(loadConfig(configFile({ maxConcurrentTurns: 0 })).maxConcurrentTurns).toBe(1);
+    expect(loadConfig(configFile({ maxConcurrentTurns: 999 })).maxConcurrentTurns).toBe(16);
+    expect(loadConfig(configFile({ maxConcurrentTurns: "many" })).maxConcurrentTurns).toBe(4);
   });
 });

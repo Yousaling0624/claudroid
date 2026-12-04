@@ -313,7 +313,22 @@ class ChatController(private val container: AppContainer, val sessionId: String)
         if (!_running.value) return
         stopRequested = true
         setStatus("正在停止…")
-        activeBackend?.cancel(CancelReason.USER) ?: container.engine.cancel(CancelReason.USER)
+        cancelActiveTurn()
+    }
+
+    /**
+     * Stops only this controller's turn. The local engine is app-wide, so the
+     * `engine.cancel` fallback must never fire for a remote session that is still
+     * in `prepareTurn()` while another local session is running.
+     */
+    private fun cancelActiveTurn(reason: CancelReason = CancelReason.USER) {
+        val backend = activeBackend
+        if (backend != null) {
+            backend.cancel(reason)
+            return
+        }
+        val session = _session.value ?: container.sessions.find(sessionId)
+        if (session?.hostId == null) container.engine.cancel(reason)
     }
 
     /**
@@ -326,7 +341,7 @@ class ChatController(private val container: AppContainer, val sessionId: String)
         // that belongs to another controller.
         if (_running.value) {
             stopRequested = true
-            activeBackend?.cancel(CancelReason.USER) ?: container.engine.cancel(CancelReason.USER)
+            cancelActiveTurn()
         }
         job?.cancel()
         clearPermissions()
@@ -456,7 +471,7 @@ class ChatController(private val container: AppContainer, val sessionId: String)
     private fun launchTurn(block: suspend (PreparedTurn) -> Unit): Boolean {
         if (!_running.compareAndSet(false, true)) return false
         setRunning(true)
-        container.turnRunning.set(true)
+        container.turnStarted()
         stopRequested = false
         job = scope.launch {
             try {
@@ -470,8 +485,11 @@ class ChatController(private val container: AppContainer, val sessionId: String)
                     clearPermissions()
                     setRunning(false)
                     setStatus("")
-                    container.turnRunning.set(false)
-                    TurnService.stop(container.appContext)
+                    // Other sessions may still be running: only the last one settles
+                    // the foreground notification.
+                    if (container.turnFinished() == 0) {
+                        TurnService.stop(container.appContext)
+                    }
                     runCatching { persist() }
                 }
             }
@@ -1002,7 +1020,7 @@ class ChatController(private val container: AppContainer, val sessionId: String)
     fun clear() {
         if (_running.value) {
             stopRequested = true
-            activeBackend?.cancel(CancelReason.OTHER) ?: container.engine.cancel(CancelReason.OTHER)
+            cancelActiveTurn(CancelReason.OTHER)
             job?.cancel()
         }
         clearPermissions()

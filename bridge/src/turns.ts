@@ -74,6 +74,12 @@ export class TurnManager {
     if (request.prompt.length > MAX_PROMPT_CHARS) {
       throw new HttpError("消息过长。", 413);
     }
+    if (request.resumeSessionId !== undefined && typeof request.resumeSessionId !== "string") {
+      throw new HttpError("resumeSessionId 格式无效。", 400);
+    }
+    if (request.model !== undefined && (typeof request.model !== "string" || request.model.length > 200)) {
+      throw new HttpError("model 格式无效。", 400);
+    }
     const permissionMode: PermissionMode = request.permissionMode ?? "default";
     const allowed: PermissionMode[] = this.deps.config.allowBypassPermissions
       ? [...SAFE_PERMISSION_MODES, "bypassPermissions"]
@@ -84,22 +90,15 @@ export class TurnManager {
       }
       throw unsupportedPermissionModeError(String(permissionMode), allowed);
     }
-    for (const turn of this.turns.values()) {
-      if (turn.deviceId === deviceId && turn.status === "running") {
-        throw new HttpError("该设备已有任务正在执行。", 409);
-      }
-    }
+    this.assertCanStart(deviceId, request);
     const { path: cwd, stats } = await this.deps.files.resolveExisting(request.cwd).catch((error) => {
       if (error && typeof error === "object" && "status" in error) throw error;
       throw new HttpError("工作目录无效。", 400);
     });
     if (!stats.isDirectory()) throw new HttpError("cwd 不是目录。", 400);
-    if (request.resumeSessionId !== undefined && typeof request.resumeSessionId !== "string") {
-      throw new HttpError("resumeSessionId 格式无效。", 400);
-    }
-    if (request.model !== undefined && (typeof request.model !== "string" || request.model.length > 200)) {
-      throw new HttpError("model 格式无效。", 400);
-    }
+    // Re-check after the await: two sends from different sessions can pass the first
+    // check together. There is no await between this check and turns.set below.
+    this.assertCanStart(deviceId, request);
 
     const state: TurnState = {
       id: randomUUID(),
@@ -119,6 +118,40 @@ export class TurnManager {
     });
     void this.execute(state);
     return this.toSnapshot(state);
+  }
+
+  /**
+   * Enforces the per-device concurrency policy. Called before disk I/O and again
+   * immediately before the turn is registered, so two near-simultaneous sends
+   * cannot both slip past the limit.
+   */
+  private assertCanStart(deviceId: string, request: TurnStartRequest): void {
+    const running = [...this.turns.values()].filter(
+      (turn) => turn.deviceId === deviceId && turn.status === "running",
+    );
+    if (running.length === 0) return;
+    // Clients must opt in before the daemon hands them more than one live turn:
+    // an older app tracks a single turn per host and would misroute Stop events.
+    const clientOptedIn =
+      request.concurrent === true &&
+      running.every((turn) => turn.request.concurrent === true);
+    if (!clientOptedIn) {
+      throw new HttpError("该设备已有任务正在执行。", 409);
+    }
+    // Two processes resuming the same CLI session would write the same transcript.
+    if (
+      request.resumeSessionId !== undefined &&
+      running.some((turn) => turn.request.resumeSessionId === request.resumeSessionId)
+    ) {
+      throw new HttpError("该会话已有任务正在执行，请等它结束后再发送。", 409);
+    }
+    const limit = Math.max(1, Math.floor(this.deps.config.maxConcurrentTurns));
+    if (running.length >= limit) {
+      throw new HttpError(
+        `该设备已有 ${running.length} 个任务正在执行（上限 ${limit} 个）。`,
+        409,
+      );
+    }
   }
 
   private async execute(state: TurnState): Promise<void> {

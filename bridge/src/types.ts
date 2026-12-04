@@ -28,6 +28,8 @@ export interface HostInfo {
   defaultModel?: string;
   permissionModes: PermissionMode[];
   allowBypassPermissions: boolean;
+  /** Turns this daemon lets one device run at once; absent on old daemons (treat as 1). */
+  maxConcurrentTurns: number;
   /** True when `GET /v1/events/batch` exists; quick tunnels buffer SSE, so the app polls instead. */
   eventPoll: boolean;
   tunnel: TunnelStatus;
@@ -67,6 +69,12 @@ export interface TurnStartRequest {
   resumeSessionId?: string;
   permissionMode?: PermissionMode;
   model?: string;
+  /**
+   * Opt-in capability: the client knows how to route more than one running turn
+   * per device. Requests without it keep the legacy one-turn-per-device rule, so
+   * an older app never gets concurrent events or cancels it cannot attribute.
+   */
+  concurrent?: boolean;
 }
 
 export interface TurnSnapshot {
