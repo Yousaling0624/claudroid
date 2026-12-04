@@ -188,7 +188,7 @@ class ServiceModelsPage extends StatelessWidget {
                 ? '从接口拉取后可搜索选择'
                 : '已拉取 ${controller.modelList.length} 个模型',
           ),
-          trailing: Wrap(
+          actions: Wrap(
             spacing: 8,
             runSpacing: 8,
             alignment: WrapAlignment.end,

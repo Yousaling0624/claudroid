@@ -192,6 +192,7 @@ class SettingsRow extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.trailing,
+    this.actions,
     this.onPressed,
     this.invalid = false,
     this.contentPadding = const EdgeInsets.symmetric(horizontal: kPageInset),
@@ -202,6 +203,11 @@ class SettingsRow extends StatelessWidget {
   final Widget title;
   final Widget? subtitle;
   final Widget? trailing;
+
+  /// Controls that need the card's full width, laid out under the title and
+  /// subtitle. A wide action strip in [trailing] takes its width before the
+  /// text is measured, which squeezes CJK subtitles into a vertical column.
+  final Widget? actions;
   final VoidCallback? onPressed;
 
   /// An error row tints its fill; the card still owns the radius.
@@ -214,14 +220,24 @@ class SettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
-    final content = ListRow(
-      padding: contentPadding,
-      minHeight: minHeight,
-      minVerticalPadding: minVerticalPadding,
-      title: title,
-      subtitle: subtitle,
-      trailing: trailing,
-    );
+    final actions = this.actions;
+    final content = actions == null
+        ? ListRow(
+            padding: contentPadding,
+            minHeight: minHeight,
+            minVerticalPadding: minVerticalPadding,
+            title: title,
+            subtitle: subtitle,
+            trailing: trailing,
+          )
+        : _StackedRow(
+            padding: contentPadding,
+            minHeight: minHeight,
+            minVerticalPadding: minVerticalPadding,
+            title: title,
+            subtitle: subtitle,
+            actions: actions,
+          );
     final surface = onPressed == null
         ? content
         : PressSurface(
@@ -232,6 +248,57 @@ class SettingsRow extends StatelessWidget {
           );
     if (!invalid) return surface;
     return ColoredBox(color: scheme.errorContainer, child: surface);
+  }
+}
+
+/// [SettingsRow] with full-width actions: the title and subtitle keep the
+/// whole card width above a wrapping action strip. [ListRow] cannot express
+/// this because it lays out the trailing slot first, so a two-button strip
+/// would leave the text only a few characters per line.
+class _StackedRow extends StatelessWidget {
+  const _StackedRow({
+    required this.padding,
+    required this.minHeight,
+    required this.minVerticalPadding,
+    required this.title,
+    this.subtitle,
+    required this.actions,
+  });
+
+  final EdgeInsetsGeometry padding;
+  final double minHeight;
+  final double minVerticalPadding;
+  final Widget title;
+  final Widget? subtitle;
+  final Widget actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = this.subtitle;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minHeight),
+      child: Padding(
+        padding: padding.add(
+          EdgeInsets.symmetric(vertical: minVerticalPadding),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DefaultTextStyle(style: context.listTitleStyle, child: title),
+            if (subtitle != null) ...[
+              const SizedBox(height: 2),
+              DefaultTextStyle(
+                style: context.listSubtitleStyle,
+                child: subtitle,
+              ),
+            ],
+            const SizedBox(height: 10),
+            actions,
+          ],
+        ),
+      ),
+    );
   }
 }
 

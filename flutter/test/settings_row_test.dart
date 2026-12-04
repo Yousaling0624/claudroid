@@ -80,4 +80,43 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('wide row actions keep their own line under the subtitle', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        Column(
+          children: [
+            SettingsRow(
+              title: const Text('模型列表'),
+              subtitle: const Text('从接口拉取后可搜索选择'),
+              actions: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.end,
+                children: const [
+                  SizedBox(
+                    width: 140,
+                    height: 32,
+                    child: Text('拉取模型列表'),
+                  ),
+                  SizedBox(width: 100, height: 32, child: Text('测试连接')),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final subtitle = find.text('从接口拉取后可搜索选择');
+    final action = find.text('拉取模型列表');
+    expect(tester.getSize(subtitle).width, greaterThan(300));
+    expect(tester.getSize(subtitle).height, lessThan(40));
+    expect(
+      tester.getTopLeft(action).dy,
+      greaterThan(tester.getBottomLeft(subtitle).dy),
+    );
+  });
 }
