@@ -891,47 +891,80 @@ class _ChatPageState extends State<ChatPage> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          if (_searching) _buildSearchBar(context),
-          if (_remote && _hostIssue != null)
-            _RemoteHostBanner(
-              message: _hostIssue!,
-              topInset: _searching ? 4 : context.contentTopPadding,
-              onOpenSettings: () =>
-                  widget.onOpenSettings(SettingsDestination.remoteHosts),
-            ),
-          Expanded(
-            child: Stack(
-              children: [
-                NotificationListener<ScrollMetricsNotification>(
-                  onNotification: _onScrollMetrics,
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: _onScrollNotification,
-                    child: _buildTranscript(context),
-                  ),
-                ),
-                if (_chat.messages.isNotEmpty && !_searching)
-                  Positioned(
-                    right: kPageInset,
-                    bottom: 10,
-                    child: context.disableAnimations
-                        ? (_followBottom
-                              ? const SizedBox.shrink()
-                              : _BackToBottomButton(onPressed: _jumpToBottom))
-                        : AnimatedVisibility.bottomNavigation(
-                            visible: !_followBottom,
-                            child: _BackToBottomButton(
-                              onPressed: _jumpToBottom,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // The composer and its palette share one bottom block, capped at the
+          // body above the keyboard and below the floating bar. When the
+          // palette cannot fit, it scrolls; the input capsule never moves
+          // behind the keyboard.
+          final bottomLimit = (constraints.maxHeight -
+                  floatingBarBottomInset(context) -
+                  8)
+              .clamp(0.0, double.infinity)
+              .toDouble();
+          return Column(
+            children: [
+              Expanded(
+                child: Column(
+                  children: [
+                    if (_searching) _buildSearchBar(context),
+                    if (_remote && _hostIssue != null)
+                      _RemoteHostBanner(
+                        message: _hostIssue!,
+                        topInset: _searching ? 4 : context.contentTopPadding,
+                        onOpenSettings: () => widget.onOpenSettings(
+                          SettingsDestination.remoteHosts,
+                        ),
+                      ),
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          NotificationListener<ScrollMetricsNotification>(
+                            onNotification: _onScrollMetrics,
+                            child: NotificationListener<ScrollNotification>(
+                              onNotification: _onScrollNotification,
+                              child: _buildTranscript(context),
                             ),
                           ),
-                  ),
-              ],
-            ),
-          ),
-          _buildPendingPermissions(context),
-          _buildComposer(context),
-        ],
+                          if (_chat.messages.isNotEmpty && !_searching)
+                            Positioned(
+                              right: kPageInset,
+                              bottom: 10,
+                              child: context.disableAnimations
+                                  ? (_followBottom
+                                        ? const SizedBox.shrink()
+                                        : _BackToBottomButton(
+                                            onPressed: _jumpToBottom,
+                                          ))
+                                  : AnimatedVisibility.bottomNavigation(
+                                      visible: !_followBottom,
+                                      child: _BackToBottomButton(
+                                        onPressed: _jumpToBottom,
+                                      ),
+                                    ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: bottomLimit),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildPendingPermissions(context),
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: _buildComposer(context),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -112,6 +112,10 @@ class _HomePageState extends State<HomePage> {
   String? _hostId;
   String? _remoteCwd;
 
+  /// While the `/` palette is open the suggestions, engine hint and host pills
+  /// fold away, leaving the list as much room as possible above the keyboard.
+  bool _paletteOpen = false;
+
   /// Once the user picks a host explicitly, a late `hosts` event must not
   /// replace that choice with the default host.
   bool _hostTouched = false;
@@ -452,151 +456,193 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                // Landscape phones leave roughly 200dp between the bar and the
-                // composer; shrink the hero so the continue card is not cut.
-                final compact = constraints.maxHeight < 300;
-                // With the suggestion strip on screen the hero gets ~150dp,
-                // which only fits without the halo.
-                final tight = constraints.maxHeight < 180;
-                final recent = _recentSession;
-                return ContentWidth(
-                  maxWidth: kHomeContentWidth,
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      kPageInset,
-                      context.contentTopPadding,
-                      kPageInset,
-                      8,
-                    ),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: (constraints.maxHeight -
-                                context.contentTopPadding -
-                                8)
-                            .clamp(0.0, double.infinity)
-                            .toDouble(),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // Everything under the hero lives in one bottom block. Capping it at
+          // the body above the keyboard (and below the floating bar) lets the
+          // composer's palette shrink and scroll instead of pushing the input
+          // capsule off-screen when the keyboard is open.
+          final bottomLimit = (constraints.maxHeight -
+                  floatingBarBottomInset(context) -
+                  8)
+              .clamp(0.0, double.infinity)
+              .toDouble();
+          return Column(
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    // Landscape phones leave roughly 200dp between the bar and
+                    // the composer; shrink the hero so the continue card is not
+                    // cut.
+                    final compact = constraints.maxHeight < 300;
+                    // With the suggestion strip on screen the hero gets ~150dp,
+                    // which only fits without the halo.
+                    final tight = constraints.maxHeight < 180;
+                    final recent = _recentSession;
+                    return ContentWidth(
+                      maxWidth: kHomeContentWidth,
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(
+                          kPageInset,
+                          context.contentTopPadding,
+                          kPageInset,
+                          8,
+                        ),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: (constraints.maxHeight -
+                                    context.contentTopPadding -
+                                    8)
+                                .clamp(0.0, double.infinity)
+                                .toDouble(),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (!tight)
+                                Center(
+                                  child: _Halo(
+                                    color: context.colorScheme.primary,
+                                    size: compact ? 60 : 84,
+                                  ),
+                                ),
+                              SizedBox(
+                                height: tight ? 0 : (compact ? 10 : 16),
+                              ),
+                              Text(
+                                greetingForHour(DateTime.now().hour),
+                                textAlign: TextAlign.center,
+                                style: claudroidSerif(
+                                  AppTextStyle.custom(
+                                    context,
+                                    size: tight ? 24 : (compact ? 26 : 30),
+                                    leading: tight ? 30 : (compact ? 32 : 38),
+                                  ),
+                                ).copyWith(fontWeight: FontWeight.w500),
+                              ),
+                              SizedBox(height: tight ? 6 : 8),
+                              Text(
+                                _host == null
+                                    ? '今天想让 Claude 在这台手机上做什么？'
+                                    : '今天想让 Claude 在「${_host!.displayName}」上做什么？',
+                                textAlign: TextAlign.center,
+                                style: context.listSubtitleStyle,
+                              ),
+                              // Folds in on the first load instead of popping
+                              // in above the composer; the lead-in gap folds
+                              // with it.
+                              RetainedFold(
+                                open: recent != null,
+                                isEmpty: recent == null,
+                                slide: 6,
+                                child: Padding(
+                                  padding: EdgeInsets.only(
+                                    top: compact ? 12 : 18,
+                                  ),
+                                  child: recent == null
+                                      ? const SizedBox.shrink()
+                                      : _RecentSessionCard(
+                                          session: recent,
+                                          onPressed: () =>
+                                              widget.onOpenSession(recent.id),
+                                        ),
+                                ),
+                              ),
+                              if (widget.notice != null &&
+                                  widget.notice!.isNotEmpty) ...[
+                                const SizedBox(height: 18),
+                                _StartupNotice(text: widget.notice!),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (!tight)
-                            Center(
-                              child: _Halo(
-                                color: context.colorScheme.primary,
-                                size: compact ? 60 : 84,
-                              ),
-                            ),
-                          SizedBox(height: tight ? 0 : (compact ? 10 : 16)),
-                          Text(
-                            greetingForHour(DateTime.now().hour),
-                            textAlign: TextAlign.center,
-                            style: claudroidSerif(
-                              AppTextStyle.custom(
-                                context,
-                                size: tight ? 24 : (compact ? 26 : 30),
-                                leading: tight ? 30 : (compact ? 32 : 38),
-                              ),
-                            ).copyWith(fontWeight: FontWeight.w500),
-                          ),
-                          SizedBox(height: tight ? 6 : 8),
-                          Text(
-                            _host == null
-                                ? '今天想让 Claude 在这台手机上做什么？'
-                                : '今天想让 Claude 在「${_host!.displayName}」上做什么？',
-                            textAlign: TextAlign.center,
-                            style: context.listSubtitleStyle,
-                          ),
-                          // Folds in on the first load instead of popping in
-                          // above the composer; the lead-in gap folds with it.
-                          RetainedFold(
-                            open: recent != null,
-                            isEmpty: recent == null,
-                            slide: 6,
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                top: compact ? 12 : 18,
-                              ),
-                              child: recent == null
-                                  ? const SizedBox.shrink()
-                                  : _RecentSessionCard(
-                                      session: recent,
-                                      onPressed: () =>
-                                          widget.onOpenSession(recent.id),
-                                    ),
-                            ),
-                          ),
-                          if (widget.notice != null &&
-                              widget.notice!.isNotEmpty) ...[
-                            const SizedBox(height: 18),
-                            _StartupNotice(text: widget.notice!),
-                          ],
-                        ],
+                    );
+                  },
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: bottomLimit),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedFold(
+                      open: !_paletteOpen && !widget.engine.ready,
+                      slide: 6,
+                      child: _EngineHint(
+                        engine: widget.engine,
+                        onPressed: () =>
+                            widget.onOpenSettings(SettingsDestination.engine),
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
-          ),
-          AnimatedFold(
-            open: !widget.engine.ready,
-            slide: 6,
-            child: _EngineHint(
-              engine: widget.engine,
-              onPressed: () =>
-                  widget.onOpenSettings(SettingsDestination.engine),
-            ),
-          ),
-          if (_loadingSuggestions || _suggestions.isNotEmpty)
-            _SuggestionStrip(
-              loading: _loadingSuggestions,
-              items: _suggestions,
-              onSelect: (text) {
-                _input.text = text;
-                _inputFocus.requestFocus();
-              },
-            ),
-          ContentWidth(
-            maxWidth: kHomeContentWidth,
-            heightFactor: 1,
-            alignment: Alignment.center,
-            child: _HostSelectionBar(
-              host: _host,
-              cwdLabel: _remoteCwdLabel,
-              onChooseHost: _chooseHost,
-              onChooseCwd: _chooseRemoteCwd,
-            ),
-          ),
-          ContentWidth(
-            maxWidth: kHomeContentWidth,
-            heightFactor: 1,
-            alignment: Alignment.center,
-            child: ChatComposer(
-              key: _composerKey,
-              bridge: widget.bridge,
-              controller: _input,
-              focusNode: _inputFocus,
-              running: false,
-              busy: _sending,
-              onSubmit: _submit,
-              onToast: widget.onToast,
-              hintText: '有什么可以帮你的？',
-              actions: _slashActions(),
-              footnote: _host == null
-                  ? permissionFootnote(
-                      widget.settings.str('permissionMode', 'BYPASS'),
-                    )
-                  : remotePermissionFootnote(_host!.permissionMode),
-              bottomInset: context.bottomInset,
-            ),
-          ),
-        ],
+                    AnimatedFold(
+                      open: !_paletteOpen &&
+                          (_loadingSuggestions || _suggestions.isNotEmpty),
+                      child: _SuggestionStrip(
+                        loading: _loadingSuggestions,
+                        items: _suggestions,
+                        onSelect: (text) {
+                          _input.text = text;
+                          _inputFocus.requestFocus();
+                        },
+                      ),
+                    ),
+                    AnimatedFold(
+                      open: !_paletteOpen,
+                      child: ContentWidth(
+                        maxWidth: kHomeContentWidth,
+                        heightFactor: 1,
+                        alignment: Alignment.center,
+                        child: _HostSelectionBar(
+                          host: _host,
+                          cwdLabel: _remoteCwdLabel,
+                          onChooseHost: _chooseHost,
+                          onChooseCwd: _chooseRemoteCwd,
+                        ),
+                      ),
+                    ),
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: ContentWidth(
+                        maxWidth: kHomeContentWidth,
+                        heightFactor: 1,
+                        alignment: Alignment.center,
+                        child: ChatComposer(
+                          key: _composerKey,
+                          bridge: widget.bridge,
+                          controller: _input,
+                          focusNode: _inputFocus,
+                          running: false,
+                          busy: _sending,
+                          onSubmit: _submit,
+                          onToast: widget.onToast,
+                          hintText: '有什么可以帮你的？',
+                          actions: _slashActions(),
+                          onPaletteOpenChanged: (open) {
+                            if (mounted && open != _paletteOpen) {
+                              setState(() => _paletteOpen = open);
+                            }
+                          },
+                          footnote: _host == null
+                              ? permissionFootnote(
+                                  widget.settings.str(
+                                    'permissionMode',
+                                    'BYPASS',
+                                  ),
+                                )
+                              : remotePermissionFootnote(_host!.permissionMode),
+                          bottomInset: context.bottomInset,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -175,6 +175,7 @@ class ChatComposer extends StatefulWidget {
     this.hintText = '输入回答…',
     this.actions = const [],
     this.onChanged,
+    this.onPaletteOpenChanged,
     this.footnote,
     this.bottomInset = 0,
   });
@@ -197,6 +198,10 @@ class ChatComposer extends StatefulWidget {
   /// Lets the page keep a per-session draft even while it is disposed.
   final ValueChanged<String>? onChanged;
 
+  /// Fires when the `/` palette opens or closes, so the page can fold away
+  /// decoration above the composer and leave the list room above the keyboard.
+  final ValueChanged<bool>? onPaletteOpenChanged;
+
   /// A one-line caution under the capsule (tool permissions, agent safety).
   final String? footnote;
 
@@ -210,6 +215,10 @@ class ChatComposer extends StatefulWidget {
 
 class ChatComposerState extends State<ChatComposer> {
   bool _picking = false;
+
+  /// Last palette state reported to the page; kept in sync with the controller
+  /// text so the callback only fires on real transitions.
+  bool _paletteOpen = false;
 
   /// Workspace-relative paths picked through the host, in pick order.
   final List<String> _attachments = [];
@@ -235,6 +244,14 @@ class ChatComposerState extends State<ChatComposer> {
   void initState() {
     super.initState();
     widget.controller.addListener(_handleControllerChanged);
+    _paletteOpen = _slashOpen;
+    if (_paletteOpen) {
+      // A restored draft can open the palette on the first frame, before the
+      // page has had a chance to hear about it.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onPaletteOpenChanged?.call(true);
+      });
+    }
   }
 
   @override
@@ -243,7 +260,15 @@ class ChatComposerState extends State<ChatComposer> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_handleControllerChanged);
       widget.controller.addListener(_handleControllerChanged);
+      _syncPaletteOpen();
     }
+  }
+
+  void _syncPaletteOpen() {
+    final open = _slashOpen;
+    if (open == _paletteOpen) return;
+    _paletteOpen = open;
+    widget.onPaletteOpenChanged?.call(open);
   }
 
   @override
@@ -255,6 +280,7 @@ class ChatComposerState extends State<ChatComposer> {
   // Programmatic changes (slash actions, editing prefill, draft restore) must
   // update the send button's idle/filled state too, not only typed input.
   void _handleControllerChanged() {
+    _syncPaletteOpen();
     if (mounted) setState(() {});
   }
 
@@ -428,13 +454,19 @@ class ChatComposerState extends State<ChatComposer> {
               ),
             ),
           ),
-          RetainedFold(
-            open: matches.isNotEmpty,
-            isEmpty: matches.isEmpty,
-            slide: 8,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: _SlashPanel(actions: matches, onSelected: _runSlash),
+          // The palette is the one block allowed to give up height: when the
+          // keyboard leaves less room than the list needs, it scrolls instead
+          // of pushing the capsule (and the caret) below the keyboard.
+          Flexible(
+            fit: FlexFit.loose,
+            child: RetainedFold(
+              open: matches.isNotEmpty,
+              isEmpty: matches.isEmpty,
+              slide: 8,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _SlashPanel(actions: matches, onSelected: _runSlash),
+              ),
             ),
           ),
           _GlassComposerSurface(
@@ -628,7 +660,10 @@ class _SlashPanel extends StatelessWidget {
     return Surface(
       color: scheme.surfaceContainerHigh,
       shape: AppShape.md,
-      child: Padding(
+      child: SingleChildScrollView(
+        // The panel sits in a loose Flexible above the capsule; when the
+        // keyboard shrinks that space, the list scrolls rather than clipping
+        // the commands and the input.
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,

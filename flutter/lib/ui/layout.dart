@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 /// Reading widths for the release frontend. The FlClash bar stays full-width;
 /// only the content column narrows, so wide screens get margins instead of
@@ -26,6 +27,16 @@ const double kRowGap = 8;
 
 /// Vertical gap between settings groups / sections.
 const double kSectionGap = 26;
+
+/// Where the floating bar ends, in body coordinates.
+///
+/// A page's body runs under the bar (its top padding is the bar's foot), so
+/// panels that must stay readable — the `/` palette above the composer — cap
+/// themselves at `bodyHeight - floatingBarBottomInset(context)`.
+double floatingBarBottomInset(BuildContext context) =>
+    context.isInCompactSheet
+        ? context.appBarInset
+        : MediaQuery.paddingOf(context).top;
 
 /// Centres [child] at no more than [maxWidth].
 ///
