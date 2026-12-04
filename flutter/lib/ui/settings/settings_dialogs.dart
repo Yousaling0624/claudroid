@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../dialog_motion.dart';
@@ -68,13 +69,69 @@ class _SettingsTextPromptState extends State<SettingsTextPrompt> {
     Navigator.of(context).pop(_controller.text.trim());
   }
 
+  void _clearField() {
+    _controller.value = const TextEditingValue(
+      text: '',
+      selection: TextSelection.collapsed(offset: 0),
+    );
+    _focus.requestFocus();
+  }
+
+  // A form field, not a search pill: iOS reserves capsules for search, and a
+  // capsule here reads as one more action button. The fill carries the field
+  // at rest; focus is a 1.5dp clay edge instead of the old 2dp ring, so the
+  // filled Save button stays the alert's one accent-filled control.
+  static const double _fieldCorner = 12;
+
+  InputDecoration _fieldDecoration(
+    BuildContext context, {
+    required bool showClear,
+  }) {
+    final scheme = context.colorScheme;
+    final shape = AppShape.input.copyWith(
+      borderRadius: AppRadius.all(_fieldCorner),
+    );
+    final rest = shape.copyWith(
+      borderSide: BorderSide(color: scheme.outline, width: 1),
+    );
+    final focused = shape.copyWith(
+      borderSide: BorderSide(color: scheme.primary, width: 1.5),
+    );
+    final error = shape.copyWith(
+      borderSide: BorderSide(color: scheme.error, width: 1),
+    );
+    final focusedError = shape.copyWith(
+      borderSide: BorderSide(color: scheme.error, width: 1.5),
+    );
+    return InputDecoration(
+      hintText: widget.hint,
+      counterText: '',
+      border: rest,
+      enabledBorder: rest,
+      disabledBorder: rest,
+      focusedBorder: focused,
+      errorBorder: error,
+      focusedErrorBorder: focusedError,
+      // iOS keeps a clear button at the trailing end of an editable field.
+      suffixIcon: showClear
+          ? IconButton(
+              onPressed: _clearField,
+              icon: const GlyphIcon(Glyphs.clearField, size: 18, fill: 1),
+              iconSize: 18,
+              tooltip: '清除',
+              style: ButtonStyle.from(foregroundColor: scheme.onSurfaceVariant),
+            )
+          : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final canClear = widget.allowEmpty && _controller.text.isNotEmpty;
     final singleLine = widget.singleLine || widget.obscure;
-    final decoration = InputDecoration(
-      hintText: widget.hint,
-      counterText: '',
+    final decoration = _fieldDecoration(
+      context,
+      showClear: singleLine && !widget.obscure && _controller.text.isNotEmpty,
     );
     return AlertDialog(
       title: widget.title,
