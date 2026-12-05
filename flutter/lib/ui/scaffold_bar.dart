@@ -8,13 +8,14 @@ import 'package:prism_ui/prism_ui.dart';
 import 'glass_controls.dart';
 
 /// The page chrome: a frosted, page-tinted header with the leading control,
-/// title and actions on one row. A backdrop blur turns scrolled content
-/// passing under the bar into a soft colour block instead of sharp text, and
-/// the page tint keeps the title legible over it; the tint fades out at the
-/// bar's foot. This is the app's only hand-built backdrop blur — popups and
-/// sheets keep prism_ui's own glass. The bar's icon buttons sit on liquid
-/// glass, the material FlClash gives its chrome, and what makes the menu,
-/// search and new-chat keys read as controls instead of loose glyphs.
+/// title and actions on one row. A progressive backdrop blur turns scrolled
+/// content passing under the bar into a soft colour wash — heaviest at the
+/// status bar, lighter by the title — and the page-tinted scrim keeps the
+/// title legible over it; blur and tint both fade out past the bar's foot.
+/// This is the app's only hand-built backdrop blur — popups and sheets keep
+/// prism_ui's own glass. The bar's icon buttons sit on liquid glass, the
+/// material FlClash gives its chrome, and what makes the menu, search and
+/// new-chat keys read as controls instead of loose glyphs.
 ///
 /// `preferredSize` stays 72/48 so [PrismScaffold]'s body padding and every
 /// page's `contentTopPadding` are unchanged.
@@ -51,15 +52,24 @@ class ClaudroidBar extends StatefulWidget implements PreferredSizeWidget {
   State<ClaudroidBar> createState() => _ClaudroidBarState();
 }
 
-/// The page bar's material, kept inside Apple's regular-glass range: the blur
-/// sits at the low end of the 20–40 px band, the fill stays translucent, and
-/// the last few dp fade to nothing so content crossing the bar's foot has no
-/// hard horizon. Extending blur past the bar and fading it is the scroll edge
-/// effect (`materials.md`, `liquid-glass.md`).
-const double _barBlurSigma = 20;
-const double _barTintOpacity = 0.68;
-const double _barEdgeFade = 20;
-const double _barFadeStart = 0.78;
+/// The page bar's material: a soft scroll edge effect. A strong blur over the
+/// status bar and title gives way to a lighter one that carries past the bar's
+/// foot, and a page-tinted scrim — strongest at the very top — keeps the title
+/// legible. Each layer fades on its own gradient, so scrolled content melts
+/// into the material instead of meeting a flat frosted slab; a single masked
+/// blur would ghost a sharp copy of the text under the blurred one.
+///
+/// The ramps are fractions of the backdrop's height (status bar + toolbar +
+/// [_barEdgeFade]). The strong blur holds through the status bar, the light
+/// one through the toolbar, and both reach zero below the bar so there is no
+/// horizon (`materials.md`, `liquid-glass.md`).
+const double _barBlurSigma = 32;
+const double _barEdgeBlurSigma = 10;
+const double _barEdgeFade = 24;
+const List<double> _barStrongBlurStops = [0, 0.30, 0.65];
+const List<double> _barSoftBlurStops = [0, 0.65, 1];
+const List<double> _barScrimStops = [0, 0.25, 0.60, 0.82, 1];
+const List<double> _barScrimAlphas = [0.78, 0.66, 0.50, 0.26, 0];
 
 class _ClaudroidBarState extends State<ClaudroidBar> {
   /// Flutter exposes no reduce-transparency signal; increased contrast is the
@@ -134,6 +144,10 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
     return _glassButtons(
       context,
       Stack(
+        // The backdrop reaches past the bar's foot to fade out; the default
+        // hard-edge clip would cut that band off at the bar's bottom and
+        // leave the hard horizon the material exists to avoid.
+        clipBehavior: Clip.none,
         children: [
           // Frosted scrim over the whole bar, status bar included: the blur
           // softens whatever scrolls beneath and the translucent page tint
@@ -236,9 +250,9 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
     );
   }
 
-  /// The bar's functional layer. The blur reaches past the bar's foot and
-  /// fades out with the tint, so scrolled content has no hard horizon where
-  /// the material stops; the shared mask keeps the two from parting.
+  /// The bar's functional layer. Two blur bands and a scrim fade out below
+  /// the bar's foot, so scrolled content has no hard horizon where the
+  /// material stops.
   Widget _backdrop(Color page) {
     if (_opaque) {
       return Positioned.fill(
@@ -252,29 +266,50 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
       bottom: -_barEdgeFade,
       child: IgnorePointer(
         child: ClipRect(
-          child: ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (bounds) => const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFFFFFFFF),
-                Color(0xFFFFFFFF),
-                Color(0x00FFFFFF),
-              ],
-              stops: [0, _barFadeStart, 1],
-            ).createShader(bounds),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(
-                sigmaX: _barBlurSigma,
-                sigmaY: _barBlurSigma,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _blurBand(sigma: _barBlurSigma, stops: _barStrongBlurStops),
+              _blurBand(sigma: _barEdgeBlurSigma, stops: _barSoftBlurStops),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      for (final alpha in _barScrimAlphas)
+                        page.withValues(alpha: alpha),
+                    ],
+                    stops: _barScrimStops,
+                  ),
+                ),
               ),
-              child: ColoredBox(
-                color: page.withValues(alpha: _barTintOpacity),
-              ),
-            ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// One band of the progressive blur: the backdrop at [sigma], masked by a
+  /// white-to-transparent ramp so it is fully present at the top and gone by
+  /// the last stop.
+  Widget _blurBand({required double sigma, required List<double> stops}) {
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: const [
+          Color(0xFFFFFFFF),
+          Color(0xFFFFFFFF),
+          Color(0x00FFFFFF),
+        ],
+        stops: stops,
+      ).createShader(bounds),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+        child: const SizedBox.expand(),
       ),
     );
   }

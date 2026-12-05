@@ -98,10 +98,13 @@ const kSeedColor = Color(0xFFD97757); // 与 ui/theme/Theme.kt 的 orange 同值
 ## 3. 材质与动画
 
 - `PrismApp(liquidGlass: LiquidGlassQuality.standard)`：液态玻璃统一在这个层级开，
-  组件侧不单独配。**顶栏背板是磨砂玻璃**（整条 bar 含状态栏覆盖，半透明页面色 +
-  `BackdropFilter` 高斯模糊，sigma 20），滚动内容从标题下方透出模糊色块，而不是清晰
-  文字；模糊与色块一起越过 bar 底边约 20dp 再用 `ShaderMask` 淡出（Apple 的 scroll
-  edge effect），不出现硬边。系统「高对比度」开启时退化为不透明页面色，不再模糊。
+  组件侧不单独配。**顶栏背板是渐进磨砂的软滚动边缘**（整条 bar 含状态栏覆盖）：
+  两层 `BackdropFilter` 高斯模糊叠加，状态栏处 sigma 32 最强，到标题行减弱为约
+  20，再以 sigma 10 的轻模糊越过 bar 底边；页面色遮罩随高度渐弱（顶部约 88%，
+  标题行约 55%，栏底以下淡出）。滚动内容从标题下方透出模糊色块，而不是清晰文字；
+  模糊与遮罩一起越过 bar 底边约 24dp 后归零（Apple 的 soft scroll edge effect），
+  不出现硬边。**内层 `Stack` 必须 `clipBehavior: Clip.none`**，否则越界淡出带会被
+  裁掉、栏底重新变成硬边。系统「高对比度」开启时退化为不透明页面色，不再模糊。
   顶栏里的图标按钮由 `ClaudroidBar`
   统一包在 `TonalButtonTheme(glass: LiquidGlassScope.of(context), size: TonalButtonSize.bar)`
   里，菜单、搜索、返回、新建等键都是液态玻璃胶囊（与 FlClash 一致）。文本类动作（模型键）
