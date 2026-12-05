@@ -104,7 +104,10 @@ const kSeedColor = Color(0xFFD97757); // 与 ui/theme/Theme.kt 的 orange 同值
   标题行约 55%，栏底以下淡出）。滚动内容从标题下方透出模糊色块，而不是清晰文字；
   模糊与遮罩一起越过 bar 底边约 24dp 后归零（Apple 的 soft scroll edge effect），
   不出现硬边。**内层 `Stack` 必须 `clipBehavior: Clip.none`**，否则越界淡出带会被
-  裁掉、栏底重新变成硬边。系统「高对比度」开启时退化为不透明页面色，不再模糊。
+  裁掉、栏底重新变成硬边。**模糊的渐变遮罩必须画进 `BackdropFilter` 自己的图层**
+  （`CustomPaint` + `BlendMode.dstIn`）；用 `ShaderMask` 包住 `BackdropFilter` 会先
+  开一个 save layer，`BackdropFilter` 只会采样到这个空层，模糊整段变透明、档位也
+  随之失效。系统「高对比度」开启时退化为不透明页面色，不再模糊。
   外观页的「模糊强度」提供轻 / 中 / 强三档，把基础 sigma 乘以 1.0 / 1.5 / 2.0，
   经导航器之上的 `BlurSettings` 作用到所有页面的 `ClaudroidBar`，默认「中」。
   顶栏里的图标按钮由 `ClaudroidBar`

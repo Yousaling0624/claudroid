@@ -303,25 +303,58 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
   /// One band of the progressive blur: the backdrop at [sigma], masked by a
   /// white-to-transparent ramp so it is fully present at the top and gone by
   /// the last stop.
+  ///
+  /// The ramp is painted *inside* the [BackdropFilter]'s layer, not wrapped
+  /// around it. A [ShaderMask] around a [BackdropFilter] opens a save layer
+  /// first, and the filter then samples that empty layer instead of the page:
+  /// the blurred band becomes fully transparent and the bar keeps only its
+  /// tint, so the blur strength setting does nothing. Painting the ramp with
+  /// [BlendMode.dstIn] into the filter's own layer masks the already-filtered
+  /// backdrop in place.
   Widget _blurBand({required double sigma, required List<double> stops}) {
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) => LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: const [
-          Color(0xFFFFFFFF),
-          Color(0xFFFFFFFF),
-          Color(0x00FFFFFF),
-        ],
-        stops: stops,
-      ).createShader(bounds),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-        child: const SizedBox.expand(),
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+      child: CustomPaint(
+        size: Size.infinite,
+        painter: _BlurBandMaskPainter(stops),
       ),
     );
   }
+}
+
+/// Paints one progressive-blur band's alpha ramp into the enclosing
+/// [BackdropFilter]'s save layer, masking the filtered backdrop in place.
+class _BlurBandMaskPainter extends CustomPainter {
+  const _BlurBandMaskPainter(this.stops);
+
+  /// The white-to-transparent ramp's stops, as fractions of the band height.
+  final List<double> stops;
+
+  static const _colors = [
+    Color(0xFFFFFFFF),
+    Color(0xFFFFFFFF),
+    Color(0x00FFFFFF),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..blendMode = BlendMode.dstIn
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: _colors,
+          stops: stops,
+        ).createShader(bounds),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BlurBandMaskPainter oldDelegate) =>
+      !listEquals(oldDelegate.stops, stops);
 }
 
 SystemUiOverlayStyle _overlayStyleOn(Color color) {
