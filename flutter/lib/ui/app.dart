@@ -9,6 +9,7 @@ import '../bridge/events.dart';
 import '../models/host_scope.dart';
 import '../models/models.dart';
 import '../models/remote.dart';
+import 'blur_settings.dart';
 import 'chat_page.dart';
 import 'home_page.dart';
 import 'left_side_sheet.dart';
@@ -68,6 +69,10 @@ class _ClaudroidAppState extends State<ClaudroidApp> {
   /// A context under [BannerHost], for showing errors from async callbacks.
   BuildContext? _hostContext;
 
+  /// The app-wide blur level, kept out of [AppState] so changing it repaints
+  /// the bars without rebuilding the shell.
+  final ValueNotifier<int> _blurLevel = ValueNotifier(1);
+
   @override
   void initState() {
     super.initState();
@@ -78,6 +83,7 @@ class _ClaudroidAppState extends State<ClaudroidApp> {
   @override
   void dispose() {
     _subscription?.cancel();
+    _blurLevel.dispose();
     _state.dispose();
     super.dispose();
   }
@@ -86,8 +92,10 @@ class _ClaudroidAppState extends State<ClaudroidApp> {
     try {
       final init = await widget.bridge.init();
       if (!mounted) return;
+      final state = mergeInitState(_state.value, init);
+      _blurLevel.value = state.settings.intOr('blurLevel', 1);
       setState(() {
-        _state.value = mergeInitState(_state.value, init);
+        _state.value = state;
       });
     } catch (error) {
       // The host may not be attached yet (tests, a stale engine). The shell
@@ -102,6 +110,7 @@ class _ClaudroidAppState extends State<ClaudroidApp> {
     final previous = _state.value;
     final next = event.apply(previous);
     _state.value = next;
+    _blurLevel.value = next.settings.intOr('blurLevel', 1);
     // Switching the current host switches the whole context: its history and
     // settings replace the ones on screen, so an open conversation from the
     // previous host would be a leftover. Fall back to the new host's home.
@@ -263,14 +272,22 @@ class _ClaudroidAppState extends State<ClaudroidApp> {
       // one; this is the phone/tablet split prism_ui assumes.
       builder: (context, child) {
         final size = MediaQuery.sizeOf(context);
-        return ViewScope(
-          size: size,
-          isMobile: size.width < 600,
-          // Above the navigator, so every route and its lists use the app's
-          // spring scroll instead of Android's default clamping stop.
-          child: ScrollConfiguration(
-            behavior: const ClaudroidScrollBehavior(),
+        // Above the navigator, so every page bar reads one blur level.
+        return ValueListenableBuilder<int>(
+          valueListenable: _blurLevel,
+          builder: (context, level, child) => BlurSettings(
+            level: BlurLevel.fromSetting(level),
             child: child!,
+          ),
+          child: ViewScope(
+            size: size,
+            isMobile: size.width < 600,
+            // Above the navigator, so every route and its lists use the app's
+            // spring scroll instead of Android's default clamping stop.
+            child: ScrollConfiguration(
+              behavior: const ClaudroidScrollBehavior(),
+              child: child!,
+            ),
           ),
         );
       },

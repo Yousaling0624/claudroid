@@ -100,11 +100,13 @@ const kSeedColor = Color(0xFFD97757); // 与 ui/theme/Theme.kt 的 orange 同值
 - `PrismApp(liquidGlass: LiquidGlassQuality.standard)`：液态玻璃统一在这个层级开，
   组件侧不单独配。**顶栏背板是渐进磨砂的软滚动边缘**（整条 bar 含状态栏覆盖）：
   两层 `BackdropFilter` 高斯模糊叠加，状态栏处 sigma 32 最强，到标题行减弱为约
-  20，再以 sigma 10 的轻模糊越过 bar 底边；页面色遮罩随高度渐弱（顶部约 88%，
+  20，再以 sigma 10 的轻模糊越过 bar 底边；页面色遮罩随高度渐弱（顶部约 78%，
   标题行约 55%，栏底以下淡出）。滚动内容从标题下方透出模糊色块，而不是清晰文字；
   模糊与遮罩一起越过 bar 底边约 24dp 后归零（Apple 的 soft scroll edge effect），
   不出现硬边。**内层 `Stack` 必须 `clipBehavior: Clip.none`**，否则越界淡出带会被
   裁掉、栏底重新变成硬边。系统「高对比度」开启时退化为不透明页面色，不再模糊。
+  外观页的「模糊强度」提供轻 / 中 / 强三档，把基础 sigma 乘以 1.0 / 1.5 / 2.0，
+  经导航器之上的 `BlurSettings` 作用到所有页面的 `ClaudroidBar`，默认「中」。
   顶栏里的图标按钮由 `ClaudroidBar`
   统一包在 `TonalButtonTheme(glass: LiquidGlassScope.of(context), size: TonalButtonSize.bar)`
   里，菜单、搜索、返回、新建等键都是液态玻璃胶囊（与 FlClash 一致）。文本类动作（模型键）
@@ -320,8 +322,9 @@ FlClash 的观感来自这些统一的行高。
 - 服务与模型页在选中预设带有非空 `hint` 时，用该 hint 作为服务商分区的说明。
 - 日志页顶部是过滤框（`filterLogLines`，大小写不敏感），并显示「N / M 行」；复制与清空
   仍作用于全部日志，空日志隐藏过滤框。
-- 外观页的三张主题预览卡是唯一例外：预览本身就是内容，用 `claudroidColorScheme` 的
-  浅/深 scheme 画迷你界面，选中态用主色描边与勾选徽标。
+- 外观页的主题与模糊强度卡片是唯一例外：预览本身就是内容，主题卡用
+  `claudroidColorScheme` 的浅/深 scheme 画迷你界面，模糊卡用三根文字条演示档位；
+  选中态用主色描边与勾选徽标。
 
 ### 工作区
 

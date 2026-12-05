@@ -6,6 +6,7 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../bridge/api.dart';
 import '../bridge/events.dart';
+import 'blur_settings.dart';
 import 'glyphs.dart';
 import 'palette.dart';
 import 'settings/about_page.dart';
@@ -110,6 +111,9 @@ class _SettingsPageState extends State<SettingsPage> {
     final activeHost = _controller.hosts.byId(
       _controller.hosts.defaultHostId,
     );
+    final appearance =
+        '${enumLabel(themeLabels, _controller.settings.intOr('themeMode'))}'
+        ' · 模糊${BlurLevel.fromSetting(_controller.settings.intOr('blurLevel', 1)).label}';
     return SettingsScaffold(
       title: '设置',
       listenable: _controller,
@@ -184,10 +188,7 @@ class _SettingsPageState extends State<SettingsPage> {
               key: const ValueKey('settings-appearance'),
               glyph: AppGlyphs.paintbrush,
               title: '外观',
-              value: enumLabel(
-                themeLabels,
-                _controller.settings.intOr('themeMode'),
-              ),
+              value: appearance,
               tone: SettingsTone.honey,
               pageBuilder: (_) => AppearancePage(controller: _controller),
             ),

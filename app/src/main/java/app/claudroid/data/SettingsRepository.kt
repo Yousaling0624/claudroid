@@ -34,6 +34,7 @@ class SettingsRepository(private val context: Context) {
         val autoUpdate = booleanPreferencesKey("auto_update")
         val maxTurns = intPreferencesKey("max_turns")
         val themeMode = intPreferencesKey("theme_mode")
+        val blurLevel = intPreferencesKey("blur_level")
         val extraSystemPrompt = stringPreferencesKey("extra_system_prompt")
         val extraEnv = stringPreferencesKey("extra_env")
         // Missing on old installs; blank means "follow the system HTTP proxy".
@@ -75,6 +76,7 @@ class SettingsRepository(private val context: Context) {
             autoUpdate = p[K.autoUpdate] ?: d.autoUpdate,
             maxTurns = p[K.maxTurns] ?: d.maxTurns,
             themeMode = p[K.themeMode] ?: d.themeMode,
+            blurLevel = (p[K.blurLevel] ?: d.blurLevel).coerceIn(0, 2),
             extraSystemPrompt = p[K.extraSystemPrompt] ?: d.extraSystemPrompt,
             extraEnv = p[K.extraEnv] ?: d.extraEnv,
             networkProxy = p[K.networkProxy] ?: d.networkProxy,
@@ -120,6 +122,7 @@ class SettingsRepository(private val context: Context) {
             p[K.autoUpdate] = next.autoUpdate
             p[K.maxTurns] = next.maxTurns
             p[K.themeMode] = next.themeMode
+            p[K.blurLevel] = next.blurLevel.coerceIn(0, 2)
             p[K.extraSystemPrompt] = next.extraSystemPrompt
             p[K.extraEnv] = next.extraEnv
             p[K.networkProxy] = next.networkProxy

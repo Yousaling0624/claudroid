@@ -71,6 +71,8 @@ data class AppSettings(
     val autoUpdate: Boolean = true,
     val maxTurns: Int = 0,
     val themeMode: Int = 0, // 0 system, 1 light, 2 dark
+    /** 顶栏磨砂的模糊强度：0 轻、1 中、2 强。全局一个值，所有页面共用。 */
+    val blurLevel: Int = 1,
     val extraSystemPrompt: String = "",
     val extraEnv: String = "",
     /**

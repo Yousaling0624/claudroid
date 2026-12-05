@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import 'blur_settings.dart';
 import 'glass_controls.dart';
 
 /// The page chrome: a frosted, page-tinted header with the leading control,
@@ -62,7 +63,8 @@ class ClaudroidBar extends StatefulWidget implements PreferredSizeWidget {
 /// The ramps are fractions of the backdrop's height (status bar + toolbar +
 /// [_barEdgeFade]). The strong blur holds through the status bar, the light
 /// one through the toolbar, and both reach zero below the bar so there is no
-/// horizon (`materials.md`, `liquid-glass.md`).
+/// horizon (`materials.md`, `liquid-glass.md`). The sigmas are the medium
+/// level's; [BlurSettings] scales them for the user's choice.
 const double _barBlurSigma = 32;
 const double _barEdgeBlurSigma = 10;
 const double _barEdgeFade = 24;
@@ -137,6 +139,7 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
   Widget _pageBar(BuildContext context) {
     final scheme = context.colorScheme;
     final page = SurfaceLevel.page.colorOf(scheme);
+    final blurScale = BlurSettings.of(context).scale;
     final leading = widget.leading;
     final title = widget.title;
     final actions = [for (final action in widget.actions) action(context)];
@@ -154,7 +157,7 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
           // keeps the title and icons readable. Both reach a little past the
           // bar's foot and fade there, so the material meets the page without
           // the hard line a clipped blur leaves.
-          _backdrop(page),
+          _backdrop(page, blurScale),
           AnnotatedRegion<SystemUiOverlayStyle>(
             value: _overlayStyleOn(page),
             child: SafeArea(
@@ -252,8 +255,8 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
 
   /// The bar's functional layer. Two blur bands and a scrim fade out below
   /// the bar's foot, so scrolled content has no hard horizon where the
-  /// material stops.
-  Widget _backdrop(Color page) {
+  /// material stops. [blurScale] comes from the app-wide [BlurSettings].
+  Widget _backdrop(Color page, double blurScale) {
     if (_opaque) {
       return Positioned.fill(
         child: IgnorePointer(child: ColoredBox(color: page)),
@@ -269,8 +272,14 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _blurBand(sigma: _barBlurSigma, stops: _barStrongBlurStops),
-              _blurBand(sigma: _barEdgeBlurSigma, stops: _barSoftBlurStops),
+              _blurBand(
+                sigma: _barBlurSigma * blurScale,
+                stops: _barStrongBlurStops,
+              ),
+              _blurBand(
+                sigma: _barEdgeBlurSigma * blurScale,
+                stops: _barSoftBlurStops,
+              ),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
