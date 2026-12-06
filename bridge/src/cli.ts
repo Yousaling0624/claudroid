@@ -247,8 +247,9 @@ async function start(options: CliOptions): Promise<void> {
   const pairFile = join(configDir, "pair.json");
   // Local-only secret for `claudroid-bridge pair`. It lets the CLI fetch or rotate
   // a code without restarting the daemon; the 0600 file is the trust boundary.
+  // Written only after a successful listen: a second `start` that fails with
+  // EADDRINUSE must not clobber the token the running daemon still holds.
   const adminToken = randomBytes(32).toString("base64url");
-  writeFilePrivate(join(configDir, "admin-token"), `${adminToken}\n`);
   const auth = new AuthService(devices);
   const bus = new EventBus();
   const permissions = new PermissionBroker(bus, config.permissionTimeoutMs);
@@ -319,13 +320,23 @@ async function start(options: CliOptions): Promise<void> {
     },
   });
 
-  await new Promise<void>((resolveListen, rejectListen) => {
-    server!.once("error", rejectListen);
-    server!.listen(config.port, config.bind, () => {
-      server!.off("error", rejectListen);
-      resolveListen();
+  try {
+    await new Promise<void>((resolveListen, rejectListen) => {
+      server!.once("error", rejectListen);
+      server!.listen(config.port, config.bind, () => {
+        server!.off("error", rejectListen);
+        resolveListen();
+      });
     });
-  });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") {
+      throw new Error(
+        `端口 ${config.port} 已被占用：守护进程可能已在运行，直接运行 claudroid-bridge pair 即可。`,
+      );
+    }
+    throw error;
+  }
+  writeFilePrivate(join(configDir, "admin-token"), `${adminToken}\n`);
   const address = server.address() as AddressInfo;
   state.urls = localUrls(config.bind, address.port);
   writePairFile(state);
