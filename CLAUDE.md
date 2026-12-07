@@ -1,6 +1,8 @@
 # Claudroid
 
 完整开发规范在仓库根目录 [`AGENTS.md`](AGENTS.md)，动手前必须先阅读。
+常驻维护循环见 [`docs/LOOP.md`](docs/LOOP.md)；改代码前先读 [`LESSONS.md`](LESSONS.md)。
+repo / janitor 循环只推 `loop/*` 分支并开 PR，不直接推 `main`。
 
 最低限度必须遵守：
 

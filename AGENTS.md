@@ -19,7 +19,7 @@
 
 ## 2. 标准工作流
 
-1. 读相关代码、`docs/ARCHITECTURE.md` 与本文，确认现有实现方式。
+1. 读相关代码、`docs/ARCHITECTURE.md`、`LESSONS.md` 与本文，确认现有实现方式。
 2. 只改必要文件，保持现有风格，不夹带无关重构。
 3. 可测试的纯逻辑（协议翻译、URL/参数拼装、解析、设置迁移）必须补单元测试。
 4. 本地验证：
@@ -212,3 +212,24 @@ Release notes 直接从 commit 生成，所以 commit 就是发布说明：
 - [ ] 没有手改版本号、tag、Release
 - [ ] commit 标题/正文可直接作为 Release notes
 - [ ] 没有把 API Key / 签名密码写进代码或日志
+
+## 11. 自主维护循环（loop）
+
+仓库有一套常驻维护循环，运行手册见 [`docs/LOOP.md`](docs/LOOP.md)。循环 Agent 除了本文，
+还必须先读 [`LESSONS.md`](LESSONS.md)。
+
+- **三个循环**：飞书开发循环（用户消息）、repo 维护循环（issue / PR / CI）、
+  janitor 夜间循环（巡检 / 清理建议 / LESSONS 候选）。
+- **分支边界**：repo / janitor 循环只推 `loop/*` 分支并开 PR，**不直接推 `main`**；
+  飞书开发循环按操作者长期授权可以直接推 `main`。
+- **提交边界**：禁止 `git add -A` / `git add .`；不得提交 `attachments/`、APK、
+  `jniLibs/`、`release-notes.md`、循环 state / 日志、任何密钥。推送统一走
+  `~/bot/loops/bin/push.sh`（加锁 + rebase），禁止 force push。
+- **自动化边界**：新功能、界面改动、UI/UX、产品取舍留给人工；循环只处理 bug、回归、
+  构建失败和小修复。默认档位 `pr`，第一周先用 `observe` 只观察。
+- **真机边界**：PRoot / chroot / DNS / 权限 / 安装升级等真机项 CI 覆盖不了，循环只能
+  报告「构建与单测通过」，不得宣称真机已修复。
+- **规则沉淀**：循环只能把候选规则写到 `~/bot/out/lessons-proposal.md`；`LESSONS.md`
+  由人工夜审确认后追加。
+- **CI 门禁**：PR 必须 `ci.yml` 绿才合并；`main` 的 `release.yml` 红灯时先修或回滚，
+  不要继续叠加提交。

@@ -19,3 +19,5 @@ app/src/main/jniLibs/
 release-notes.md
 # Subagent git worktrees (isolated copies of this repo)
 .claude/worktrees/
+# Feishu bot attachments downloaded into the repo root
+attachments/
