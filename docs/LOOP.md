@@ -104,8 +104,11 @@ Gradle 缓存。飞书循环留在主 checkout；repo / janitor 各用独立 wor
 | 档位 | 行为 |
 | --- | --- |
 | `observe` | 只分类、评论、发飞书；不改代码、不建 PR |
-| `pr`（默认） | bug/小修复 → 分支 + PR；不合并；新功能/UI 仍等人工 |
+| `pr` | bug/小修复 → 分支 + PR；不合并；新功能/UI 仍等人工 |
 | `auto-merge` | 在 `pr` 基础上，低风险 PR 且 CI 绿 → squash merge；高风险仍等人工 |
+
+`start.sh` 当前默认 `observe`（第一周）。稳定后用 `LOOP_AUTONOMY=pr` 重启 repo 窗口；
+`auto-merge` 至少观察一周后再考虑。
 
 **上线节奏**：
 

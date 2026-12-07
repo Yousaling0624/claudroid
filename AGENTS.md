@@ -226,7 +226,7 @@ Release notes 直接从 commit 生成，所以 commit 就是发布说明：
   `jniLibs/`、`release-notes.md`、循环 state / 日志、任何密钥。推送统一走
   `~/bot/loops/bin/push.sh`（加锁 + rebase），禁止 force push。
 - **自动化边界**：新功能、界面改动、UI/UX、产品取舍留给人工；循环只处理 bug、回归、
-  构建失败和小修复。默认档位 `pr`，第一周先用 `observe` 只观察。
+  构建失败和小修复。当前先跑 `observe`；稳定后切 `pr`，`auto-merge` 至少观察一周后再考虑。
 - **真机边界**：PRoot / chroot / DNS / 权限 / 安装升级等真机项 CI 覆盖不了，循环只能
   报告「构建与单测通过」，不得宣称真机已修复。
 - **规则沉淀**：循环只能把候选规则写到 `~/bot/out/lessons-proposal.md`；`LESSONS.md`
