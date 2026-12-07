@@ -9,7 +9,8 @@ import java.io.File
 /**
  * Optional integration check against a real npm artifact. Enable with
  *
- *   CLAUDROID_TARBALL=/path/to/claude-code-linux-arm64-musl-<ver>.tgz ./gradlew testDebugUnitTest
+ *   CLAUDROID_TARBALL=/path/to/claude-code-linux-arm64-musl-<ver>.tgz \
+ *     ~/bot/bin/wsl-gradle.sh testDebugUnitTest -Pandroid.newDsl=false
  *
  * (download the tarball first via tools/fetch-cli.sh). Verifies that our own
  * tar reader and integrity check work on the 150 MB shipping artifact, not just fixtures.

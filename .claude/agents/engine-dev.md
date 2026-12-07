@@ -33,9 +33,11 @@ model: sonnet
 
 1. 只改必要文件，保持现有 Kotlin 风格与「注释解释为什么」的习惯。
 2. 纯逻辑（解析、路径拼装、状态机、完整性校验）必须补 `app/src/test/**` 单测。
-3. 验证：`./gradlew testDebugUnitTest assembleDebug`；失败不要跳过测试或改测试，如实报告。
-4. 真机/模拟器验证优先使用 `android-dev` skill（MuMu `127.0.0.1:5555`）。
-5. 不要 `git commit` / `git push`，除非用户明确要求；不要自行 spawn 子 agent。
+3. 验证：`~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false`；
+   失败不要跳过测试或改测试，如实报告。
+4. 真机/模拟器验证用 `~/project/android-use/bin/android-use`；先 `adb devices -l` /
+   `... devices` 确认 MuMu（常用 `127.0.0.1:5555`）。没有设备就报告，不要假装验证。
+5. 不要 `git commit` / `git push`（由主会话统一提交）；不要自行 spawn 子 agent。
 6. 涉及 UI、OpenAI 代理、CI 的改动，在输出中标注并交给对应 agent，不要越界修改。
 
 ## 输出

@@ -37,16 +37,18 @@ model: opus
 
 - 你是设计负责人：定共享 token、信息层级、材质与动效，并做最终 2–3 张关键截图评审。
 - 机械实现可以拆给 `ui-impl`（按你冻结的 spec）；你只保留需要审美判断的部分。
-- 不要在这个代理里跑完整 `testDebugUnitTest assembleDebug`、反复安装/点按/截图；例行构建与机械检查交给 `qa-build`（Haiku）。
+- 不要在这个代理里跑完整 `~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false`、反复安装/点按/截图；例行构建与机械检查交给 `qa-build`（Haiku）。
 - 需求中途追加时，先让主会话更新 brief/spec，再继续实现，避免重复读上下文。
 
 ## 工作方式
 
 1. 只改必要文件，保持现有组织方式与注释习惯。
 2. 可测试的纯逻辑补单测（Flutter 放 `flutter/test/**`，Kotlin 放 `app/src/test/**`）。
-3. 编译用 `flutter analyze`；Kotlin 侧用 `./gradlew compileDebugKotlin`。完整构建/测试交给
-   `qa-build`。UI 改动只在最终验收时用 `android-dev` skill 看 2–3 张关键截图，不要每改一步都截图。
-4. 不要 `git commit` / `git push`，除非用户明确要求；不要自行 spawn 子 agent。
+3. 编译用 `FLUTTER_PROJECT="$(git rev-parse --show-toplevel)/flutter" ~/bot/win-flutter.sh analyze`；
+   Kotlin 侧用 `~/bot/bin/wsl-gradle.sh compileDebugKotlin -Pandroid.newDsl=false`。完整构建/测试
+   交给 `qa-build`。UI 改动只在最终验收时用
+   `~/project/android-use/bin/android-use shot --annotate` 看 2–3 张关键截图，不要每改一步都截图。
+4. 不要 `git commit` / `git push`（由主会话统一提交）；不要自行 spawn 子 agent。
 5. 需要改引擎、代理或构建逻辑时，在输出中标注交给对应 agent。
 
 ## 输出

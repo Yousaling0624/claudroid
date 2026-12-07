@@ -1,235 +1,202 @@
 # Claudroid 开发规范
 
-> 本文件是仓库唯一的开发规范，适用于人类和所有 AI Agent。
-> `CLAUDE.md`、`.github/copilot-instructions.md` 只是各工具的入口；规则冲突时以本文件为准。
+> 本文件是仓库唯一开发规范，人和所有 Agent 都从这里开始；冲突时以本文件为准。
+>
+> - `CLAUDE.md`：Claude Code 入口，只保留硬约束，不重复本文。
+> - `docs/ARCHITECTURE.md`：为什么这样实现（PRoot/chroot、W^X、stream-json、远程主机）。
+> - `docs/AGENT_WORKFLOW.md`：需要分派 subagent 时的拆解、路由、交接模板。
+> - `docs/LOOP.md`：常驻维护循环（飞书 / repo / janitor）。
+> - `LESSONS.md`：真实事故与踩坑；改代码前必读。
+
+## 0. 环境（先确认你在哪）
+
+### 构建 / 运行环境
+
+- 开发机：WSL2（Linux 6.18，仓库 `~/project/claudroid`）+ Windows 11；Windows 工具链为
+  JDK 17 `C:\dev-toolchain\jdk`、Android SDK `C:\dev-toolchain\sdk`（platform 37.0 /
+  build-tools 36.0.0）、Flutter 3.47.9 `C:\dev-toolchain\flutter`。
+- WSL 只有 Java 25，**不直接跑 Gradle**；统一用 `~/bot/bin/wsl-gradle.sh`（`wslpath` +
+  `gradlew.bat`，使用 Windows JDK 17 + SDK）。Flutter 用 `~/bot/win-flutter.sh`，
+  `FLUTTER_PROJECT=<checkout>/flutter` 指定 checkout。
+- `adb` 在 WSL：`/usr/bin/adb`（Android tools 37.0.0p1）；没有 `jq` / `shellcheck`，脚本不要依赖。
+
+### 运行环境（App）
+
+- 包名 `app.claudroid`，入口 `.MainActivity`（`FlutterActivity`）；
+  `minSdk 26 / targetSdk 28 / compileSdk 37`，`targetSdk 28` 是 PRoot/jail 的前提。
+- 无 root：Termux PRoot + Debian rootfs；有 root：`su` + busybox `chroot`。
+- **Android 虚拟机**：MuMu（x86_64，720×1280，API 30+）。先跑 `adb devices -l` /
+  `~/project/android-use/bin/android-use devices` 确认（常用串口 `127.0.0.1:5555`）；
+  没有设备就报告，不要假装验证。
+- UI / 安装 / 升级冒烟用 `~/project/android-use/bin/android-use`（语义 UI 树，不靠截图）。
+  首次先 `~/project/android-use/bin/android-use doctor`，companion 未安装时跑 `... setup`：
+
+  ```bash
+  adb install -r app/build/outputs/apk/debug/app-debug.apk
+  ~/project/android-use/bin/android-use app launch app.claudroid
+  ~/project/android-use/bin/android-use observe
+  ~/project/android-use/bin/android-use logs --package app.claudroid --crashes
+  ```
+
+  视觉验收才截图：`~/project/android-use/bin/android-use shot --annotate --path /tmp/ui.png`。
+- MuMu 是 x86_64：arm64、root/chroot、DNS、Magisk、安装升级的真机行为不能完全覆盖；
+  只能写「构建与单测通过 / MuMu 冒烟通过」，真机项标「待真机验证」。
+
+### 部署环境
+
+- 本地 debug：`assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk` → `adb install -r ...`。
+- CI 发布：push `main` → `release.yml` 生成 `claudroid-<version>.apk` + `.sha256` 和 GitHub
+  Release；版本由 CI 计算。
+- 远程主机：`bridge/` 的 `claudroid-bridge`（Node 20+），默认 `127.0.0.1:8787`；npm 发布由
+  `bridge-release.yml` 负责，systemd 用户单元与隧道见 `bridge/README.md`、`bridge/deploy/install.sh`。
+- 常驻维护：`~/bot`（tmux `listen / feishu / repo / janitor`），详见 `docs/LOOP.md`。
 
 ## 1. 项目范围
 
-- `app/`：Android 客户端。Kotlin 引擎、数据层、会话逻辑与平台通道都在这里。
-- `flutter/`：add-to-app 模块，**应用唯一的前端**（`release.yml` 与本地构建都会包含它）。
-  业务逻辑仍全在 Kotlin，Dart 只做界面。
-- `tools/`：构建期工具，尤其是 `fetch-proot.py`（把 Termux PRoot 打成 `lib*.so`）。
-- `bridge/`：主机侧守护进程 `claudroid-bridge`（TypeScript / Node 20+），供「远程主机」
-  功能使用；不参与 Android 构建，单独构建、测试与分发。协议与部署见
-  `docs/REMOTE_HOST.md`、`docs/BRIDGE_CONTRACT.md` §6.9。
+- `app/`：Android 客户端；Kotlin 引擎、数据层、会话逻辑、平台通道。
+- `flutter/`：add-to-app 模块，**应用唯一前端**；Gradle 构建必需，Dart 只做界面。
+- `tools/`：构建期工具，尤其是 `fetch-proot.py`。
+- `bridge/`：主机侧守护进程（TypeScript / Node 20+），单独构建、测试、npm 分发。
 - `.github/`：PR 检查与 push main 自动发版。
-- `prototype/`：Compose 时期的高保真原型，作为历史交互参考；当前视觉以
-  `docs/DESIGN_FLUTTER.md` 与 `docs/screenshots/` 为准。
-- `dist/`、`app/build/`、`app/src/main/jniLibs/` 是生成物，不要提交。
+- `prototype/`：Compose 时期的历史原型；当前视觉以 `docs/DESIGN_FLUTTER.md` 与截图为淮。
+- 生成物不提交：`jniLibs/`、APK、`dist/`、`build/`、`local.properties`、`attachments/`。
 
 ## 2. 标准工作流
 
 1. 读相关代码、`docs/ARCHITECTURE.md`、`LESSONS.md` 与本文，确认现有实现方式。
-2. 只改必要文件，保持现有风格，不夹带无关重构。
-3. 可测试的纯逻辑（协议翻译、URL/参数拼装、解析、设置迁移）必须补单元测试。
-4. 本地验证：
-
-   ```bash
-   python3 tools/fetch-proot.py --all      # 首次或脚本变更后
-   cd flutter && flutter pub get           # 首次或 pubspec 变更后
-   cd .. && ./gradlew testDebugUnitTest assembleDebug -Pandroid.newDsl=false
-   ```
-
-   动了 `flutter/` 时再跑（WSL 没有 Flutter，改在 Windows 侧执行）：
-
-   ```bash
-   cd flutter && flutter pub get && flutter analyze && flutter test
-   ./gradlew testDebugUnitTest assembleDebug -Pandroid.newDsl=false
-   ```
-
-   所有 Gradle 构建都包含 Flutter 模块，需要 `flutter.sdk`（见 `docs/FLUTTER.md`）。
-   `-Pandroid.newDsl=false` 只能在命令行传，原因见 `docs/FLUTTER.md`。
-
-   改了 `bridge/` 时再跑：
-
-   ```bash
-   cd bridge && npm ci && npm test && npm run build
-   ```
-
-   改了发版脚本时再跑：
-
-   ```bash
-   bash -n .github/scripts/release-notes.sh
-   ```
-
-5. 提交前 `git status` 确认只有预期文件。
-6. 完成后**直接 commit 并 push `main`**，无需询问或等待用户指示（已长期授权）；push 后 CI 会自动构建并发布 Release。验证失败或高风险破坏性改动仍先停下说明。
-
-**验证失败时不要提交。** 先修复；修不好就如实说明失败项和原因。不要用 `--no-verify`、跳过测试、删测试或改 CI 阈值来「通过」。
+2. 只改必要文件；保持现有风格；不夹带无关重构。
+3. 可测试的纯逻辑（协议翻译、路径/参数拼装、解析、设置迁移）必须补单测。
+4. 按 §2.3 的验证矩阵跑对应命令。
+5. 提交前 `git status` 确认只有预期文件；完成后直接 commit + push `main`
+   （长期授权），推送走 `~/bot/loops/bin/push.sh main`（加锁 + rebase）。
+6. 验证失败不提交；修不好就如实说明失败项和原因。不要用 `--no-verify`、跳过测试、
+   删测试或改 CI 阈值来「通过」。
 
 ### 2.1 Agent 工作流
 
-- **不要自动启动 subagent**：只有用户在当次需求里明确要求分派（如「派给子代理」「用 subagent」）时才启动，否则主会话直接实现。
-- 用户要求分派时，主会话只负责需求拆解、模块路由、并行调度、结果汇总、验证与提交，不直接写实现。
-- 按改动范围路由：`engine/`（非 `openai/`）→ `engine-dev`；`remote/`、`bridge/` →
-  `engine-dev`（远程协议/daemon）；`chat/`、`app/src/main/java/app/claudroid/bridge/`、
-  `flutter/lib/`、`flutter/test/` → `compose-ui`（设计）或 `ui-impl`（按 spec 实现）；
-  `engine/openai/` → `proxy-dev`；Gradle、CI、`tools/` → `build-release`；例行构建/测试 → `qa-build`；高风险深度审查 → `qa-reviewer`。
-- 跨领域任务并行分派互不重叠的部分，由主会话汇总；subagent 不自行 commit/push，也不能再 spawn 子 agent。
-- 纯问答、纯文档更新或一行以内的紧急修复可由主会话直接处理，但要在回复里说明。
+- **默认不自动分派**：只有用户当次明确要求（「派给子代理」「用 subagent」）才启动
+  subagent；否则主会话直接实现。
+- **例外**：飞书开发循环的 `TICK.md` 已获操作者长期授权，可自行分派；其约束优先于本节。
+- 用户要求分派时，主会话只做需求拆解、模块路由、并行调度、结果汇总、验证与提交，
+  不直接写实现；subagent 不 commit/push，也不能再 spawn。
+- 路由、成本分层、brief 模板、交接节奏见 `docs/AGENT_WORKFLOW.md`（唯一详细版本）。
 
-### 2.2 成本分层与交接（重要）
+### 2.2 成本分层
 
-（仅在用户要求分派时启用；用户没要求时主会话直接实现，不分派）
+一句话：审美 / 协议 / 架构判断留给强模型，机械实现与例行验证交给低成本模型；
+详细规则见 `docs/AGENT_WORKFLOW.md`，本节不再重复。
 
-目标：把「审美判断」留给强模型，把「机械实现/验证」交给低成本模型，避免一个代理从设计一路做到发版。
+### 2.3 验证矩阵
 
-- **需求先冻结**：主会话先写一页 brief（目标、非目标、文件范围、验收标准、验证命令），中途不追加需求；
-  需要追加时先更新 brief，再让代理继续。
-- **设计负责人**：`compose-ui` 定共享 token、信息层级、材质与动效，并做最终 2–3 张关键截图评审；
-  需要拆分的机械实现交给 `ui-impl`，按 `docs/DESIGN_FLUTTER.md` 与 brief 执行，不自行做审美决策。
-- **实现代理**：每个批次只跑 `flutter analyze`；Kotlin 侧只跑 `compileDebugKotlin`；只读定位问题，避免整文件读取 1000 行以上的文件；
-  纯逻辑补 `app/src/test/**` 或 `flutter/test/**` 单测。
-- **验证代理**：`qa-build`（Haiku）统一跑 `testDebugUnitTest assembleDebug -Pandroid.newDsl=false`、`git status`/diff、
-  AGENTS 硬性检查，只回传失败尾部；不读截图、不做视觉判断。
-- **截图与点按**：只由设计负责人在最终验收时做，覆盖浅/深色关键界面；不要每改一步就安装、点按、截图。
-- **修复回流**：验证失败 → 主会话把具体失败信息发回对应实现代理 → 再跑 `qa-build`；通过后才 commit/push。
-- 交接模板与示例见 `docs/AGENT_WORKFLOW.md`。
+| 改动范围 | 命令 | 在哪跑 |
+| --- | --- | --- |
+| Android / Kotlin | `~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false` | WSL，委托 Windows |
+| Flutter | `FLUTTER_PROJECT=$PWD/flutter ~/bot/win-flutter.sh analyze` / `test` | WSL → Windows |
+| bridge | `cd bridge && npm ci && npm test && npm run build` | WSL（Node 22） |
+| 发版脚本 | `bash -n .github/scripts/release-notes.sh` | WSL |
+| Android VM | `adb devices -l`；`adb install -r ...`；`~/project/android-use/bin/android-use app launch app.claudroid`；`... observe / wait / logs` | WSL + MuMu |
+| CI | PR 跑 `ci.yml`；push `main` 跑 `release.yml` | GitHub Actions |
 
-## 3. 版本与发布（重要）
+- `-Pandroid.newDsl=false` 必须在命令行（Flutter 插件 + AGP 9 兼容开关）；CI/原生
+  Linux/Windows 用 `./gradlew`，本地 WSL 一律走 helper。
+- 首次或 `tools/fetch-proot.py` 变更后先 `python3 tools/fetch-proot.py --all`；`pubspec`
+  变更后先 `FLUTTER_PROJECT=$PWD/flutter ~/bot/win-flutter.sh pub get`
+  （Windows/原生可直接 `cd flutter && flutter pub get`）。
+- WSL/UNC 构建若报 `UNC path is missing hostname`，`wsl-gradle.sh` 会自动清理 depfile；
+  手工构建时删掉 `flutter_build.d` 重跑。这是环境问题，不要改仓库代码。
+- 区分「环境问题」与「代码问题」；环境偶发失败可重试一次并注明，代码问题必须修。
 
-- **不要手动升版本号、打 tag、发 Release。** `app/build.gradle.kts` 里的 `1.1.0` 只是本地基线。
-- `.github/workflows/release.yml` 在每次 push `main`（命中 `app/**`、`flutter/**`、`tools/**`、Gradle 或工作流路径）时：
-  1. 生成 `versionName = 0.1.<run_number>`、`versionCode = 1000 + run_number`；
-  2. 装 Flutter 3.47.9、`flutter pub get`，以 `-Pandroid.newDsl=false` 跑单元测试、`assembleRelease`；
-  3. 上传 `claudroid-<version>.apk` + `.sha256`；
-  4. 用 commit 生成 release notes，并创建/更新 GitHub Release。
-- 纯文档改动不命中路径，不会发版；不要为了发版去改无关文件。`bridge/` 单独测试与分发，
-  不进入 App 的发版路径；其 npm 发布由 `bridge-release.yml` 通过 npm trusted publishing
-  自动完成，版本由 CI 计算，不要手动升版本或手动发布（一次性 npmjs.com 配置见
-  `bridge/README.md`）。
-- 签名密钥只放在 GitHub Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
-  `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。没有密钥时 CI 用 debug key 签名，仍可侧载。
-  仓库里绝不能出现 keystore / 密码。
-- PR 只跑 `ci.yml`（测试 + debug APK 构建），不发版。
+## 3. 版本与发布
+
+- **不要手动升版本号、打 tag、发 Release。** 本地 `versionName` 由 `localVersionName()`
+  推导（无 tag 时 `0.1.0-dev`），只是本地基线。
+- push `main`（命中 `app/**`、`flutter/**`、`tools/**`、Gradle 或工作流路径）时，
+  `release.yml` 会：生成 `versionName = 0.1.<run_number>`、`versionCode = 1000 + run_number`；
+  装 Flutter 3.47.9；跑单测 + `assembleRelease`；上传 APK + sha256；创建/更新 Release。
+- 纯文档改动不命中路径，不会发版；不要为了发版改无关文件。
+- `bridge/` 单独测试与分发，不进入 App 发版路径；npm 版本由 `bridge-release.yml` 计算。
+- 签名密钥只放 GitHub Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
+  `ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。没有密钥时 CI 用 debug key 签名。
+- PR 只跑 `ci.yml`（测试 + debug APK），不发版。
 
 ## 4. Commit message 规范
 
-Release notes 直接从 commit 生成，所以 commit 就是发布说明：
-
-- 标题格式：`Android：一句话总结`。CI/文档改动可用 `CI：`、`文档：`。
+- 标题：`Android：一句话总结`；CI/文档可用 `CI：`、`文档：`。
 - 标题写用户能看懂的变化，不要写「修改代码」「update」。
-- 正文用 `-` 列表写具体改动；单 commit 发版时正文会原样进入 Release notes。
-- 多 commit 时脚本按「新增/添加/支持」「修复/修正/解决」「优化/调整/重构」等关键词归类。
-- 不要写版本号；不要提交生成物（APK、`release-notes.md`、`jniLibs/` 已忽略）。
-- Agent 如果支持署名，Claude Code 固定用 `Co-Authored-By: Claude Code <noreply@anthropic.com>`。
+- 正文用 `-` 列表写具体改动；单 commit 发版时正文原样进入 Release notes。
+- 不要写版本号；不要提交生成物。
+- Agent 支持署名时固定用 `Co-Authored-By: Claude Code <noreply@anthropic.com>`。
 
 ## 5. 引擎与运行环境（必须理解）
 
-- 官方 Claude Code 2.x 的 Linux 包是 **glibc 原生二进制**，不需要 Node；容器的 glibc
-  直接满足它，不再需要 musl loader。
-- 运行时是一个 **Debian rootfs 容器**：安装时从 OCI registry 拉官方的
-  `debian:13` layer（sha256 摘要钉死在 `Registry.kt`），解包成容器，再用 apt 装
-  bash / git / grep / coreutils / sed / awk / tar / gzip / xz / curl / ca-certificates /
-  less；top / ps / ip 等常用工具由 apt 的 procps / psmisc / iproute2 安装。
-  CLI 放在 `/opt/claude/<version>/claude`。
-  - 官方 `registry-1.docker.io` 不可达时回退 DaoCloud 镜像；两者都按同一摘要校验，
-    镜像不能替换字节。
-  - 旧的 Alpine 安装没有 `rootfsVersion`，会被判定为不健康并自动重装。
-- 国内网络默认走镜像：npm 元数据与 CLI 平台包先试 npmmirror（失败回退
-  registry.npmjs.org）；容器 apt 默认只用 aliyun 镜像，`apt-get update` 失败时由
-  provisioning 脚本把 `debian.sources` 改写为 `deb.debian.org` 再重试（deb822 的多个
-  URI 会被 apt 当成多个源同时抓取，不是按请求回退）。镜像不能绕过校验：npm 仍校验
-  `dist.integrity`（sha512），rootfs 仍校验 OCI 摘要；缺失 integrity 时拒绝安装。
+> 详细设计、事故与排查见 `docs/ARCHITECTURE.md` 第 2–9、11 节；这里只列不可破坏的语义。
+
+- 官方 Claude Code 2.x 是 **glibc 原生二进制**，不需要 Node；Debian 13 rootfs 提供 glibc，
+  CLI 在 `/opt/claude/<version>/claude`。rootfs 校验 OCI sha256，npm 校验
+  `dist.integrity`（sha512），apt 走镜像时依赖 Debian 仓库签名；缺失校验就拒绝安装。
 - Android 10+ 对 `targetSdk >= 29` 禁止 exec 应用数据目录里的文件（W^X）。本项目
-  **故意保持 `targetSdk 28`**，和 Termux / dsh-Go 同一策略。不要随手升 targetSdk；
-  升之前必须先证明 PRoot、容器内二进制仍能执行。
-- 免 root：`ProotRunner` 用 jniLibs 里的 Termux PRoot + loader + libtalloc +
-  libandroid-shmem，把 `filesDir/engine/jail` 当 rootfs 跑。
-  `LD_LIBRARY_PATH` 必须指向 `nativeLibraryDir`，否则 `libproot.so` 找不到
-  `libtalloc.so` / `libandroid-shmem.so`。
-- 有 root：`Toolchain` 用 `su` 把容器组装到 `/data/adb/claudroid`，`ClaudeEngine`
-  用 Magisk busybox `chroot` 启动；没有 `chroot(1)` 时降级为 `su` 下跑 PRoot。
-  Root 模式会把宿主 `/dev`、`/dev/pts`、`/proc`、`/sys`、`/system`、`/data`、`/sdcard`
-  bind 进容器，这是「Agent 能操作设备」的能力来源，不要为了省事删掉。`/dev/pts` 必须
-  单独 bind：devpts 是 `/dev` 下的独立挂载，漏掉它 guest 里的 `script(1)` 无法创建 PTY。
-- **删除容器目录前必须先卸载 bind 挂载**：chroot 包装脚本把宿主目录挂进 jail 后，挂载
-  在进程退出后仍然存在；此时 `rm -rf` 会穿过挂载点删掉宿主 `/dev`、`/data`（已在真机
-  上造成过一次数据清空事故）。所有删除 jail 的路径必须走 `RootExec.deleteJail()`：
-  白名单校验 → 从 `/proc/mounts` 收集 jail 下挂载并 `umount -l` → `rm -rf` → 断言目录
-  已消失。禁止直接 `rm -rf <jail>`。
-- 每个 turn 一个进程，靠 `--resume <session-id>` 续上下文。不要改成常驻 PTY。
-- PRoot 组件由 `tools/fetch-proot.py` 在构建期下载并改写 `libtalloc.so.2` 的
-  DT_NEEDED；不要把它们提交进仓库。
+  **故意保持 `targetSdk 28`**；不要随手升，升之前必须证明 PRoot、容器内二进制仍能执行。
+- 免 root：`ProotRunner` 用 `jniLibs` 里的 Termux PRoot + loader + libtalloc +
+  libandroid-shmem，把 `filesDir/engine/jail` 当 rootfs；`LD_LIBRARY_PATH` 指向
+  `nativeLibraryDir`。
+- 有 root：`su` + Magisk busybox `chroot` 到 `/data/adb/claudroid`；bind `/dev`、`/dev/pts`、
+  `/proc`、`/sys`、`/system`、`/data`、`/sdcard`，`/dev/pts` 必须单独 bind。没有
+  `chroot(1)` 时降级为 `su` 下跑 PRoot。不要为了省事删掉这些 bind。
+- **删除 jail 必须先卸载 bind 挂载**：所有路径走 `RootExec.deleteJail()`（白名单校验 →
+  `/proc/mounts` 收集并 `umount -l` → `rm -rf` → 断言目录消失）。禁止直接 `rm -rf <jail>`；
+  真机上已造成过一次数据清空。
+- 每个 turn 一个进程，`--resume <session-id>` 续上下文；不要改成常驻 PTY。
+- PRoot 组件由 `tools/fetch-proot.py` 构建期下载并改写 `libtalloc.so.2` 的 DT_NEEDED；
+  不要提交进仓库。
 
 ## 6. 接口与代理
 
+> 协议坑与映射细节见 `docs/ARCHITECTURE.md` 第 10 节；这里只列硬规则。
+
 - Anthropic 兼容：CLI 直接请求用户配置的 Base URL（不要带 `/v1`）。
-- OpenAI 兼容：`OpenAiProxy` 在本机 loopback 起 NanoHTTPD，做 Messages
-  <-> Chat Completions 的双向翻译（文本、图片、tool_calls、stream、reasoning）。
-  - 请求的 `stream` 值必须原样转发；非流式请求不能强制 `stream=true`。
-  - 上游 HTTP 状态要映射回 Anthropic 错误语义（401/429/400…），不要一律 500。
-  - 本地/内网端点（Ollama、LM Studio）允许空 API Key；不要发送
-    `Authorization: Bearer ` 这种空头。
-  - 真实 Key 只留在代理进程；CLI 只拿占位 token。
-- 任何协议字段变化都要在 `OpenAiMappingTest` 里补纯函数测试。
+- OpenAI 兼容：`OpenAiProxy` 在本机 loopback 起 NanoHTTPD，双向翻译 Messages <-> Chat
+  Completions（文本、图片、tool_calls、stream、reasoning）；`stream` 原样转发，非流式不能强制 `true`。
+- 上游 401/403/429/400 映射回 Anthropic 错误语义，不要一律 500。
+- 本地/内网端点允许空 Key；不要发送空的 `Authorization: Bearer `。
+- 真实 Key 只留在代理进程；CLI 只拿占位 token；日志不记录 Key。
+- 协议字段变化必须在 `OpenAiMappingTest` 补纯函数测试。
 
 ## 7. 代码约定
 
-- Kotlin official style；Flutter 前端只用 `prism_ui`（不要 import Material）。视觉以暖纸色 +
-  陶土橙为准，细则见 `docs/DESIGN_FLUTTER.md`。
-- 注释解释「为什么」，不复述代码；模块顶部保留用途说明。
-- 不引入新的运行时依赖 / UI 框架；确有必要先征求用户同意。
-- 设置持久化 key 修改必须向后兼容（例如 `root_enabled` -> `engine_mode` 的迁移），
-  读取失败要能安全回退。
-- 流式 UI 必须自动滚动到底部；用户手动上翻后不要强行拉回。
-- 错误提示要给下一步操作，而不只是报错码。
-- 会话 JSON 读取失败不能让整个列表崩掉；崩溃遗留的 `streaming` / `running` 状态要在
-  打开会话时修复。
+- Kotlin official style；Flutter 只用 `prism_ui`，不 import Material；视觉细则见 `docs/DESIGN_FLUTTER.md`。
+- 注释解释「为什么」；不引入新的运行时依赖 / UI 框架，确有必要先征求用户同意。
+- 设置持久化 key 修改必须向后兼容（如 `root_enabled` -> `engine_mode`），读取失败安全回退。
+- 流式 UI 自动滚底；用户上翻后不强行拉回；错误提示给下一步操作，不只给报错码。
+- 会话 JSON 读取失败不能让列表崩掉；崩溃遗留的 `streaming` / `running` 状态在打开会话时修复。
 
 ## 8. 安全与隐私
 
-- 仓库里绝不能出现 API Key、Cookie、keystore、`.env`、签名密码。示例用占位符。
-- 不记录用户 Key；日志里只出现模型名、版本号、退出码。
-- root + `完全放行` 等于把 root shell 交给模型。默认保持 `AUTO`，只在用户明确需要时
-  使用 Root 模式；不要默认把 `/data` 暴露给不可信模型。
-- 下载的 npm / Debian rootfs（OCI layer sha256）/ Termux 产物必须做完整性校验
-  （sha512 / sha256 摘要）。
-- 外部响应视为不可信输入；解析前判空、限长。
-- 远程主机：设备令牌用 Android Keystore 加密后存 `filesDir/hosts/hosts.json`，不进
-  `hostsJson`、日志、备份归档或系统备份；远程会话**只使用主机自己的** Claude 登录 /
-  API Key / Base URL / 模型配置，手机不得发送本机 Key、`extraEnv` 或代理设置。
-- daemon 默认只绑定 `127.0.0.1`；文件 RPC 的每条路径都必须 `realpath` 后复查在
-  `roots` 内；权限默认拒绝、超时/断连即拒绝；token、配对码、prompt 不写日志。
+- 仓库和日志绝不能出现 API Key、Cookie、keystore、`.env`、签名密码；示例用占位符。
+- root + `完全放行` 等于把 root shell 交给模型；默认保持 `AUTO`，不要默认把 `/data` 暴露给不可信模型。
+- 下载的 npm / rootfs / Termux 产物必须校验完整性；外部响应视为不可信输入，解析前判空、限长。
+- 远程主机：设备令牌用 Android Keystore 加密后存 `filesDir/hosts/hosts.json`；远程会话只使用
+  主机自己的 Claude 登录 / API Key / Base URL / 模型配置，手机不得发送本机 Key、`extraEnv` 或代理设置。
+- daemon 默认只绑定 `127.0.0.1`；文件 RPC 路径必须 `realpath` 后复查在 `roots` 内；权限默认拒绝、
+  超时/断连即拒绝；token、配对码、prompt 不写日志。
 
 ## 9. 测试
 
-- 新增/修改纯逻辑必须补单测：Kotlin 放 `app/src/test/**`，Flutter 纯函数放 `flutter/test/**`，
-  daemon 放 `bridge/test/**`（vitest），并保证对应的 `testDebugUnitTest` /
-  `flutter test` / `npm test` 全量通过。
-- 不 mock 网络「凑覆盖率」；把真实响应样例喂给纯解析函数。
-- 不删除、不跳过已有测试。
-- 真机验证项（PRoot 启动、chroot、DNS）无法在 CI 覆盖，改到相关路径时要在设置页
-  自检并记录结果。
+- 新增/修改纯逻辑必须补单测：Kotlin `app/src/test/**`；Flutter `flutter/test/**`；
+  daemon `bridge/test/**`（vitest）；对应命令全量通过（Android 命令均带 `-Pandroid.newDsl=false`）。
+- 不 mock 网络「凑覆盖率」；用真实响应样例喂纯解析函数；不删除、不跳过已有测试。
+- 真机项（PRoot 启动、chroot、DNS、root、安装升级）CI 覆盖不了；改到相关路径时在 Android VM
+  上用 `android-use` 冒烟，并记录结果与未覆盖项。
 
 ## 10. 提交前自查清单
 
-- [ ] 只改了必要文件；没有提交 `jniLibs/`、APK、keystore
-- [ ] `./gradlew testDebugUnitTest assembleDebug -Pandroid.newDsl=false` 通过
-- [ ] 改了 `flutter/` / `bridge/` 时 `flutter analyze`、`flutter test`、`npm test`、
-      `npm run build` 通过
-- [ ] 新纯逻辑有测试；没有删/跳过测试
-- [ ] 没有手改版本号、tag、Release
-- [ ] commit 标题/正文可直接作为 Release notes
-- [ ] 没有把 API Key / 签名密码写进代码或日志
+- [ ] 只改必要文件；提交内容/密钥/版本号符合 §4、§8、§11。
+- [ ] 按 §2.3 验证通过；新增纯逻辑有测试，未删/跳测试。
+- [ ] 真机项标「待真机验证」，未把 MuMu 冒烟说成 arm64/root 已验证。
 
 ## 11. 自主维护循环（loop）
 
-仓库有一套常驻维护循环，运行手册见 [`docs/LOOP.md`](docs/LOOP.md)。循环 Agent 除了本文，
-还必须先读 [`LESSONS.md`](LESSONS.md)。
-
-- **三个循环**：飞书开发循环（用户消息）、repo 维护循环（issue / PR / CI）、
-  janitor 夜间循环（巡检 / 清理建议 / LESSONS 候选）。
-- **分支边界**：repo / janitor 循环只推 `loop/*` 分支并开 PR，**不直接推 `main`**；
-  飞书开发循环按操作者长期授权可以直接推 `main`。
-- **提交边界**：禁止 `git add -A` / `git add .`；不得提交 `attachments/`、APK、
-  `jniLibs/`、`release-notes.md`、循环 state / 日志、任何密钥。推送统一走
-  `~/bot/loops/bin/push.sh`（加锁 + rebase），禁止 force push。
-- **自动化边界**：新功能、界面改动、UI/UX、产品取舍留给人工；循环只处理 bug、回归、
-  构建失败和小修复。当前先跑 `observe`；稳定后切 `pr`，`auto-merge` 至少观察一周后再考虑。
-- **真机边界**：PRoot / chroot / DNS / 权限 / 安装升级等真机项 CI 覆盖不了，循环只能
-  报告「构建与单测通过」，不得宣称真机已修复。
-- **规则沉淀**：循环只能把候选规则写到 `~/bot/out/lessons-proposal.md`；`LESSONS.md`
-  由人工夜审确认后追加。
-- **CI 门禁**：PR 必须 `ci.yml` 绿才合并；`main` 的 `release.yml` 红灯时先修或回滚，
-  不要继续叠加提交。
+- 运行手册 `docs/LOOP.md`；规则库 `LESSONS.md`；三个循环：飞书 / repo / janitor。
+- repo / janitor 只推 `loop/*` 开 PR；飞书循环按长期授权可推 `main`；禁止 force push，推送走 `push.sh`。
+- 禁止 `git add -A`；不得提交 `attachments/`、APK、`jniLibs/`、`release-notes.md`、state/日志/密钥。
+- 新功能、UI/UX、产品取舍留人工；循环只修 bug/回归/构建失败；先 `observe`，稳定后 `pr`，一周后再议 `auto-merge`。
+- 真机项只能报「构建与单测通过 / MuMu 冒烟通过」；LESSONS 只写候选，人工夜审合入；PR 必须 CI 绿。

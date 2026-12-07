@@ -12,8 +12,14 @@ fi
 # Flutter is the app's only frontend, so every build needs its SDK too.
 if ! grep -qs '^flutter\.sdk=' local.properties && [ -z "${FLUTTER_ROOT:-}" ]; then
   echo "Flutter SDK required: set flutter.sdk in local.properties or FLUTTER_ROOT" >&2
-  echo "(install the SDK, then run: cd flutter && flutter pub get)" >&2
+  echo "(install the SDK; run: cd flutter && flutter pub get; on WSL use FLUTTER_PROJECT=... ~/bot/win-flutter.sh pub get)" >&2
   exit 1
+fi
+
+# WSL: delegate to the Windows JDK 17 / SDK helper instead of Linux Java 25.
+if grep -qiE '(microsoft|wsl)' /proc/version 2>/dev/null \
+   && [ -x "$HOME/bot/bin/wsl-gradle.sh" ]; then
+  exec "$HOME/bot/bin/wsl-gradle.sh" "${@:-assembleDebug}" -Pandroid.newDsl=false
 fi
 
 # -Pandroid.newDsl=false is required by the Flutter Gradle plugin on AGP 9;

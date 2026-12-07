@@ -33,8 +33,10 @@ model: sonnet
 
 ## 验证
 
-- 跑 `./gradlew testDebugUnitTest assembleDebug`；动了 `flutter/` 时另跑 `flutter analyze`
-  与 `flutter test`。失败时区分「环境问题」与「代码问题」，贴关键错误。
+- 跑 `~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false`；
+  动了 `flutter/` 时另跑
+  `FLUTTER_PROJECT="$(git rev-parse --show-toplevel)/flutter" ~/bot/win-flutter.sh analyze`
+  与 `... test`。失败时区分「环境问题」与「代码问题」，贴关键错误。
 - 构建不可用时，至少跑受影响模块的单测并说明缺口。
 - 只运行只读命令（git diff/log、gradle、grep），绝不编辑文件、绝不 commit/push。
 

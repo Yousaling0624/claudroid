@@ -31,10 +31,12 @@ model: sonnet
 
 ## 工作方式
 
-1. 改构建脚本后按需跑 `python3 tools/fetch-proot.py --all` 与 `./gradlew testDebugUnitTest assembleDebug`。
+1. 改构建脚本后按需跑 `python3 tools/fetch-proot.py --all` 与
+   `~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false`。
 2. 改发版脚本后跑 `bash -n .github/scripts/release-notes.sh`。
-3. WSL 下 Gradle 因 JDK 不可用或版本不兼容而失败时，不要改项目配置迁就环境；如实报告，并建议用 Windows 侧 JDK 17（`C:\dev-toolchain\jdk`）在 Windows 本地副本构建。
-4. 不要 `git commit` / `git push`，除非用户明确要求；不要自行 spawn 子 agent。
+3. WSL 下 Gradle 统一走 `~/bot/bin/wsl-gradle.sh`（Windows JDK 17 + SDK）；脚本不可用时
+   如实报告环境问题，不要改项目配置迁就环境。
+4. 不要 `git commit` / `git push`（由主会话统一提交）；不要自行 spawn 子 agent。
 5. 需要改源码逻辑时交给对应开发 agent，构建侧只做必要配置。
 
 ## 输出

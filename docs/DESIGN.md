@@ -342,4 +342,5 @@ Android 12 以下由 Haze 的有限渲染器近似，文字必须仍然可读。
   `LocalReduceMotion` 为 true 时停在固定形态。
 - 依赖版本锁定 `dev.chrisbanes.haze:haze:2.1.0`（含 `haze-blur` / `haze-glass`）与
   `androidx.graphics:graphics-shapes:1.1.0`。Haze 2.1 要求 AGP 9 / compileSdk 37，当前工程已满足；
-  不要顺手升降级，升级前先跑 `./gradlew testDebugUnitTest assembleDebug`。
+  不要顺手升降级，升级前按 `AGENTS.md` §2.3 验证矩阵跑
+  `~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false`。

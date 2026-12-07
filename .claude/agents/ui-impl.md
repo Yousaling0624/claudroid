@@ -25,8 +25,9 @@ model: sonnet
 
 ## 成本规则
 
-- 只跑 `flutter analyze`（环境不支持时用项目构建脚本的编译任务）。
-- 完整 `testDebugUnitTest assembleDebug` / `flutter test`、工作树检查和 AGENTS 硬性检查
+- 只跑 `FLUTTER_PROJECT="$(git rev-parse --show-toplevel)/flutter" ~/bot/win-flutter.sh analyze`。
+- 完整 `~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false` /
+  `flutter test`、工作树检查和 AGENTS 硬性检查
   交给 `qa-build`（Haiku）。
 - 不要反复安装 APK、点按模拟器或批量截图；最终视觉验收由 `compose-ui` 负责。
 - 只读定位问题，避免整文件读取 1000 行以上的文件。

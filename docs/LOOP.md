@@ -60,7 +60,8 @@
   - 最近 24h commits、CI 失败、发布/tag 异常。
   - 未处理 issue/PR、等待人工的事项。
   - 工作树是否干净、是否有未推送分支。
-  - `testDebugUnitTest` 轻量验证（最近 24h 没有 Kotlin/Flutter 改动可跳过）。
+  - `~/bot/bin/wsl-gradle.sh testDebugUnitTest -Pandroid.newDsl=false` 轻量验证
+    （最近 24h 没有 Kotlin/Flutter 改动可跳过）。
   - listener 近 24h 重连次数、worker 最后活动、`inbox/failed`、磁盘占用、tmux 窗口。
 - **产出**：`~/bot/out/janitor-report.md`、`~/bot/out/lessons-proposal.md`，
   并通过 `notify.sh` 发到飞书。
@@ -127,7 +128,8 @@ Gradle 缓存。飞书循环留在主 checkout；repo / janitor 各用独立 wor
 - **分支**：repo / janitor 只推 `loop/*`；飞书循环才允许直接推 `main`。
 - **提交内容**：禁止 `git add -A` / `git add .`；不得提交 `attachments/`、APK、`jniLibs/`、
   `release-notes.md`、循环 state/日志、任何密钥。
-- **真机项**：PRoot/chroot/DNS/权限/安装升级 CI 覆盖不了，只能报告「构建与单测通过」。
+- **真机项**：PRoot/chroot/DNS/权限/安装升级 CI 覆盖不了，只能报告
+  「构建与单测通过 / MuMu 冒烟通过」；真机行为标「待人工真机验证」。
 - **规则沉淀**：循环只能写 LESSONS 候选，由人工确认后合入 `LESSONS.md`。
 - **新功能/UI**：默认等人工，不在维护循环里自动实现。
 
@@ -173,7 +175,7 @@ bash ~/bot/loops/janitor/run.sh --force
 | yetone / magpie | claudroid |
 | --- | --- |
 | 监听 X / Discord | 监听飞书机器人消息 |
-| 三端 Mac/Win/Linux VM 复现 | Android 真机 / 模拟器 + CI 构建；真机项人工验收 |
+| 三端 Mac/Win/Linux VM 复现 | Android VM（MuMu，`android-use` 语义树）/ 真机 + CI 构建；真机项人工验收 |
 | 三个 `/loop` 并行、各自 checkout | 事件驱动 + 定时 gate；worktree 隔离，推送串行 |
 | 便宜分类模型过滤社媒噪音 | 飞书量小，不需要分类模型；gate 用 `gh` 廉价判断 |
 | 自动发版 | CI 在 push main 时自动发版；repo 循环只开 PR |
@@ -185,7 +187,10 @@ bash ~/bot/loops/janitor/run.sh --force
 - **push 被拒绝**：`push.sh` 会先 rebase；冲突时停下来人工处理，不要 force push。
 - **worktree 脏**：repo 循环会跳过并飞书提醒；先人工看 `git status`，不要直接 reset。
 - **构建失败**：先确认 `~/bot/bin/wsl-gradle.sh` 存在、`cmd.exe` 可用、`local.properties`
-  已复制到 worktree、`flutter pub get` 已生成 `flutter/.android/Flutter`。
+  已复制到 worktree、`FLUTTER_PROJECT=... ~/bot/win-flutter.sh pub get` 已生成
+  `flutter/.android/Flutter`。
+- **Android VM 未连接**：`adb devices -l` / `~/project/android-use/bin/android-use devices`
+  确认 MuMu（常用 `127.0.0.1:5555`）；没有设备就注明未做 UI 冒烟，不要假装验证。
 - **listener 频繁重连**：检查 Clash / fake-ip / `FEISHU_WS_PROXY`；`start_listener.sh`
   会自动重启，不要手动反复重启。
 - **飞书没有通知**：确认 `~/bot/notify_chat` 存在且是最近会话的 chat_id；给机器人发一条

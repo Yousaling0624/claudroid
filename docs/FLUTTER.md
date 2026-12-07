@@ -125,19 +125,29 @@ flutter/
 
 ```bash
 # 1. 生成 flutter/.android/（每次改 pubspec 后都要跑）
+#    Windows 侧：
 cd flutter && flutter pub get
+cd ..
+#    WSL（在仓库根目录）：
+#    FLUTTER_PROJECT="$PWD/flutter" ~/bot/win-flutter.sh pub get
 
 # 2. 让 Gradle 找到 SDK：local.properties 里加一行
 flutter.sdk=C\:\\dev-toolchain\\flutter
 #    或者导出 FLUTTER_ROOT
 
 # 3. 构建；Flutter 模块是必需的
-./gradlew assembleDebug -Pandroid.newDsl=false
+#    本机 WSL 开发机：
+~/bot/bin/wsl-gradle.sh assembleDebug -Pandroid.newDsl=false
+#    Windows / 原生 Linux（JDK 17 + SDK 已就绪）：
+# ./gradlew assembleDebug -Pandroid.newDsl=false
 ```
 
 产物里包含 `lib/*/libflutter.so` 与 `assets/flutter_assets/`。
 
 ### WSL + UNC 构建的一个环境坑
+
+WSL 里的 Flutter 命令统一走
+`FLUTTER_PROJECT=<repo>/flutter ~/bot/win-flutter.sh analyze|test|pub get`。
 
 在 WSL 里通过 `\\wsl.localhost\...`（`wslpath -w`）让 Windows Gradle 构建时，Flutter 会在
 `flutter/.android/Flutter/build/intermediates/flutter/debug/flutter_build.d` 里把个别产物

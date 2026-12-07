@@ -111,15 +111,48 @@ Android 10 起，`targetSdk ≥ 29` 的应用**不允许 exec() 自己数据目�
 
 ### 构建
 
-需要 JDK 17、Android SDK（platform 35 + build-tools 35）、Python 3，以及 **Flutter SDK**
+需要 JDK 17、Android SDK（platform 37.0 + build-tools 36.0.0）、Python 3，以及 **Flutter SDK**
 （界面唯一实现是 `flutter/`，Gradle 构建必须能找到它）。
 
 ```bash
 python3 tools/fetch-proot.py --all     # 下载并打包 PRoot 运行时
-cd flutter && flutter pub get          # 生成 flutter/.android/
-cd .. && ./gradlew testDebugUnitTest assembleDebug -Pandroid.newDsl=false
+cd flutter && flutter pub get          # 生成 flutter/.android/（Windows 侧；WSL 见下）
+cd ..
+
+# 本机 WSL 开发机（Windows JDK 17 / SDK / Flutter）：
+~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false
+
+# Windows / 原生 Linux（JDK 17 + SDK 已就绪）：
+# ./gradlew testDebugUnitTest assembleDebug -Pandroid.newDsl=false
+
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+> WSL 里没有 Flutter：`pub get` / `analyze` / `test` 用
+> `FLUTTER_PROJECT=... ~/bot/win-flutter.sh`；Gradle 不要直接 `./gradlew`，用
+> `~/bot/bin/wsl-gradle.sh`。环境细节见 [`AGENTS.md`](AGENTS.md) §0。
+
+### 在 Android 虚拟机 / 模拟器上验证
+
+本机 Android VM 是 MuMu（x86_64，720×1280，API 30+）。先确认设备：
+
+```bash
+adb devices -l
+~/project/android-use/bin/android-use devices
+```
+
+安装并做语义 UI 冒烟（不靠截图）：
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+~/project/android-use/bin/android-use app launch app.claudroid
+~/project/android-use/bin/android-use observe
+~/project/android-use/bin/android-use wait --text '<关键文案>' --timeout 8s
+~/project/android-use/bin/android-use logs --package app.claudroid --crashes
+```
+
+视觉验收才截图：`~/project/android-use/bin/android-use shot --annotate --path /tmp/ui.png`。
+MuMu 覆盖不了 arm64、root/chroot、DNS、Magisk、真实升级路径；这些仍要真机验证。
 
 Gradle 通过 `local.properties` 的 `flutter.sdk`（或环境变量 `FLUTTER_ROOT`）定位 Flutter。
 `-Pandroid.newDsl=false` 是 Flutter Gradle 插件 + AGP 9 的已知兼容开关，原因见
@@ -136,11 +169,14 @@ cd .. && bash tools/build-apk.sh
 
 也可以用 Android Studio 直接打开项目。
 
-改了 `flutter/` 时另跑纯前端检查（WSL 没有 Flutter，在 Windows 侧执行）：
+改了 `flutter/` 时另跑纯前端检查。WSL 用：
 
 ```bash
-cd flutter && flutter analyze && flutter test
+FLUTTER_PROJECT="$PWD/flutter" ~/bot/win-flutter.sh analyze
+FLUTTER_PROJECT="$PWD/flutter" ~/bot/win-flutter.sh test
 ```
+
+Windows 侧可直接 `cd flutter && flutter analyze && flutter test`。
 
 
 ### CI / 发版

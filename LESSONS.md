@@ -63,14 +63,15 @@
 
 - **原因**：`release.yml` 在每次 push `main` 时自动生成 `versionName = 0.1.<run_number>`、
   `versionCode = 1000 + run_number`，并创建/更新 GitHub Release。
-- **规则**：不要手动升版本、打 tag、发 Release；`app/build.gradle.kts` 里的 `1.1.0` 只是本地基线。
+- **规则**：不要手动升版本、打 tag、发 Release；本地 `versionName` 由
+  `localVersionName()` 推导（无 tag 时 `0.1.0-dev`），只是本地基线。
 - **证据**：`AGENTS.md` §3。
 
 ## L09 真机项 CI 覆盖不了，不得宣称「已修复」
 
 - **范围**：PRoot 启动、chroot、DNS、root 权限、Magisk、安装升级、设备文件操作。
-- **规则**：循环只能报告「构建与单测通过」；真机项必须标注「待人工真机验证」。
-  不要用 CI 绿灯推断真机行为。
+- **规则**：循环只能报告「构建与单测通过 / MuMu 冒烟通过」；真机项必须标注
+  「待人工真机验证」。不要用 CI 绿灯或 MuMu 绿灯推断 arm64/root 真机行为。
 - **证据**：`AGENTS.md` §9；`docs/ARCHITECTURE.md` §8。
 
 ## L10 容器改名后硬链接工具会失效
@@ -108,3 +109,11 @@
 - **规则**：循环只处理 bug、回归、构建失败、小修复。新功能、界面改动、产品取舍：
   回复说明并等待人工夜审，不直接开工。
 - **证据**：`docs/LOOP.md` §1；yetone 维护 magpie 的公开做法。
+
+## L15 MuMu x86_64 不能替代 arm64 / root 真机验证
+
+- **原因**：MuMu 是 x86_64，能验证 Flutter UI、安装启动和大部分 JVM/Kotlin 逻辑；但
+  PRoot 的 arm64 loader、chroot/Magisk、DNS、设备文件、真实升级路径与 arm64 真机不同。
+- **规则**：`android-use` 冒烟只能写「MuMu 冒烟通过」；真机项标注「待真机验证」。
+  不要用 MuMu 绿灯推断 arm64 / root 行为。
+- **证据**：`AGENTS.md` §0、§9；`docs/ARCHITECTURE.md` §11。

@@ -549,7 +549,9 @@ daemon 继续按单 turn 拒绝。
 
 ## 9. 验收
 
-1. `flutter analyze` 无 error；`dart test` 的 JSON 往返测试覆盖 `ChatMessage`（四种 Block）与 `AppSettings`。
+1. `flutter analyze` 无 error（WSL 用
+   `FLUTTER_PROJECT=<repo>/flutter ~/bot/win-flutter.sh analyze`）；`dart test` 的 JSON
+   往返测试覆盖 `ChatMessage`（四种 Block）与 `AppSettings`。
 2. 真机：`chat.send` 后逐字上屏（`delta` 生效，不是整段刷新）；长对话（>20 轮）流式不卡顿。
 3. 切页/重建 Activity 后 turn 继续，回来能看到进行中的消息。
 4. `settings.update` 后 `events` 立刻推 `settings`，界面同步。

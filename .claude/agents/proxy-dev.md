@@ -35,8 +35,8 @@ model: sonnet
 ## 工作方式
 
 1. 任何协议字段变化都要在 `OpenAiMappingTest` 补纯函数测试；不要 mock 网络凑覆盖率。
-2. 验证：`./gradlew testDebugUnitTest assembleDebug`。
-3. 不要 `git commit` / `git push`，除非用户明确要求；不要自行 spawn 子 agent。
+2. 验证：`~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false`。
+3. 不要 `git commit` / `git push`（由主会话统一提交）；不要自行 spawn 子 agent。
 4. 需要改引擎启动方式、UI 或 CI 时，在输出中标注交给对应 agent。
 
 ## 输出

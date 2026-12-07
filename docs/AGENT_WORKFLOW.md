@@ -5,7 +5,8 @@
 
 > **前置条件**：本文描述的整套流程**只在用户当次明确要求分派时启用**。用户没有要求时，
 > 主会话直接实现、验证、提交，**不要启动任何 subagent**（`engine-dev`、`compose-ui`、
-> `qa-build` 等一律不派）。
+> `qa-build` 等一律不派）。**唯一例外**：飞书开发循环的 `TICK.md` 已获操作者长期授权，
+> 见 `AGENTS.md` §2.1。
 
 ## 1. 目标
 
@@ -24,7 +25,7 @@
 | `compose-ui` | **Opus** | 设计负责人（Flutter 前端）：token、信息层级、材质、动效、最终截图评审 | 全量构建与例行验证 |
 | `ui-impl` | Sonnet | 按冻结 spec 做 Flutter 的文件级实现、组件替换、样式统一 | 审美决策、完整构建 |
 | `build-release` | Sonnet | Gradle/AGP、`tools/`、CI、签名、release notes | 业务代码 |
-| `qa-build` | **Haiku** | 例行 `testDebugUnitTest assembleDebug`、`git status`/diff、AGENTS 硬性检查 | 视觉评审、架构判断 |
+| `qa-build` | **Haiku** | 例行 `~/bot/bin/wsl-gradle.sh ...` 验证、`git status`/diff、AGENTS 硬性检查 | 视觉评审、架构判断 |
 | `qa-reviewer` | Sonnet | 高风险 diff 深度评审（协议、持久化兼容、并发/生命周期） | 修改代码 |
 
 路由规则见 `AGENTS.md` §2.1。用户要求分派时，跨领域任务拆成互不重叠的文件范围并行分派，
@@ -53,7 +54,8 @@
 ## 验收标准
 - [ ] 可见效果 / 行为
 - [ ] 纯逻辑有单测（Kotlin：`app/src/test/**`；Flutter：`flutter/test/**`）
-- [ ] `compileDebugKotlin` / `flutter analyze` 通过（实现代理）；全量验证由 qa-build 跑
+- [ ] `~/bot/bin/wsl-gradle.sh compileDebugKotlin -Pandroid.newDsl=false` /
+      `FLUTTER_PROJECT=... ~/bot/win-flutter.sh analyze` 通过（实现代理）；全量验证由 qa-build 跑
 
 ## 验证命令
 （本批次只需要跑的命令；完整构建不要写进实现代理的 brief）
@@ -64,7 +66,9 @@
 （仅在用户要求分派时启用；否则主会话自己实现、验证、提交）
 
 1. **主会话**：拆解需求 → 写 brief → 选择代理与模型 → 并行分派互不重叠的部分。
-2. **实现代理**：按 brief 改代码，每批次只跑 `compileDebugKotlin`；纯逻辑补单测；输出改动清单与偏差。
+2. **实现代理**：按 brief 改代码，每批次只跑
+   `~/bot/bin/wsl-gradle.sh compileDebugKotlin -Pandroid.newDsl=false`（Flutter 用
+   `FLUTTER_PROJECT=... ~/bot/win-flutter.sh analyze`）；纯逻辑补单测；输出改动清单与偏差。
 3. **主会话**：汇总各代理结果，冲突处自己裁决（必要时请 `compose-ui` 定夺视觉）。
 4. **`qa-build`**：跑全量测试与 debug 构建、工作树与 AGENTS 硬性检查，只回传失败尾部。
 5. **`compose-ui`**：仅在最终验收看 2–3 张关键截图（浅/深色），确认视觉与动效。
@@ -75,7 +79,10 @@
 
 ## 5. 成本规则
 
-- 实现代理只在批次结束跑 `compileDebugKotlin`，不跑完整 `assembleDebug`。
+- 实现代理只在批次结束跑 `~/bot/bin/wsl-gradle.sh compileDebugKotlin -Pandroid.newDsl=false`，
+  不跑完整 `assembleDebug`。
+- 验证命令统一见 `AGENTS.md` §2.3：WSL 用 `~/bot/bin/wsl-gradle.sh`，Flutter 用
+  `FLUTTER_PROJECT=... ~/bot/win-flutter.sh`，真机/模拟器用 `android-use`。
 - 完整构建、单测、`git diff --check` 只在 `qa-build` 跑一次；有 Kotlin 改动但命中缓存时用
   `--rerun-tasks --no-build-cache` 复核。
 - 截图、安装、模拟器点按只在最终视觉验收做；不要每改一步就截图。
