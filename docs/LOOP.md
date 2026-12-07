@@ -22,7 +22,7 @@
 | --- | --- | --- | --- |
 | **Feishu 开发循环** | 飞书消息（事件驱动） | 处理发给机器人的需求 / bug / 状态 / 回滚指令 | 代码提交、飞书回复 |
 | **Repo 维护循环** | 每 15 分钟检查一次 | GitHub issue、PR、CI 失败 | `loop/*` 分支 + PR、评论、飞书汇报 |
-| **Janitor 夜间循环** | 每天一次（默认 03:30 后） | 巡检 CI/发布/工作树/运行环境、清理建议、LESSONS 候选 | 夜间报告 + LESSONS 候选 |
+| **Janitor 夜间循环** | 每天一次（启动后或跨天后首次检查） | 巡检 CI/发布/工作树/运行环境、清理建议、LESSONS 候选 | 夜间报告 + LESSONS 候选 |
 
 ### 2.1 Feishu 开发循环
 
@@ -149,6 +149,10 @@ Gradle 缓存。飞书循环留在主 checkout；repo / janitor 各用独立 wor
 bash ~/bot/loops/start.sh      # 启动 listen / feishu / repo / janitor 四个窗口（detach）
 bash ~/bot/loops/status.sh     # 看窗口、进程、日志、CI、worktree
 bash ~/bot/loops/stop.sh       # 停止整个 bot tmux session
+
+# 改自动化档位后要重启 repo 窗口（start.sh 不会替换已存在的窗口）
+tmux kill-window -t bot:repo
+LOOP_AUTONOMY=pr bash ~/bot/loops/start.sh
 
 # 手动补跑
 LOOP_AUTONOMY=observe bash ~/bot/loops/repo/run.sh
