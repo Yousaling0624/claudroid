@@ -31,6 +31,8 @@
 - **监听范围**：发给机器人的消息（单聊，或群里 @机器人 / `/` 开头的命令），
   不是个人账号的全部消息。后者需要 user token，隐私风险高，不做。
 - **白名单**：`FEISHU_ALLOW` 限制发送者 open_id；不在白名单的消息直接丢弃。
+- **群聊 @ 过滤**：可在 `~/.config/feishu-bot/env` 设置 `FEISHU_BOT_NAME` 为机器人显示名；
+  不设置时，白名单内发送者的任意 @ 都会触发。
 - **长会话**：`worker.sh` 用 `--resume` 保持上下文；发「新会话」/`/new`/`/clear` 重置。
 - **权限**：`--permission-mode auto`，不使用 `--dangerously-skip-permissions`。
 - **提交**：操作者长期授权直接 commit + push `main`；push 前走 `push.sh` 加锁 + rebase。
