@@ -7,8 +7,8 @@
 
 - WSL2 + Windows 工具链（JDK 17 / SDK / Flutter 3.47.9 在 `C:\dev-toolchain`）。
 - Gradle 用 `~/bot/bin/wsl-gradle.sh`；Flutter 用 `FLUTTER_PROJECT=... ~/bot/win-flutter.sh`。
-- Android VM：MuMu x86_64，adb 常用 `127.0.0.1:5555`；先 `adb devices -l` 确认。
-  UI/安装冒烟用 `~/project/android-use/bin/android-use`，视觉验收才截图。
+- Android VM：Windows 侧的 MuMu x86_64，WSL 通过 adb 连接（常用 `127.0.0.1:5555`）；
+  先 `adb devices -l` 确认。UI/安装冒烟用 `~/project/android-use/bin/android-use`，视觉验收才截图。
 - CI：PR 跑 `ci.yml`；push `main` 跑 `release.yml` 发 APK；bridge 单独 npm 发布。
 
 ## 红线
@@ -17,7 +17,7 @@
 - 不手动升版本/tag/Release；不 force push；不提交 `jniLibs/`、APK、keystore、`attachments/`。
 - 密钥只放 GitHub Secrets；仓库和日志不出现。
 - 验证失败不提交；不删/跳过测试、不改 CI 阈值。
-- 默认不自动分派 subagent；用户明确要求才分派。飞书循环的 `TICK.md` 是长期授权例外。
+- 默认不自动分派 subagent；用户明确要求才分派。飞书循环的 `~/bot/TICK.md` 是长期授权例外。
 
 ## 验证
 

@@ -134,7 +134,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ### 在 Android 虚拟机 / 模拟器上验证
 
-本机 Android VM 是 MuMu（x86_64，720×1280，API 30+）。先确认设备：
+本机 Android VM 是跑在 Windows 侧的 MuMu（x86_64，720×1280，API 30+），WSL 通过 adb 连接。
+先确认设备：
 
 ```bash
 adb devices -l

@@ -25,9 +25,9 @@
 - 包名 `app.claudroid`，入口 `.MainActivity`（`FlutterActivity`）；
   `minSdk 26 / targetSdk 28 / compileSdk 37`，`targetSdk 28` 是 PRoot/jail 的前提。
 - 无 root：Termux PRoot + Debian rootfs；有 root：`su` + busybox `chroot`。
-- **Android 虚拟机**：MuMu（x86_64，720×1280，API 30+）。先跑 `adb devices -l` /
-  `~/project/android-use/bin/android-use devices` 确认（常用串口 `127.0.0.1:5555`）；
-  没有设备就报告，不要假装验证。
+- **Android 虚拟机**：MuMu 跑在 Windows 侧（x86_64，720×1280，API 30+）；WSL 通过
+  `adb` 连接。先跑 `adb devices -l` / `~/project/android-use/bin/android-use devices` 确认
+  （常用串口 `127.0.0.1:5555`）；没有设备就报告，不要假装验证。
 - UI / 安装 / 升级冒烟用 `~/project/android-use/bin/android-use`（语义 UI 树，不靠截图）。
   首次先 `~/project/android-use/bin/android-use doctor`，companion 未安装时跑 `... setup`：
 
@@ -76,7 +76,7 @@
 
 - **默认不自动分派**：只有用户当次明确要求（「派给子代理」「用 subagent」）才启动
   subagent；否则主会话直接实现。
-- **例外**：飞书开发循环的 `TICK.md` 已获操作者长期授权，可自行分派；其约束优先于本节。
+- **例外**：飞书开发循环的 `~/bot/TICK.md` 已获操作者长期授权，可自行分派；其约束优先于本节。
 - 用户要求分派时，主会话只做需求拆解、模块路由、并行调度、结果汇总、验证与提交，
   不直接写实现；subagent 不 commit/push，也不能再 spawn。
 - 路由、成本分层、brief 模板、交接节奏见 `docs/AGENT_WORKFLOW.md`（唯一详细版本）。
