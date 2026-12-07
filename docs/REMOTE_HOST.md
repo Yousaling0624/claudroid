@@ -234,6 +234,8 @@ bash bridge/deploy/install.sh
 | 提示协议版本不兼容 | 升级主机上的 `claudroid-bridge` 到与 App 相同的协议版本（v1） |
 | 隧道启动失败 | `claudroid-bridge doctor` 检查 token/域名；cloudflared 缺失时 daemon 会自动下载，失败原因会显示在 App 与日志中 |
 | 工具确认总是被拒 | 手机不在线或超过 `permissionTimeoutMs`；确认 App 在前台且事件通道（SSE 或轮询）已连接 |
+| 提问卡片提交后 Claude 仍说没收到回答 | 主机 `claudroid-bridge` 还是旧版，会忽略 `answers`；升级主机 daemon 并重启（npm 自动部署约 5 分钟）后重新提问 |
+| 提问仍显示「允许一次 / 拒绝」而不是回答卡片 | 手机 App 还是旧版；安装最新 APK 后再回答 |
 | 聊天一直停在「准备中…」 | 主机 daemon 过旧（没有 `/v1/events/batch`）；升级主机上的 `claudroid-bridge`。Quick Tunnel 必须靠轮询回退 |
 | 目录选择为空 | `defaultCwd` / `paths` 不在 `roots` 内，或主机的 `roots` 配错 |
 | 远程会话报“主机没有允许完全放行” | 改用其他权限模式，或在主机配置开启 `allowBypassPermissions` |
