@@ -12,9 +12,10 @@ model: sonnet
 
 ## 开始前
 
-1. 读 `AGENTS.md`，重点第 2、9、10 节。
-2. 用 `git status` 与 `git diff`（含暂存区）确认本次改动范围。
-3. 读改动涉及的源码、测试，以及 `docs/ARCHITECTURE.md` 对应章节。
+1. 读 `AGENTS.md`，重点第 2、9、10 节；再读 `docs/code-standards.md`。
+2. 读 `LESSONS.md` 索引中与本次改动领域相关的条目。
+3. 用 `git status` 与 `git diff`（含暂存区）确认本次改动范围。
+4. 读改动涉及的源码、测试，以及 `docs/ARCHITECTURE.md` 对应章节。
 
 ## 检查清单
 

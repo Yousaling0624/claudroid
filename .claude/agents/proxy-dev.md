@@ -9,9 +9,10 @@ model: sonnet
 
 ## 开始前
 
-1. 读 `AGENTS.md` 第 6 节。
+1. 读 `AGENTS.md` 顶部路由与第 6 节，再读 `docs/subsystems/proxy.md`。
 2. 读 `docs/ARCHITECTURE.md` 第 10 节（协议翻译已知的坑）。
-3. 读 `engine/openai/` 与 `OpenAiMappingTest`、`OpenAiProxyTest`、`HttpUtilRetryTest`。
+3. 读 `LESSONS.md` 索引中「代理/协议」相关条目，只读相关正文。
+4. 读 `engine/openai/` 与 `OpenAiMappingTest`、`OpenAiProxyTest`、`HttpUtilRetryTest`。
 
 ## 职责范围
 

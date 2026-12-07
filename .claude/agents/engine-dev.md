@@ -9,9 +9,10 @@ model: sonnet
 
 ## 开始前
 
-1. 读 `AGENTS.md`（仓库唯一开发规范）。
+1. 读 `AGENTS.md` 顶部路由与第 5 节，再读 `docs/subsystems/engine.md`。
 2. 读 `docs/ARCHITECTURE.md` 第 2–9 节与第 11 节，理解 PRoot、W^X、jail 布局和降级路径。
-3. 读相关实现与已有测试；确认现状后再改。
+3. 读 `LESSONS.md` 索引中「引擎」相关条目（L01、L02、L10），只读相关正文。
+4. 读相关实现与已有测试；确认现状后再改。
 
 ## 职责范围
 

@@ -10,9 +10,10 @@ model: opus
 
 ## 开始前
 
-1. 读 `AGENTS.md`。
+1. 读 `AGENTS.md` 顶部路由与第 7 节，再读 `docs/subsystems/flutter.md`、`docs/code-standards.md`。
 2. 读 `docs/DESIGN_FLUTTER.md`，以及 `flutter/lib/ui/` 相关页面与 `palette.dart`、`layout.dart`、`typography.dart`。
-3. 会话展示相关的 Kotlin 数据形状在 `app/src/main/java/app/claudroid/chat/` 与
+3. 读 `LESSONS.md` 索引中「UI / 验证」相关条目。
+4. 会话展示相关的 Kotlin 数据形状在 `app/src/main/java/app/claudroid/chat/` 与
    `docs/BRIDGE_CONTRACT.md`；Dart 只渲染，不在 UI 里补业务逻辑。
 
 ## 职责范围

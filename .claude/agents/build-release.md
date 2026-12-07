@@ -9,9 +9,10 @@ model: sonnet
 
 ## 开始前
 
-1. 读 `AGENTS.md` 第 2–4、10 节。
+1. 读 `AGENTS.md` 顶部路由与第 2–4、10 节，再读 `docs/subsystems/release.md`。
 2. 读 `docs/ARCHITECTURE.md` 第 12 节与 `.github/workflows/`。
-3. 读 `app/build.gradle.kts`、根 `build.gradle.kts`、`tools/` 脚本。
+3. 读 `docs/code-standards.md` 与 `LESSONS.md` 索引中「构建 / 发布 / CI」条目。
+4. 读 `app/build.gradle.kts`、根 `build.gradle.kts`、`tools/` 脚本。
 
 ## 职责范围
 

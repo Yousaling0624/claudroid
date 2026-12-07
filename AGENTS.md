@@ -2,11 +2,30 @@
 
 > 本文件是仓库唯一开发规范，人和所有 Agent 都从这里开始；冲突时以本文件为准。
 >
-> - `CLAUDE.md`：Claude Code 入口，只保留硬约束，不重复本文。
+> - `CLAUDE.md`：Claude Code 入口，只导入本文与 `LESSONS.md`，不重复内容。
+> - `LESSONS.md`：跨会话错题本；改代码前先读顶部索引，再读与本次改动相关的条目。
+> - `docs/subsystems/`：按子系统的薄路由页；改对应子系统前先读。
+> - `docs/code-standards.md`：写/审代码的硬规范清单（含由 LESSONS 晋升的规则）。
 > - `docs/ARCHITECTURE.md`：为什么这样实现（PRoot/chroot、W^X、stream-json、远程主机）。
 > - `docs/AGENT_WORKFLOW.md`：需要分派 subagent 时的拆解、路由、交接模板。
 > - `docs/LOOP.md`：常驻维护循环（飞书 / repo / janitor）。
-> - `LESSONS.md`：真实事故与踩坑；改代码前必读。
+
+## 入口路由（按任务取文档）
+
+> 不要一次读完所有文档。先按任务选入口；`CLAUDE.md` 已导入本文与 `LESSONS.md`。
+> 改代码前先看 `LESSONS.md` 顶部索引，按领域只读 0–2 条相关条目。
+
+| 要做什么 | 先读 | 再读（需要时） |
+| --- | --- | --- |
+| 任何代码改动 | `LESSONS.md` 索引 + 相关条目 | `docs/code-standards.md` |
+| 引擎 / PRoot / chroot / jail / CLI | `docs/subsystems/engine.md` | `docs/ARCHITECTURE.md` §2–9、§11 |
+| OpenAI 兼容 / 协议翻译 | `docs/subsystems/proxy.md` | `docs/ARCHITECTURE.md` §10；`OpenAiMappingTest` |
+| Kotlin 数据 / 会话 / 平台通道 | `docs/subsystems/app.md` | `docs/BRIDGE_CONTRACT.md`、`docs/BACKUP.md` |
+| Flutter UI / 交互 | `docs/subsystems/flutter.md` | `docs/DESIGN_FLUTTER.md`、`docs/BRIDGE_CONTRACT.md` |
+| bridge / 远程主机 | `docs/subsystems/bridge.md` | `docs/REMOTE_HOST.md`、`docs/BRIDGE_CONTRACT.md` |
+| 构建 / CI / 发布 | `docs/subsystems/release.md` | `.github/workflows/` |
+| 分派 subagent | `docs/AGENT_WORKFLOW.md` | — |
+| 维护循环 | `docs/LOOP.md` | `~/bot/TICK.md` |
 
 ## 0. 环境（先确认你在哪）
 
@@ -63,7 +82,7 @@
 
 ## 2. 标准工作流
 
-1. 读相关代码、`docs/ARCHITECTURE.md`、`LESSONS.md` 与本文，确认现有实现方式。
+1. 按顶部路由读对应子系统文档与 `LESSONS.md` 索引相关条目；再读相关代码，确认现有实现方式。
 2. 只改必要文件；保持现有风格；不夹带无关重构。
 3. 可测试的纯逻辑（协议翻译、路径/参数拼装、解析、设置迁移）必须补单测。
 4. 按 §2.3 的验证矩阵跑对应命令。
@@ -130,6 +149,7 @@
 ## 5. 引擎与运行环境（必须理解）
 
 > 详细设计、事故与排查见 `docs/ARCHITECTURE.md` 第 2–9、11 节；这里只列不可破坏的语义。
+> 改引擎前先读 `docs/subsystems/engine.md`。
 
 - 官方 Claude Code 2.x 是 **glibc 原生二进制**，不需要 Node；Debian 13 rootfs 提供 glibc，
   CLI 在 `/opt/claude/<version>/claude`。rootfs 校验 OCI sha256，npm 校验
@@ -152,6 +172,7 @@
 ## 6. 接口与代理
 
 > 协议坑与映射细节见 `docs/ARCHITECTURE.md` 第 10 节；这里只列硬规则。
+> 改代理前先读 `docs/subsystems/proxy.md`。
 
 - Anthropic 兼容：CLI 直接请求用户配置的 Base URL（不要带 `/v1`）。
 - OpenAI 兼容：`OpenAiProxy` 在本机 loopback 起 NanoHTTPD，双向翻译 Messages <-> Chat
@@ -162,6 +183,8 @@
 - 协议字段变化必须在 `OpenAiMappingTest` 补纯函数测试。
 
 ## 7. 代码约定
+
+> 写/审代码前先读 `docs/code-standards.md`；下面是摘要，冲突时以本文为准。
 
 - Kotlin official style；Flutter 只用 `prism_ui`，不 import Material；视觉细则见 `docs/DESIGN_FLUTTER.md`。
 - 注释解释「为什么」；不引入新的运行时依赖 / UI 框架，确有必要先征求用户同意。
@@ -195,7 +218,7 @@
 
 ## 11. 自主维护循环（loop）
 
-- 运行手册 `docs/LOOP.md`；规则库 `LESSONS.md`；三个循环：飞书 / repo / janitor。
+- 运行手册 `docs/LOOP.md`；规则库 `LESSONS.md`（索引 + 晋升/退役机制）；三个循环：飞书 / repo / janitor。
 - repo / janitor 只推 `loop/*` 开 PR；飞书循环按长期授权可推 `main`；禁止 force push，推送走 `push.sh`。
 - 禁止 `git add -A`；不得提交 `attachments/`、APK、`jniLibs/`、`release-notes.md`、state/日志/密钥。
 - 新功能、UI/UX、产品取舍留人工；循环只修 bug/回归/构建失败；先 `observe`，稳定后 `pr`，一周后再议 `auto-merge`。

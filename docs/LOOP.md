@@ -3,6 +3,20 @@
 > 借鉴 yetone 维护 magpie 的三循环做法，把「监听社媒」换成「监听飞书」。
 > 本文是运行手册；运行时脚本在 `~/bot/loops`（不进仓库），仓库只保留规则、边界和人工夜审清单。
 
+## 0. 上下文外置（设计原则）
+
+- **按 surface 拆 loop**：飞书 / repo / janitor 各自只装一类任务；每个 checkout / worktree
+  只属于一个会话，避免抢 git index 和构建目录。
+- **状态在仓库，不在对话里**：决策写 `docs/`，事故写 `LESSONS.md`，任务状态钉在 git sha / state 文件。
+- **每轮从文件重建上下文**：repo / janitor 每次 `claude -p` 都是新会话；飞书循环需要长会话时用
+  `--resume`，跨天或上下文过长发 `/new` 重开。
+- **入口小、按需取文档**：`CLAUDE.md` → `AGENTS.md` 顶部路由 → `docs/subsystems/` /
+  `docs/code-standards.md` / `LESSONS.md` 索引。
+- **便宜门禁先过滤**：repo 循环先跑 `gate-repo.sh`（只调 `gh`），没有新工作不启动模型；
+  飞书量小，不引入分类模型。
+- **真实环境校验**：构建/单测/CI 与 MuMu 冒烟只证明能证明的部分；真机项留人工。
+- **经验要能退休**：别让 `LESSONS.md` 无限膨胀；晋升、合并、退役规则见 §5。
+
 ## 1. 目标与边界
 
 **目标**：把「反馈 → 复现 → 修复 → CI → 发布 → 回复 → 沉淀」做成常驻闭环。
@@ -34,6 +48,7 @@
 - **群聊 @ 过滤**：可在 `~/.config/feishu-bot/env` 设置 `FEISHU_BOT_NAME` 为机器人显示名；
   不设置时，白名单内发送者的任意 @ 都会触发。
 - **长会话**：`worker.sh` 用 `--resume` 保持上下文；发「新会话」/`/new`/`/clear` 重置。
+  决策与经验写回仓库文件，不依赖对话历史；跨天或上下文过长时主动 `/new`。
 - **权限**：`--permission-mode auto`，不使用 `--dangerously-skip-permissions`。
 - **提交**：操作者长期授权直接 commit + push `main`；push 前走 `push.sh` 加锁 + rebase。
 
@@ -65,6 +80,9 @@
   - listener 近 24h 重连次数、worker 最后活动、`inbox/failed`、磁盘占用、tmux 窗口。
 - **产出**：`~/bot/out/janitor-report.md`、`~/bot/out/lessons-proposal.md`，
   并通过 `notify.sh` 发到飞书。
+- **经验维护**：先读 `LESSONS.md` 索引；对候选去重，已有条目累加出现次数与日期；
+  同一教训命中 3 个不同日期 → 提议晋升到 `docs/code-standards.md`；过时/冲突 → 提议合并或退役；
+  文件超过 200 行或 25 条 → 提议拆分/合并。只写候选，不改 `LESSONS.md`。
 
 ## 3. 运行时布局
 
@@ -108,7 +126,16 @@ Gradle 缓存。飞书循环留在主 checkout；repo / janitor 各用独立 wor
 | --- | --- |
 | `observe` | 只分类、评论、发飞书；不改代码、不建 PR |
 | `pr` | bug/小修复 → 分支 + PR；不合并；新功能/UI 仍等人工 |
-| `auto-merge` | 在 `pr` 基础上，低风险 PR 且 CI 绿 → squash merge；高风险仍等人工 |
+| `auto-merge` | 在 `pr` 基础上，低风险 PR 且 CI 绿 → squash merge；合并时用 `--match-head-commit` 钉住已审查的 sha；高风险仍等人工 |
+
+`auto-merge` 合并命令（`REVIEWED_SHA` 是审查时记录的 head，不是合并时重新查询）：
+
+```bash
+REVIEWED_SHA=$(gh pr view <pr> --json headRefOid -q .headRefOid)  # 审查开始时记录
+gh pr merge <pr> --squash --delete-branch --match-head-commit "$REVIEWED_SHA"
+```
+
+避免审查后 head 又变；CI 未绿或 sha 不匹配时不要合并。
 
 `start.sh` 当前默认 `observe`（第一周）。稳定后用 `LOOP_AUTONOMY=pr` 重启 repo 窗口；
 `auto-merge` 至少观察一周后再考虑。
@@ -130,7 +157,10 @@ Gradle 缓存。飞书循环留在主 checkout；repo / janitor 各用独立 wor
   `release-notes.md`、循环 state/日志、任何密钥。
 - **真机项**：PRoot/chroot/DNS/权限/安装升级 CI 覆盖不了，只能报告
   「构建与单测通过 / MuMu 冒烟通过」；真机行为标「待人工真机验证」。
-- **规则沉淀**：循环只能写 LESSONS 候选，由人工确认后合入 `LESSONS.md`。
+- **规则沉淀**：循环只能写 LESSONS 候选；janitor 负责去重/计数/晋升提案，人工确认后合入。
+  - 同一教训在 3 个不同日期出现 → 晋升到 `docs/code-standards.md`，`LESSONS.md` 标记 `已晋升`。
+  - 过时、冲突或被硬规范覆盖 → 合并或退役；`LESSONS.md` 正文可保留一行指向。
+  - `LESSONS.md` 超过 200 行或 25 条 → 夜间提议拆分/合并。
 - **新功能/UI**：默认等人工，不在维护循环里自动实现。
 
 ## 6. 人工夜审（10–30 分钟）
@@ -141,7 +171,8 @@ Gradle 缓存。飞书循环留在主 checkout；repo / janitor 各用独立 wor
 2. `gh run list --limit 10`：CI / 发版是否绿；失败原因。
 3. `gh pr list`：循环开的 PR 是否只改了该改的文件，测试是否足够。
 4. 飞书夜间报告：需要人工决策的新功能 / UI / 真机验证项。
-5. `~/bot/out/lessons-proposal.md`：确认后追加到 `LESSONS.md`。
+5. `~/bot/out/lessons-proposal.md`：按「新增 / 计数 / 晋升 / 退役」逐条确认；晋升的写入
+   `docs/code-standards.md` 并更新 `LESSONS.md` 索引状态。
 6. `~/bot/inbox/failed/`：失败消息是否需要重跑。
 7. listener 健康：近 24h 重连次数是否异常。
 
@@ -178,6 +209,8 @@ bash ~/bot/loops/janitor/run.sh --force
 | 三端 Mac/Win/Linux VM 复现 | Android VM（MuMu，`android-use` 语义树）/ 真机 + CI 构建；真机项人工验收 |
 | 三个 `/loop` 并行、各自 checkout | 事件驱动 + 定时 gate；worktree 隔离，推送串行 |
 | 便宜分类模型过滤社媒噪音 | 飞书量小，不需要分类模型；gate 用 `gh` 廉价判断 |
+| 错题本随仓库增长 | `LESSONS.md` 顶部索引 + 3 个日期晋升/退役；超阈值再拆分 |
+| 合并钉在已审查 sha | `auto-merge` 用 `--match-head-commit` |
 | 自动发版 | CI 在 push main 时自动发版；repo 循环只开 PR |
 
 ## 9. 故障排查
@@ -199,5 +232,6 @@ bash ~/bot/loops/janitor/run.sh --force
 ## 10. 与 AGENTS.md 的关系
 
 - `AGENTS.md` 是仓库唯一开发规范；本文只描述循环的运行方式，冲突时以 `AGENTS.md` 为准。
-- 循环 Agent 必须先读 `AGENTS.md`、`CLAUDE.md`、`LESSONS.md`。
+- 循环 Agent 的读顺序：`CLAUDE.md` / `AGENTS.md` 顶部路由 → 相关 `docs/subsystems/` 与
+  `docs/code-standards.md` → `LESSONS.md` 索引与相关条目；不要整篇通读。
 - 循环产生的提交同样遵守 `AGENTS.md` §4 的 commit message 规范。

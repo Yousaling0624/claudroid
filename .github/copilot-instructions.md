@@ -1,6 +1,7 @@
 # Claudroid
 
-完整开发规范在仓库根目录 [`AGENTS.md`](../AGENTS.md)，动手前必须先阅读。
+完整开发规范在仓库根目录 [`AGENTS.md`](../AGENTS.md)；先看顶部「入口路由」，
+改代码前看 [`LESSONS.md`](../LESSONS.md) 索引与相关条目，不要整篇通读。
 
 最低限度必须遵守：
 

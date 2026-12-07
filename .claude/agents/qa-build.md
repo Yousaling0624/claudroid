@@ -9,9 +9,10 @@ model: haiku
 
 ## 开始前
 
-1. 读 `AGENTS.md` 第 2、9、10 节。
-2. 用 `git status --short --branch`、`git diff --stat`、`git diff --check` 确认改动范围。
-3. 不读截图，不做视觉判断；视觉验收由 `compose-ui` 负责。
+1. 读 `AGENTS.md` 第 2、9、10 节与 `docs/code-standards.md`。
+2. 读 `LESSONS.md` 索引中与本次改动领域相关的条目。
+3. 用 `git status --short --branch`、`git diff --stat`、`git diff --check` 确认改动范围。
+4. 不读截图，不做视觉判断；视觉验收由 `compose-ui` 负责。
 
 ## 检查清单
 

@@ -10,9 +10,10 @@ model: sonnet
 
 ## 开始前
 
-1. 读 `AGENTS.md` 与主会话提供的任务 brief。
-2. 读 `docs/DESIGN_FLUTTER.md`（`docs/DESIGN.md` 只是历史参考）。再读目标文件。
-3. 如果 brief 缺少验收标准、文件范围或与现有 token 冲突，**停下并报告**，不要自行发挥。
+1. 读 `AGENTS.md` 顶部路由与 `docs/subsystems/flutter.md`、`docs/code-standards.md`。
+2. 读 `LESSONS.md` 索引中「UI / 构建」相关条目。
+3. 读 `docs/DESIGN_FLUTTER.md`（`docs/DESIGN.md` 只是历史参考）。再读目标文件。
+4. 如果 brief 缺少验收标准、文件范围或与现有 token 冲突，**停下并报告**，不要自行发挥。
 
 ## 职责范围
 

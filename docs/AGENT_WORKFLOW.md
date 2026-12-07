@@ -48,6 +48,10 @@
 - 只读参考：`docs/DESIGN_FLUTTER.md`、对应 token 文件（`docs/DESIGN.md` 仅为历史参考）
 - 不要动：`engine/`、Gradle、CI
 
+## 先读
+- 按 `AGENTS.md` 顶部路由读对应 `docs/subsystems/<领域>.md` 与 `docs/code-standards.md`
+- `LESSONS.md` 索引中与本次改动领域相关的 0–2 条正文，不要整篇通读
+
 ## 设计/实现约束
 （引用的 spec、token、现有组件；新逻辑的边界）
 
@@ -66,7 +70,7 @@
 （仅在用户要求分派时启用；否则主会话自己实现、验证、提交）
 
 1. **主会话**：拆解需求 → 写 brief → 选择代理与模型 → 并行分派互不重叠的部分。
-2. **实现代理**：按 brief 改代码，每批次只跑
+2. **实现代理**：先按 brief 的「先读」取文档，再按 brief 改代码，每批次只跑
    `~/bot/bin/wsl-gradle.sh compileDebugKotlin -Pandroid.newDsl=false`（Flutter 用
    `FLUTTER_PROJECT=... ~/bot/win-flutter.sh analyze`）；纯逻辑补单测；输出改动清单与偏差。
 3. **主会话**：汇总各代理结果，冲突处自己裁决（必要时请 `compose-ui` 定夺视觉）。
