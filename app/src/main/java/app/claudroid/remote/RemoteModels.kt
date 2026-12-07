@@ -106,6 +106,8 @@ data class RemotePermissionBody(
     val behavior: String,
     val message: String? = null,
     val always: Boolean? = null,
+    /** AskUserQuestion answers keyed by the exact question text. */
+    val answers: Map<String, String>? = null,
 )
 
 @Serializable

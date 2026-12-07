@@ -45,6 +45,24 @@ function syntheticErrorResult(message: string, sessionId: string | undefined): R
  */
 export const TURN_SETTINGS = { skipWebFetchPreflight: true } as const;
 
+/**
+ * AskUserQuestion is not a permission prompt: the CLI asks the host to collect
+ * answers, and the only way to deliver them is `updatedInput.answers`. Returns
+ * undefined when there is nothing to answer, so the caller can fail closed
+ * instead of running the tool with no input.
+ */
+export function withQuestionAnswers(
+  input: Record<string, unknown>,
+  answers: Record<string, string> | undefined,
+): Record<string, unknown> | undefined {
+  if (!answers) return undefined;
+  const usable = Object.entries(answers).filter(
+    ([question, answer]) => question.trim().length > 0 && answer.trim().length > 0,
+  );
+  if (usable.length === 0) return undefined;
+  return { ...input, answers: Object.fromEntries(usable) };
+}
+
 /** Pure options builder, exported so the settings merge is covered by tests. */
 export function buildQueryOptions(
   request: RunRequest,
@@ -78,12 +96,27 @@ export function buildQueryOptions(
         },
         combinedSignal,
       );
+      // The question tool's whole payload is its input: allowing it without
+      // answers would run the tool with an empty result. The phone sends
+      // answers only for AskUserQuestion, so anything else stays a plain
+      // allow/deny and never mutates the tool input.
+      const isQuestion = toolName === "AskUserQuestion";
       if (decision.behavior === "allow") {
+        const answered = isQuestion
+          ? withQuestionAnswers(input, decision.answers)
+          : undefined;
+        if (isQuestion && !answered) {
+          return {
+            behavior: "deny",
+            message: "用户没有回答这个问题。",
+            toolUseID: options.toolUseID,
+          };
+        }
         return {
           behavior: "allow",
-          updatedInput: input,
+          updatedInput: answered ?? input,
           updatedPermissions:
-            decision.always && options.suggestions
+            !isQuestion && decision.always && options.suggestions
               ? (options.suggestions as PermissionUpdate[])
               : undefined,
           toolUseID: options.toolUseID,
@@ -91,7 +124,11 @@ export function buildQueryOptions(
       }
       return {
         behavior: "deny",
-        message: decision.message ?? "用户拒绝了此操作。",
+        message:
+          decision.message ??
+          (isQuestion
+            ? "用户跳过了这个问题，请根据已有信息继续。"
+            : "用户拒绝了此操作。"),
         toolUseID: options.toolUseID,
       };
     },

@@ -39,8 +39,26 @@ class RemoteProtocolTest {
     }
 
     @Test
-    fun `decodes turn and tunnel events`() {
-        val turn = RemoteJson.json.decodeFromString(
+    fun `permission answers survive the request body`() {
+        val body = RemotePermissionBody(
+            requestId = "req-q",
+            behavior = "allow",
+            answers = mapOf("Which library?" to "A, B"),
+        )
+        val payload = RemoteJson.json.encodeToString(RemotePermissionBody.serializer(), body)
+        assertTrue(payload.contains("\"answers\""))
+        assertTrue(payload.contains("Which library?"))
+        assertTrue(payload.contains("A, B"))
+
+        val plain = RemoteJson.json.encodeToString(
+            RemotePermissionBody.serializer(),
+            RemotePermissionBody(requestId = "req-1", behavior = "deny"),
+        )
+        assertTrue("null answers must not reach the daemon", !plain.contains("answers"))
+    }
+
+    @Test
+    fun `decodes turn and tunnel events`() {        val turn = RemoteJson.json.decodeFromString(
             RemoteEvent.serializer(),
             """{"kind":"turn","seq":9,"turnId":"t-1","owner":"d","phase":"done","exitCode":0}""",
         ) as RemoteEvent.Turn

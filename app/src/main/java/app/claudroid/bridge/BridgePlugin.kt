@@ -57,6 +57,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -1331,6 +1334,7 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             requestId = call.require("requestId"),
             allow = call.bool("allow"),
             always = call.bool("always"),
+            answers = call.stringMap("answersJson"),
         )
         return ok()
     }
@@ -1700,6 +1704,17 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             is Number -> value.toInt()
             else -> default
         }
+
+    /** A flat JSON string map, e.g. AskUserQuestion answers; malformed input is dropped. */
+    private fun MethodCall.stringMap(key: String): Map<String, String>? {
+        val raw = str(key)?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching {
+            Json.parseToJsonElement(raw).jsonObject.mapNotNull { (name, value) ->
+                val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (name.isBlank() || text.isNullOrBlank()) null else name to text
+            }.toMap()
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
 
     // ----------------------------------------------------------------- statics
 

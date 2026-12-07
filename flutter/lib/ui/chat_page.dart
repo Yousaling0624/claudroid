@@ -26,6 +26,7 @@ import 'model_menu.dart';
 import 'palette.dart';
 import 'permission_card.dart';
 import 'permission_menu.dart';
+import 'question_card.dart';
 import 'reply_share.dart';
 import 'scaffold_bar.dart';
 import 'selection_menu.dart';
@@ -611,6 +612,7 @@ class _ChatPageState extends State<ChatPage> {
     PendingPermission permission, {
     required bool allow,
     required bool always,
+    Map<String, String>? answers,
   }) async {
     try {
       await widget.bridge.respondPermission(
@@ -618,6 +620,7 @@ class _ChatPageState extends State<ChatPage> {
         permission.requestId,
         allow: allow,
         always: always,
+        answers: answers,
       );
     } catch (error) {
       if (mounted) widget.onToast('$error', isError: true);
@@ -989,6 +992,9 @@ class _ChatPageState extends State<ChatPage> {
     final pending = _chat.pendingPermissions;
     if (pending.isEmpty) return const SizedBox.shrink();
     final permission = pending.first;
+    final question = permission.isAskUserQuestion
+        ? AskUserQuestionInput.tryParse(permission.inputJson)
+        : null;
     return ContentWidth(
       maxWidth: kChatContentWidth,
       heightFactor: 1,
@@ -998,21 +1004,39 @@ class _ChatPageState extends State<ChatPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            PermissionCard(
-              key: ValueKey(permission.requestId),
-              permission: permission,
-              onRespond: ({required allow, required always}) =>
-                  _respondPermission(
-                    permission,
-                    allow: allow,
-                    always: always,
-                  ),
-            ),
+            if (permission.isAskUserQuestion)
+              QuestionCard(
+                key: ValueKey(permission.requestId),
+                permission: permission,
+                input: question,
+                onSubmit: (answers) => _respondPermission(
+                  permission,
+                  allow: true,
+                  always: false,
+                  answers: answers,
+                ),
+                onSkip: () => _respondPermission(
+                  permission,
+                  allow: false,
+                  always: false,
+                ),
+              )
+            else
+              PermissionCard(
+                key: ValueKey(permission.requestId),
+                permission: permission,
+                onRespond: ({required allow, required always}) =>
+                    _respondPermission(
+                      permission,
+                      allow: allow,
+                      always: always,
+                    ),
+              ),
             if (pending.length > 1)
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 5, 4, 0),
                 child: Text(
-                  '还有 ${pending.length - 1} 个工具调用在排队确认',
+                  '还有 ${pending.length - 1} 个请求在等待处理',
                   style: AppTextStyle.caption2.of(context).copyWith(
                         color: context.colorScheme.onSurfaceVariant,
                       ),

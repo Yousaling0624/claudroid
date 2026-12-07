@@ -105,6 +105,11 @@ export type PermissionDecision =
       /** True when the user chose "always allow for this session". */
       always?: boolean;
       message?: string;
+      /**
+       * AskUserQuestion answers keyed by the exact question text. The runner
+       * merges these into the tool input; other tools ignore them.
+       */
+      answers?: Record<string, string>;
     }
   | { behavior: "deny"; message?: string };
 

@@ -392,6 +392,9 @@ class PendingPermission {
     return expiresAt - (now ?? DateTime.now()).millisecondsSinceEpoch;
   }
 
+  /// True when this ask is Claude's question tool rather than a tool approval.
+  bool get isAskUserQuestion => toolName == 'AskUserQuestion';
+
   factory PendingPermission.fromJson(Map<String, dynamic> json) =>
       PendingPermission(
         requestId: json['requestId'] as String? ?? '',
@@ -402,6 +405,97 @@ class PendingPermission {
         expiresAt: (json['expiresAt'] as num?)?.toInt() ?? 0,
       );
 }
+
+/// One selectable option of an [AskQuestion].
+class AskQuestionOption {
+  const AskQuestionOption({
+    required this.label,
+    this.description = '',
+    this.preview = '',
+  });
+
+  /// The exact label the CLI receives as the answer.
+  final String label;
+  final String description;
+  final String preview;
+}
+
+/// One question in the input of an `AskUserQuestion` tool call.
+class AskQuestion {
+  const AskQuestion({
+    required this.question,
+    required this.header,
+    required this.multiSelect,
+    required this.options,
+  });
+
+  /// The exact question text; answers are keyed by this string.
+  final String question;
+  final String header;
+  final bool multiSelect;
+  final List<AskQuestionOption> options;
+}
+
+/// Parsed `input` of an `AskUserQuestion` tool call.
+///
+/// The bridge forwards the raw tool input with the permission ask; answers go
+/// back as `updatedInput.answers`, keyed by the exact question text. Parsing is
+/// defensive because the payload comes from the host: a malformed ask still
+/// renders a skip-only card instead of failing the whole chat.
+class AskUserQuestionInput {
+  const AskUserQuestionInput(this.questions);
+
+  final List<AskQuestion> questions;
+
+  static AskUserQuestionInput? tryParse(String inputJson) {
+    final raw = inputJson.trim();
+    if (raw.isEmpty) return null;
+    Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } on FormatException {
+      return null;
+    }
+    if (decoded is! Map<String, dynamic>) return null;
+    final rawQuestions = decoded['questions'];
+    if (rawQuestions is! List) return null;
+    final questions = <AskQuestion>[];
+    for (final item in rawQuestions.take(4)) {
+      if (item is! Map<String, dynamic>) continue;
+      final question = item['question'];
+      if (question is! String || question.trim().isEmpty) continue;
+      final options = <AskQuestionOption>[];
+      final rawOptions = item['options'];
+      if (rawOptions is List) {
+        for (final option in rawOptions.take(4)) {
+          if (option is! Map<String, dynamic>) continue;
+          final label = option['label'];
+          if (label is! String || label.trim().isEmpty) continue;
+          options.add(
+            AskQuestionOption(
+              label: label,
+              description: _optionalString(option['description']) ?? '',
+              preview: _optionalString(option['preview']) ?? '',
+            ),
+          );
+        }
+      }
+      if (options.isEmpty) continue;
+      questions.add(
+        AskQuestion(
+          question: question,
+          header: _optionalString(item['header']) ?? '',
+          multiSelect: item['multiSelect'] == true,
+          options: options,
+        ),
+      );
+    }
+    return questions.isEmpty ? null : AskUserQuestionInput(questions);
+  }
+}
+
+String? _optionalString(Object? value) =>
+    value is String ? value.trim() : null;
 
 String _clip(String value, [int limit = 280]) {
   final collapsed = value.replaceAll(RegExp(r'\s+'), ' ').trim();

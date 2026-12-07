@@ -86,6 +86,33 @@ function fail(res: ServerResponse, error: unknown): void {
   sendJson(res, 500, { error: "守护进程内部错误。" });
 }
 
+/**
+ * AskUserQuestion answers arrive as a flat string map. Bound both sides so a
+ * compromised phone cannot stuff an unbounded object into the CLI's tool input.
+ */
+function parseAnswers(raw: unknown): Record<string, string> | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new HttpError("answers 格式无效。", 400);
+  }
+  const entries = Object.entries(raw as Record<string, unknown>);
+  if (entries.length === 0 || entries.length > 8) {
+    throw new HttpError("answers 数量无效。", 400);
+  }
+  const answers: Record<string, string> = {};
+  for (const [question, answer] of entries) {
+    if (typeof answer !== "string") throw new HttpError("answers 必须是字符串映射。", 400);
+    const value = answer.trim();
+    // The key is matched verbatim against the tool input's question text, so
+    // never normalise it here.
+    if (!question.trim() || question.length > 4_000 || value.length > 8_000) {
+      throw new HttpError("answers 内容过长或为空。", 400);
+    }
+    answers[question] = value;
+  }
+  return answers;
+}
+
 async function readJson(req: IncomingMessage, limit = MAX_JSON_BYTES): Promise<unknown> {
   const declared = Number(req.headers["content-length"] ?? 0);
   if (Number.isFinite(declared) && declared > limit) throw new HttpError("请求体过大。", 413);
@@ -322,7 +349,13 @@ async function handle(
     }
     if (method === "POST" && action === "permission") {
       const body = (await readJson(req, 256 * 1024)) as
-        | { requestId?: unknown; behavior?: unknown; message?: unknown; always?: unknown }
+        | {
+            requestId?: unknown;
+            behavior?: unknown;
+            message?: unknown;
+            always?: unknown;
+            answers?: unknown;
+          }
         | null;
       if (!body || typeof body.requestId !== "string") {
         throw new HttpError("缺少 requestId。", 400);
@@ -330,9 +363,13 @@ async function handle(
       if (body.behavior !== "allow" && body.behavior !== "deny") {
         throw new HttpError("behavior 必须是 allow 或 deny。", 400);
       }
+      const answers = parseAnswers(body.answers);
+      if (answers && body.behavior !== "allow") {
+        throw new HttpError("只有 allow 决定可以携带 answers。", 400);
+      }
       const decision: PermissionDecision =
         body.behavior === "allow"
-          ? { behavior: "allow", always: body.always === true, message: undefined }
+          ? { behavior: "allow", always: body.always === true, message: undefined, answers }
           : {
               behavior: "deny",
               message: typeof body.message === "string" ? body.message : undefined,

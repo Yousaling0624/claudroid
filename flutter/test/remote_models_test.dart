@@ -195,4 +195,49 @@ void main() {
     expect(const RemoteFileListing(path: '/', entries: []).parent, isNull);
     expect(const RemoteFileListing(path: '/home', entries: []).parent, '/');
   });
+
+  test('AskUserQuestion input parses questions and options', () {
+    final input = AskUserQuestionInput.tryParse(jsonEncode({
+      'questions': [
+        {
+          'question': 'Which library?',
+          'header': 'Library',
+          'multiSelect': true,
+          'options': [
+            {'label': 'A', 'description': 'first', 'preview': 'code'},
+            {'label': 'B', 'description': 'second'},
+            {'label': ''},
+          ],
+        },
+        {'question': '  ', 'header': 'Empty', 'options': []},
+      ],
+    }));
+    expect(input, isNotNull);
+    expect(input!.questions, hasLength(1));
+    final question = input.questions.single;
+    expect(question.question, 'Which library?');
+    expect(question.header, 'Library');
+    expect(question.multiSelect, isTrue);
+    expect(question.options.map((option) => option.label), ['A', 'B']);
+    expect(question.options.first.preview, 'code');
+
+    expect(AskUserQuestionInput.tryParse(''), isNull);
+    expect(AskUserQuestionInput.tryParse('{oops'), isNull);
+    expect(AskUserQuestionInput.tryParse('{"questions":[]}'), isNull);
+  });
+
+  test('only the question tool is routed to the question card', () {
+    const ask = PendingPermission(
+      requestId: 'r1',
+      toolName: 'AskUserQuestion',
+      inputJson: '{}',
+    );
+    const bash = PendingPermission(
+      requestId: 'r2',
+      toolName: 'Bash',
+      inputJson: '{}',
+    );
+    expect(ask.isAskUserQuestion, isTrue);
+    expect(bash.isAskUserQuestion, isFalse);
+  });
 }

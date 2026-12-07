@@ -175,7 +175,7 @@ Kotlin，Dart 不复制：
 | `title` | `title` | 标题变化 |
 | `titleBusy` | `busy` | 标题摘要进行中 |
 | `titleNotice` | `notice`(`String?`) | 一次性提示；Dart 显示后调 `chat.consumeTitleNotice` |
-| `permission` | `requestId`, `toolName`, `inputJson`, `title`?, `description`?, `expiresAt` | 远程主机请求确认一次工具调用；`expiresAt` 是主机墙钟毫秒，Dart 只用于倒计时展示 |
+| `permission` | `requestId`, `toolName`, `inputJson`, `title`?, `description`?, `expiresAt` | 远程主机请求用户处理一次工具调用；`expiresAt` 是主机墙钟毫秒，Dart 只用于倒计时展示。`toolName` 为 `AskUserQuestion` 时表示 Claude 的提问，`inputJson` 内是 `questions`，Dart 渲染提问卡片而不是允许/拒绝卡片 |
 | `permissionResolved` | `requestId`, `allowed`(`bool?`) | 待确认项离队：用户允许/拒绝时 `allowed` 为真/假；回合结束、断连或主机超时时为 `null` |
 
 ### 为什么需要 `delta` 而不是全量 `messages`
@@ -254,7 +254,7 @@ Kotlin，Dart 不复制：
 | `chat.regenerateTitle` | `sessionId` | `{ok}` | |
 | `chat.forget` | `sessionId` | `{ok}` | `AppContainer.forgetChat(id)`：移除控制器，**turn 继续跑** |
 | `chat.close` | `sessionId` | `{ok}` | `AppContainer.closeChat(id)`：`dismiss()` 停 turn + 移除 |
-| `chat.permission` | `sessionId`, `requestId`, `allow: bool`, `always: bool?` | `{ok}` | 把对远程工具确认的答复发给主机；请求已过期时静默忽略 |
+| `chat.permission` | `sessionId`, `requestId`, `allow: bool`, `always: bool?`, `answersJson: String?` | `{ok}` | 把对远程工具确认的答复发给主机；请求已过期时静默忽略。`answersJson` 是 `AskUserQuestion` 的答案对象（问题原文 → 选项 label 或自由文本，多选以逗号分隔），普通工具忽略该字段 |
 
 `chatJson` 结构：
 
@@ -269,8 +269,9 @@ Kotlin，Dart 不复制：
 ```
 
 `permissions` 只存在于内存，不随会话落盘：进程重启、回合结束或断连后待确认项清空。
-`chat.status` 在等待确认时会变为 `等待确认：<工具名>`；Dart 仍以 `permission` 事件驱动卡片，
-不要把状态行当作权限状态的唯一来源。
+`chat.status` 在等待普通确认时是 `等待确认：<工具名>`，等待提问时是
+`等待回答：Claude 的提问`；Dart 仍以 `permission` 事件驱动卡片，不要把状态行当作
+权限状态的唯一来源。
 
 `status` 保留原文是为了排查；界面一律用 `statusLine`。`chatStatusLine` 目前是
 `app.claudroid.chat` 里的 `internal fun`，同属 `:app` 模块，桥接层可直接调用，**不要**在

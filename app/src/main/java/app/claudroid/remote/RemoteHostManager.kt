@@ -358,6 +358,7 @@ class RemoteHostManager(
                 behavior = if (decision.allow) "allow" else "deny",
                 message = decision.message,
                 always = if (decision.allow) decision.always else null,
+                answers = if (decision.allow) decision.answers else null,
             ),
         )
     }

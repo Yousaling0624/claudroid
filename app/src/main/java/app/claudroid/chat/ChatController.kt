@@ -943,7 +943,7 @@ class ChatController(private val container: AppContainer, val sessionId: String)
                 expiresAt = pending.expiresAt,
             )
         )
-        setStatus("等待确认：${pending.toolName}")
+        setStatus(permissionStatus(pending.toolName))
         val job = scope.launch {
             delay(permissionWaitMs(pending.expiresAt))
             expirePermission(pending.requestId)
@@ -954,16 +954,28 @@ class ChatController(private val container: AppContainer, val sessionId: String)
         }
     }
 
-    /** Allows or denies one forwarded tool call; safe to call after the card expired. */
-    fun respondPermission(requestId: String, allow: Boolean, always: Boolean = false) {
+    /**
+     * Allows or denies one forwarded tool call; safe to call after the card expired.
+     * [answers] is set only when the card answered an AskUserQuestion ask.
+     */
+    fun respondPermission(
+        requestId: String,
+        allow: Boolean,
+        always: Boolean = false,
+        answers: Map<String, String>? = null,
+    ) {
         if (_permissions.value.none { it.requestId == requestId }) return
         val backend = activeBackend ?: return
-        removePermission(requestId, allow)
+        removePermission(requestId, allow, answered = answers != null)
         scope.launch {
             runCatching {
                 backend.respondPermission(
                     requestId,
-                    PermissionDecision(allow = allow, always = allow && always),
+                    PermissionDecision(
+                        allow = allow,
+                        always = allow && always,
+                        answers = if (allow) answers else null,
+                    ),
                 )
             }.onFailure {
                 notifyError("确认发送失败：${it.message ?: "未知错误"}")
@@ -972,30 +984,43 @@ class ChatController(private val container: AppContainer, val sessionId: String)
     }
 
     private fun expirePermission(requestId: String) {
-        if (_permissions.value.none { it.requestId == requestId }) return
+        val pending = _permissions.value.firstOrNull { it.requestId == requestId } ?: return
         removePermission(requestId, null)
         if (_permissions.value.isEmpty() && _running.value) {
-            setStatus("确认已超时，主机将拒绝该操作")
+            setStatus(
+                if (pending.toolName == ASK_USER_QUESTION) "回答已超时，主机将跳过这次提问"
+                else "确认已超时，主机将拒绝该操作"
+            )
         }
     }
 
-    private fun removePermission(requestId: String, allowed: Boolean?) {
+    private fun removePermission(
+        requestId: String,
+        allowed: Boolean?,
+        answered: Boolean = false,
+    ) {
         if (_permissions.value.none { it.requestId == requestId }) return
         _permissions.update { list -> list.filterNot { it.requestId == requestId } }
         synchronized(permissionJobs) { permissionJobs.remove(requestId)?.cancel() }
         emitEvent(ChatEvent.PermissionResolved(requestId, allowed))
         if (_permissions.value.isNotEmpty()) {
-            setStatus("等待确认：${_permissions.value.first().toolName}")
+            setStatus(permissionStatus(_permissions.value.first().toolName))
         } else if (_running.value) {
             setStatus(
-                when (allowed) {
-                    true -> "已允许，继续…"
-                    false -> "已拒绝，继续…"
-                    null -> "等待主机…"
+                when {
+                    answered -> "已回答，继续…"
+                    allowed == true -> "已允许，继续…"
+                    allowed == false -> "已拒绝，继续…"
+                    else -> "等待主机…"
                 }
             )
         }
     }
+
+    /** AskUserQuestion is a question, not a tool approval; label it that way. */
+    private fun permissionStatus(toolName: String): String =
+        if (toolName == ASK_USER_QUESTION) "等待回答：Claude 的提问"
+        else "等待确认：$toolName"
 
     private fun clearPermissions() {
         val pending = _permissions.value
@@ -1114,6 +1139,9 @@ class ChatController(private val container: AppContainer, val sessionId: String)
     }
 
     private companion object {
+        /** The Claude Code tool that carries questions for the user, not a tool call. */
+        const val ASK_USER_QUESTION = "AskUserQuestion"
+
         /** Same sanitised filenames `Attachments.import` produces (no spaces or slash). */
         val ATTACHMENT_REF = Regex("""@attachments/([A-Za-z0-9._\-一-龥]+)""")
     }

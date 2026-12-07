@@ -228,7 +228,7 @@ src/pairing.ts      QR 配对载荷（claudroid://pair URI）
 src/qr.ts           终端二维码渲染
 src/turns.ts        turn 生命周期与有界事件缓冲
 src/sdk-runner.ts   Agent SDK query() 封装（stream-json 透传、resume、abort）
-src/permissions.ts  canUseTool → SSE → 等待手机决定
+src/permissions.ts  canUseTool → SSE → 等待手机决定（含 AskUserQuestion 回答）
 src/files.ts        roots 校验与文件 RPC
 src/tunnel.ts       cloudflared 启动、URL 解析与监督
 src/cloudflared.ts  固定版本下载、sha256 校验与托管路径

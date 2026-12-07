@@ -10,7 +10,7 @@ import type { ClaudeRunner } from "../src/runner.js";
 import { createBridgeServer } from "../src/server.js";
 import { TunnelManager } from "../src/tunnel.js";
 import { TurnManager } from "../src/turns.js";
-import type { AdminPairingResponse } from "../src/types.js";
+import type { AdminPairingResponse, PermissionDecision } from "../src/types.js";
 import { cleanup, FakeRunner, tempDir } from "./helpers.js";
 
 interface Harness {
@@ -299,6 +299,95 @@ describe("Bridge HTTP server", () => {
     expect(permission).toBeDefined();
     expect(resultLine).toContain('"result":"allow"');
     controller.abort();
+  });
+
+  it("forwards AskUserQuestion answers to the runner", async () => {
+    let received: PermissionDecision | undefined;
+    const runner = new FakeRunner({
+      onRun: async (_request, callbacks) => {
+        received = await callbacks.onPermission({
+          requestId: "req-q",
+          toolUseID: "tool-q",
+          toolName: "AskUserQuestion",
+          input: {
+            questions: [
+              {
+                question: "Which library?",
+                header: "Library",
+                options: [
+                  { label: "A", description: "first" },
+                  { label: "B", description: "second" },
+                ],
+                multiSelect: false,
+              },
+            ],
+          },
+        });
+        callbacks.onMessage({
+          type: "result",
+          subtype: "success",
+          is_error: false,
+          result: "answered",
+          session_id: "s-1",
+        });
+        return { exitCode: 0, sessionId: "s-1" };
+      },
+    });
+    const harness = await startServer(runner);
+    const controller = new AbortController();
+    const eventsResponse = await fetch(`${harness.baseUrl}/v1/events`, {
+      headers: authHeaders(harness.token),
+      signal: controller.signal,
+    });
+    const sse = new SseReader(eventsResponse);
+
+    const turnResponse = await fetch(`${harness.baseUrl}/v1/turns`, {
+      method: "POST",
+      headers: authHeaders(harness.token),
+      body: JSON.stringify({ cwd: harness.root, prompt: "ask me" }),
+    });
+    const turn = await json<{ turnId: string }>(turnResponse);
+
+    let finished = false;
+    while (!finished) {
+      const event = await sse.next();
+      if (event.event === "permission") {
+        const answer = await fetch(
+          `${harness.baseUrl}/v1/turns/${encodeURIComponent(turn.turnId)}/permission`,
+          {
+            method: "POST",
+            headers: authHeaders(harness.token),
+            body: JSON.stringify({
+              requestId: "req-q",
+              behavior: "allow",
+              answers: { "Which library?": "A" },
+            }),
+          },
+        );
+        expect(answer.status).toBe(200);
+      }
+      if (event.event === "turn" && event.data.phase === "done") finished = true;
+    }
+    expect(received).toMatchObject({
+      behavior: "allow",
+      answers: { "Which library?": "A" },
+    });
+    controller.abort();
+  });
+
+  it("rejects answers on a deny decision", async () => {
+    const harness = await startServer(new FakeRunner());
+    const response = await fetch(`${harness.baseUrl}/v1/turns/missing/permission`, {
+      method: "POST",
+      headers: authHeaders(harness.token),
+      body: JSON.stringify({
+        requestId: "req-q",
+        behavior: "deny",
+        answers: { q: "A" },
+      }),
+    });
+    // Validation runs before the turn lookup, so the shape is rejected as 400.
+    expect(response.status).toBe(400);
   });
 
   it("browses, uploads, downloads and deletes remote files", async () => {

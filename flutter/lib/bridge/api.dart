@@ -579,17 +579,22 @@ class Bridge {
 
   /// Answers a forwarded remote tool confirmation. The host ignores a request
   /// that already expired or ended with the turn.
+  ///
+  /// [answers] is only used for an `AskUserQuestion` ask: it maps the exact
+  /// question text to the selected label or free-form reply.
   Future<void> respondPermission(
     String sessionId,
     String requestId, {
     required bool allow,
     bool always = false,
+    Map<String, String>? answers,
   }) =>
       _call('chat.permission', {
         'sessionId': sessionId,
         'requestId': requestId,
         'allow': allow,
         'always': always,
+        if (answers != null) 'answersJson': jsonEncode(answers),
       });
 
   Future<void> clear(String sessionId) =>

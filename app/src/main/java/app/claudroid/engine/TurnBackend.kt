@@ -19,6 +19,11 @@ data class PermissionDecision(
     val allow: Boolean,
     val always: Boolean = false,
     val message: String? = null,
+    /**
+     * AskUserQuestion answers keyed by the exact question text. Only the remote
+     * bridge consumes these; a plain allow/deny leaves them null.
+     */
+    val answers: Map<String, String>? = null,
 )
 
 /**
