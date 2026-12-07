@@ -8,8 +8,12 @@ import app.claudroid.core.Paths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.TimeUnit
 
 /**
@@ -462,6 +466,23 @@ class Toolchain(private val ctx: Context, private val rootExec: RootExec) {
             runCatching { if (old.exists() && !base.exists()) old.renameTo(base) }
             error("无法启用新 jail（$newPath → $basePath），已回滚，旧安装仍可用")
         }
+        // PRoot's link2symlink stand-ins recorded the `.new` path in their targets; the
+        // rename above just broke every hard-linked command (unzip/zipinfo is one).
+        // Rewrite them before the tree is used. Skip while a mount is still below it:
+        // the walk must never descend through a mountpoint into the host directory.
+        val mounts = runCatching { File("/proc/mounts").readText() }.getOrNull()
+            ?.let { MountTable.mountsUnder(it, base.absolutePath) }
+        if (mounts == null || mounts.isNotEmpty()) {
+            Logx.e("跳过符号链接修复：无法确认 ${base.absolutePath} 无挂载", ctx)
+        } else {
+            val links = rewriteMovedLinks(base, newPath, basePath)
+            if (links.rewritten > 0) {
+                Logx.i("已重写 ${links.rewritten} 个指向临时 jail 的符号链接", ctx)
+            }
+            if (links.failed > 0) {
+                Logx.e("有 ${links.failed} 个指向临时 jail 的符号链接未能重写", ctx)
+            }
+        }
         discardTree(old.absolutePath, useRoot = false)
         Logx.i("新 jail 已启用：$basePath", ctx)
     }
@@ -488,6 +509,15 @@ class Toolchain(private val ctx: Context, private val rootExec: RootExec) {
         val result = rootExec.run(script, 300_000)
         if (!result.ok || !result.out.contains("SWAP_OK")) {
             error("启用新 jail 失败（exit=${result.code}）：${result.combined.takeLast(400)}")
+        }
+        // Same l2s repair as the PRoot path: provisioning under PRoot (no chroot(1))
+        // recorded the `.new` path in hard-link stand-ins, and the `mv` above broke
+        // them. Best-effort — the swap already succeeded, and the next update retries.
+        val repaired = rootExec.run(l2sRepairScript(basePath, listOf(newPath to basePath)), 120_000)
+        if (!repaired.out.contains(L2S_REPAIR_DONE)) {
+            Logx.e("修复容器硬链接未完成：$basePath（exit=${repaired.code}）", ctx)
+        } else {
+            Logx.i("已修复容器内指向临时 jail 的硬链接：$basePath", ctx)
         }
         // Best-effort: the swap already succeeded and install.json is about to point at
         // the new jail, so a refused delete only costs disk space. [discardTree] already
@@ -703,6 +733,11 @@ class Toolchain(private val ctx: Context, private val rootExec: RootExec) {
             hasBash = true,
             installedAt = System.currentTimeMillis(),
         )
+        // A previous full install renamed `jail.new` over this tree after apt had
+        // created PRoot link2symlink stand-ins, so commands like unzip are dangling
+        // while dpkg still reports them installed. Repair before the tool check runs;
+        // otherwise every update dies with TOOLS_MISSING and apt cannot help.
+        repairMovedLinks(existing)
         if (existing.rootMode) {
             val q = rootExec::q
             val dir = "${existing.jailPath}/opt/claude/$version"
@@ -740,6 +775,48 @@ class Toolchain(private val ctx: Context, private val rootExec: RootExec) {
         pruneVersions(updated, version)
         onProgress(Progress("CLI 已更新", 0.98f, version))
         return updated
+    }
+
+    /**
+     * Repairs the dangling PRoot link2symlink stand-ins an earlier install left behind
+     * when it renamed `jail.new` over the jail. Without this, `upgradeInPlace` can never
+     * succeed on such a tree: the post-apt scan sees `unzip` missing while dpkg answers
+     * "already the newest version", so apt can only be helped by `--reinstall`.
+     *
+     * Best-effort: a failure here must not abort the update, because the normal paths
+     * (`TOOLS_REPAIR` in the provisioning script) still have a chance to recover.
+     */
+    private fun repairMovedLinks(installation: Installation) {
+        val base = installation.jailPath.trimEnd('/')
+        val moves = listOf(
+            base + NEW_SUFFIX to base,
+            base + OLD_SUFFIX to base,
+        )
+        if (installation.rootMode) {
+            // /data/adb is root-owned; the app-side walker cannot even read it.
+            if (!rootExec.isGranted()) return
+            val result = rootExec.run(l2sRepairScript(base, moves), 120_000)
+            if (!result.out.contains(L2S_REPAIR_DONE)) {
+                Logx.e("修复容器硬链接未完成：$base（exit=${result.code}）", ctx)
+            }
+            return
+        }
+        // The same mount guard as [swapLocal]: never walk through a chroot-era bind.
+        val mounts = runCatching { File("/proc/mounts").readText() }.getOrNull()
+            ?.let { MountTable.mountsUnder(it, base) }
+        if (mounts == null || mounts.isNotEmpty()) {
+            Logx.e("跳过符号链接修复：无法确认 $base 无挂载", ctx)
+            return
+        }
+        var rewritten = 0
+        var failed = 0
+        moves.forEach { (old, new) ->
+            val links = rewriteMovedLinks(File(base), old, new)
+            rewritten += links.rewritten
+            failed += links.failed
+        }
+        if (rewritten > 0) Logx.i("已修复 $rewritten 个失效的容器符号链接", ctx)
+        if (failed > 0) Logx.e("有 $failed 个失效的容器符号链接未能修复：$base", ctx)
     }
 
     // ---------------------------------------------------------------- guest execution
@@ -1186,14 +1263,28 @@ class Toolchain(private val ctx: Context, private val rootExec: RootExec) {
         private const val NEW_SUFFIX = ".new"
         private const val OLD_SUFFIX = ".old"
 
-        /** Base tools the agent needs (git, grep, sed/awk, top/ps/ip …). */
-        val TOOLS = listOf(
-            "bash", "git", "grep", "sed", "awk", "tar", "gzip", "xz", "curl", "less",
-            "top", "ps", "free", "pgrep", "pkill", "killall", "ip", "ping",
-            "whiptail", "nano", "file", "wget", "unzip", "zip",
+        /**
+         * Command name -> Debian package that provides it.
+         *
+         * The repair step in [toolsScript] needs the package name, not the command: when
+         * dpkg says a package is installed but the command is gone (a PRoot
+         * `--link2symlink` stand-in that was moved, or a half-written unpack), only
+         * `apt-get install --reinstall <package>` recreates the files.
+         */
+        internal val TOOL_PACKAGE_BY_COMMAND: Map<String, String> = linkedMapOf(
+            "bash" to "bash", "git" to "git", "grep" to "grep", "sed" to "sed",
+            "awk" to "mawk", "tar" to "tar", "gzip" to "gzip", "xz" to "xz-utils",
+            "curl" to "curl", "less" to "less", "top" to "procps", "ps" to "procps",
+            "free" to "procps", "pgrep" to "procps", "pkill" to "procps",
+            "killall" to "psmisc", "ip" to "iproute2", "ping" to "iputils-ping",
+            "whiptail" to "whiptail", "nano" to "nano", "file" to "file",
+            "wget" to "wget", "unzip" to "unzip", "zip" to "zip",
         )
 
-        private val TOOL_PACKAGES = listOf(
+        /** Base tools the agent needs (git, grep, sed/awk, top/ps/ip …). */
+        val TOOLS: List<String> = TOOL_PACKAGE_BY_COMMAND.keys.toList()
+
+        internal val TOOL_PACKAGES = listOf(
             "bash", "git", "grep", "coreutils", "sed", "mawk", "tar", "gzip",
             "xz-utils", "curl", "ca-certificates", "less",
             "procps", "psmisc", "iproute2", "iputils-ping", "whiptail", "nano",
@@ -1255,6 +1346,36 @@ class Toolchain(private val ctx: Context, private val rootExec: RootExec) {
             appendLine("    sleep \$((i * 3))")
             appendLine("  done")
             appendLine("  [ \"\$ok\" = 1 ] || { echo APT_INSTALL_FAIL; exit 22; }")
+            // dpkg can report a package installed while its command is gone. The common
+            // cause is PRoot's --link2symlink: it replaces hard-linked files (unzip <->
+            // zipinfo) with symlinks whose targets are absolute *host* paths, and moving
+            // the jail leaves those targets dangling. apt then answers "already the
+            // newest version" forever, so only --reinstall recreates the files. Runs
+            // before the list/cache cleanup below, while both are still available.
+            appendLine("  missing=''")
+            appendLine("  for t in ${TOOLS.joinToString(" ")}; do")
+            appendLine("    command -v \"\$t\" >/dev/null 2>&1 || missing=\"\$missing \$t\"")
+            appendLine("  done")
+            appendLine("  if [ -n \"\$missing\" ]; then")
+            appendLine("    echo \"TOOLS_REPAIR:\$missing\"")
+            appendLine("    pkgs=''")
+            appendLine("    for t in \$missing; do")
+            appendLine("      case \"\$t\" in")
+            TOOL_PACKAGE_BY_COMMAND.entries
+                .groupBy({ it.value }, { it.key })
+                .forEach { (pkg, tools) ->
+                    appendLine("        ${tools.joinToString("|")}) pkgs=\"\$pkgs $pkg\" ;;")
+                }
+            appendLine("      esac")
+            appendLine("    done")
+            appendLine("    if [ -n \"\$pkgs\" ]; then")
+            appendLine(
+                "      apt-get -y --no-install-recommends -o DPkg::Lock::Timeout=60 " +
+                    "install --reinstall \$pkgs || echo APT_REINSTALL_FAIL"
+            )
+            appendLine("      dpkg --configure -a >/dev/null 2>&1 || true")
+            appendLine("    fi")
+            appendLine("  fi")
             appendLine("  rm -f /var/cache/apt/archives/*.deb 2>/dev/null || true")
             appendLine("  rm -f /var/lib/apt/lists/*.lz4 2>/dev/null || true")
             appendLine("fi")
@@ -1300,6 +1421,129 @@ class Toolchain(private val ctx: Context, private val rootExec: RootExec) {
             }
 
         /**
+         * Re-roots one PRoot `--link2symlink` target from [oldPrefix] to [newPrefix],
+         * or returns null when the link is not one of its stand-ins.
+         *
+         * The extension emulates a hard link by moving the file aside and replacing the
+         * original path with a symlink to `<jail>/…/.proot.l2s.<name>0001` (`.l2s.` in
+         * non-userland builds). The target is an absolute *host* path, so renaming the
+         * jail (`.new` -> official name) leaves it dangling while dpkg still reports the
+         * package installed — `unzip` (hard-linked to `zipinfo`) is the tool this broke.
+         *
+         * Only targets whose basename carries the l2s marker are rewritten, and the
+         * prefix must end at a path boundary, so `jail.newer` never matches `jail.new`.
+         */
+        internal fun rewriteL2sTarget(target: String, oldPrefix: String, newPrefix: String): String? {
+            val old = oldPrefix.trimEnd('/')
+            val new = newPrefix.trimEnd('/')
+            if (old.isEmpty() || new.isEmpty() || old == new) return null
+            if (target != old && !target.startsWith("$old/")) return null
+            val name = target.substringAfterLast('/')
+            if (!name.startsWith(".proot.l2s.") && !name.startsWith(".l2s.")) return null
+            return new + target.removePrefix(old)
+        }
+
+        internal data class LinkRewrite(val rewritten: Int, val failed: Int)
+
+        /**
+         * Applies [rewriteL2sTarget] to every symlink below [root] that still points at
+         * [oldPrefix]. `walkFileTree` does not follow symlinks, so a link to a directory
+         * is rewritten but never descended into.
+         *
+         * Best-effort: one failed entry is counted, not thrown. This runs after the jail
+         * has already been swapped into place, and throwing would leave `install.json`
+         * describing the old version while the new tree is live. [l2sRepairScript] and
+         * the `TOOLS_REPAIR` step in [toolsScript] retry on the next update.
+         */
+        internal fun rewriteMovedLinks(root: File, oldPrefix: String, newPrefix: String): LinkRewrite {
+            if (!root.isDirectory) return LinkRewrite(0, 0)
+            val olds = listOf(oldPrefix, runCatching { File(oldPrefix).canonicalPath }.getOrDefault(oldPrefix))
+                .map { it.trimEnd('/') }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            val new = runCatching { File(newPrefix).canonicalPath }.getOrDefault(newPrefix).trimEnd('/')
+            var rewritten = 0
+            var failed = 0
+            try {
+                Files.walkFileTree(root.toPath(), object : SimpleFileVisitor<Path>() {
+                    override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                        if (!attrs.isSymbolicLink) return FileVisitResult.CONTINUE
+                        val target = runCatching { Files.readSymbolicLink(file).toString() }.getOrNull()
+                            // Windows test runners render the stored target with `\`;
+                            // Android jail paths never contain a backslash, so this is
+                            // lossless where the code actually runs.
+                            ?.replace('\\', '/')
+                            ?: return FileVisitResult.CONTINUE
+                        val updated = olds.firstNotNullOfOrNull { rewriteL2sTarget(target, it, new) }
+                            ?: return FileVisitResult.CONTINUE
+                        // Replace through a sibling name: a crash between unlink and
+                        // symlink would otherwise leave the command missing entirely.
+                        val tmp = file.resolveSibling(".${file.fileName}.l2s-rewrite")
+                        val ok = runCatching {
+                            Files.deleteIfExists(tmp)
+                            Files.createSymbolicLink(tmp, java.nio.file.Paths.get(updated))
+                            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING)
+                        }.isSuccess
+                        if (ok) {
+                            rewritten++
+                        } else {
+                            failed++
+                            runCatching { Files.deleteIfExists(tmp) }
+                        }
+                        return FileVisitResult.CONTINUE
+                    }
+                })
+            } catch (_: java.io.IOException) {
+                // An unreadable subtree proves nothing was fixed there; count it instead
+                // of failing the swap that already happened.
+                failed++
+            }
+            return LinkRewrite(rewritten, failed)
+        }
+
+        /**
+         * Root-side counterpart of [rewriteMovedLinks] for a jail under `/data/adb` or
+         * `/data/local/tmp`, where the app cannot read the tree itself.
+         *
+         * Refuses while any mount is at or below the jail: a live chroot session binds
+         * `/data`, `/system`, … into it, and `find` would walk through the mountpoint
+         * into the host directory behind it. The caller treats a missing
+         * [L2S_REPAIR_DONE] as "skipped", never as success.
+         */
+        internal fun l2sRepairScript(jail: String, moves: List<Pair<String, String>>): String = buildString {
+            appendLine("set +e")
+            appendLine("J=${TurnScripts.quote(jail.trimEnd('/'))}")
+            appendLine("if [ ! -r /proc/mounts ]; then echo NO_MOUNT_TABLE; exit 6; fi")
+            appendLine("mounted_under() {")
+            appendLine("  while IFS= read -r l; do")
+            appendLine("    mp=\${l#* }")
+            appendLine("    mp=\${mp%% *}")
+            appendLine("    case \"\$mp\" in /*) ;; *) continue ;; esac")
+            appendLine("    p=\$(printf '%b' \"\$mp\")")
+            appendLine("    case \"\$p\" in \"\$1\"|\"\$1\"/*) return 0 ;; esac")
+            appendLine("  done < /proc/mounts")
+            appendLine("  return 1")
+            appendLine("}")
+            appendLine("if mounted_under \"\$J\"; then echo L2S_REPAIR_SKIPPED_MOUNTED; exit 4; fi")
+            appendLine("command -v find >/dev/null 2>&1 || { echo L2S_REPAIR_NO_FIND; exit 0; }")
+            appendLine("find \"\$J\" -type l 2>/dev/null | while IFS= read -r l; do")
+            appendLine("  t=\$(readlink \"\$l\" 2>/dev/null) || continue")
+            appendLine("  case \"\${t##*/}\" in .proot.l2s.*|.l2s.*) ;; *) continue ;; esac")
+            appendLine("  case \"\$t\" in")
+            moves.forEach { (old, new) ->
+                val from = TurnScripts.quote(old.trimEnd('/'))
+                val to = TurnScripts.quote(new.trimEnd('/'))
+                appendLine("    $from|$from/*) ln -sfn $to\${t#$from} \"\$l\" 2>/dev/null || true ;;")
+            }
+            appendLine("  esac")
+            appendLine("done || true")
+            appendLine("echo $L2S_REPAIR_DONE")
+        }
+
+        /** Printed by [l2sRepairScript] only when the walk ran to completion. */
+        internal const val L2S_REPAIR_DONE = "L2S_REPAIR_DONE"
+
+        /**
          * Translates the last ~400 chars of provisioning output into a message the user
          * can act on. Kept pure so the token -> hint mapping is unit-tested.
          */
@@ -1321,6 +1565,10 @@ class Toolchain(private val ctx: Context, private val rootExec: RootExec) {
                         "apt-get install -y bash git grep coreutils sed mawk tar gzip xz-utils curl " +
                         "ca-certificates less procps psmisc iproute2 iputils-ping whiptail nano " +
                         "file wget unzip zip ncurses-term。"
+                !missing.isNullOrBlank() && text.contains("TOOLS_REPAIR") ->
+                    "安装完成后仍缺少工具：$missing，自动重装这些软件包也没有成功。" +
+                        "请检查网络与存储后重试；也可以在「终端」里执行 " +
+                        "apt-get install --reinstall 后手动重装。"
                 !missing.isNullOrBlank() ->
                     "安装完成后仍缺少工具：$missing。请重试安装，或在「终端」里手动 apt-get install。"
                 text.contains("CLAUDE_MISSING") ->

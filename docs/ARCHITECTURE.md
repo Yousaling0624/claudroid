@@ -130,6 +130,16 @@ xz-utils curl ca-certificates less procps psmisc iproute2 iputils-ping whiptail 
 wget unzip zip ncurses-term`。标准镜像与 slim 的已安装包相同（多出的约 40 MB 只是文档 /
 manpage），bash、grep、sed、mawk、tar、gzip 仍然自带；apt 补的是 git、curl、xz、less、
 CA bundle 以及 top / ps / ip / ping 等常用工具和它们的依赖。
+
+PRoot 用 `--link2symlink` 模拟硬链接：apt 解包 `unzip` 时会把 `/usr/bin/unzip` 和
+`zipinfo` 变成指向 `<jail>/.proot.l2s.*` 的符号链接，链接内容是**宿主绝对路径**。
+容器先在 `jail.new` 里装好、再整体改名成正式路径，这些链接就会全部悬空——`command -v
+unzip` 失败而 dpkg 仍认为已安装，下次更新 CLI 便报 `TOOLS_MISSING`。因此激活新 jail
+后会把指向旧路径的 l2s 链接重写到新路径（`Toolchain.rewriteMovedLinks`；root 模式在
+`su` 下用 `l2sRepairScript`，遇到仍有挂载的 jail 直接跳过）。已有安装会在下次更新前做
+同样的修复，`toolsScript` 还会对“dpkg 说已安装但命令不存在”的工具做一次
+`apt-get install --reinstall`。
+
 apt 失败会重试 3 次；`APT::Sandbox::User` 必须改成 root，因为 PRoot 把 app uid 呈现成
 uid 0，`_apt` 沙箱用户打不开自己的文件。`debian.sources` 用 deb822，默认只写
 `http://mirrors.aliyun.com/…` 一个源：deb822 的多个 `URIs:` 会被 apt 当成多个独立

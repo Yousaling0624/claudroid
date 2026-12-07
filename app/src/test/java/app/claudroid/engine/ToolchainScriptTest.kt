@@ -70,7 +70,30 @@ class ToolchainScriptTest {
         assertTrue(script.contains("APT_NEED:\$missing"))
         // Second scan is the real gate: "apt said ok" must never be mistaken for installed.
         assertTrue(script.contains("TOOLS_MISSING:\$missing"))
-        assertEquals(2, Regex("""for t in bash git grep""").findAll(script).count())
+        // Three scans: before apt, after apt (before the repair), and the final gate.
+        assertEquals(3, Regex("""for t in bash git grep""").findAll(script).count())
+    }
+
+    @Test
+    fun `a package whose command vanished after apt is reinstalled once`() {
+        // PRoot's link2symlink stand-ins dangle after the jail is renamed; dpkg still
+        // reports the package installed, so only --reinstall brings the command back.
+        assertTrue(script.contains("TOOLS_REPAIR:\$missing"))
+        assertTrue(script.contains("install --reinstall \$pkgs"))
+        assertTrue(script.contains("unzip) pkgs=\"\$pkgs unzip\""))
+        assertTrue(script.contains("top|ps|free|pgrep|pkill) pkgs=\"\$pkgs procps\""))
+        // The repair runs before the package lists/cache are deleted.
+        val repairAt = script.indexOf("TOOLS_REPAIR")
+        val cleanupAt = script.indexOf("rm -f /var/cache/apt/archives/*.deb")
+        assertTrue(repairAt in 0 until cleanupAt)
+    }
+
+    @Test
+    fun `every checked command maps to a package that is installed`() {
+        assertEquals(Toolchain.TOOLS.toSet(), Toolchain.TOOL_PACKAGE_BY_COMMAND.keys.toSet())
+        val packages = Toolchain.TOOL_PACKAGE_BY_COMMAND.values.toSet()
+        assertTrue("unmapped package: ${packages - Toolchain.TOOL_PACKAGES.toSet()}",
+            Toolchain.TOOL_PACKAGES.containsAll(packages))
     }
 
     @Test
@@ -131,6 +154,13 @@ class ToolchainScriptTest {
         val text = Toolchain.toolsFailureText(23, "TOOLS_MISSING: git xz")
         assertTrue(text, text.contains("仍缺少工具：git xz"))
         assertTrue(text, text.contains("exit=23"))
+    }
+
+    @Test
+    fun `a failed reinstall is reported as such`() {
+        val text = Toolchain.toolsFailureText(23, "TOOLS_REPAIR: unzip\nTOOLS_MISSING: unzip")
+        assertTrue(text, text.contains("仍缺少工具：unzip"))
+        assertTrue(text, text.contains("自动重装"))
     }
 
     @Test
