@@ -3,7 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EXTERNAL_URL_POLL_MS, TunnelManager, type TunnelChild } from "../src/tunnel.js";
+import {
+  EXTERNAL_URL_POLL_MS,
+  RECONNECT_GRACE_MS,
+  TunnelManager,
+  type TunnelChild,
+} from "../src/tunnel.js";
 import type { TunnelStatus } from "../src/types.js";
 
 const tempDirs: string[] = [];
@@ -35,12 +40,18 @@ class FakeChild extends EventEmitter {
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
+/** Lets promise continuations run while fake timers are installed. */
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+}
+
 function setup(
   mode: "quick" | "named" | "off" | "external",
   extra: Record<string, string> = {},
   ensureBinary: () => Promise<string> = async () => "cloudflared",
 ) {
-  const child = new FakeChild();
+  const children: FakeChild[] = [new FakeChild()];
+  const child = children[0] as FakeChild;
   const statuses: TunnelStatus[] = [];
   let args: string[] = [];
   let command = "";
@@ -52,14 +63,19 @@ function setup(
     (spawnCommand, spawnArgs) => {
       command = spawnCommand;
       args = spawnArgs;
+      const index = spawned;
       spawned += 1;
-      return child as unknown as TunnelChild;
+      while (children.length <= index) children.push(new FakeChild());
+      return children[index] as unknown as TunnelChild;
     },
     ensureBinary,
   );
   return {
     manager,
     child,
+    get children() {
+      return children;
+    },
     statuses,
     get args() {
       return args;
@@ -129,6 +145,84 @@ describe("TunnelManager", () => {
     child.stderr.emit("data", Buffer.from("Registered tunnel connection connIndex=0\n"));
     expect(manager.current().state).toBe("up");
     manager.stop();
+  });
+
+  it("restarts cloudflared when a disconnected tunnel never recovers", async () => {
+    vi.useFakeTimers();
+    const harness = setup("named", {
+      token: "test-tunnel-token",
+      hostname: "claude.example.com",
+    });
+    harness.manager.start();
+    await flushMicrotasks();
+    harness.children[0]?.stderr.emit(
+      "data",
+      Buffer.from("INF Registered tunnel connection connIndex=0\n"),
+    );
+    expect(harness.manager.current().state).toBe("up");
+    harness.children[0]?.stderr.emit(
+      "data",
+      Buffer.from("ERR Lost connection to the edge: connection terminated\n"),
+    );
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS - 1);
+    expect(harness.children[0]?.killed).toBe(false);
+    expect(harness.spawned).toBe(1);
+
+    vi.advanceTimersByTime(1);
+    expect(harness.children[0]?.killed).toBe(true);
+    expect(harness.manager.current().state).toBe("error");
+    expect(harness.manager.current().error).toMatch(/自动重启/);
+
+    vi.advanceTimersByTime(5_000);
+    await flushMicrotasks();
+    expect(harness.spawned).toBe(2);
+    harness.manager.stop();
+  });
+
+  it("keeps cloudflared when it registers again within the grace period", async () => {
+    vi.useFakeTimers();
+    const harness = setup("named", {
+      token: "test-tunnel-token",
+      hostname: "claude.example.com",
+    });
+    harness.manager.start();
+    await flushMicrotasks();
+    harness.children[0]?.stderr.emit(
+      "data",
+      Buffer.from("INF Registered tunnel connection connIndex=0\n"),
+    );
+    harness.children[0]?.stderr.emit(
+      "data",
+      Buffer.from("WRN Connection terminated\n"),
+    );
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS / 2);
+    harness.children[0]?.stderr.emit(
+      "data",
+      Buffer.from("INF Registered tunnel connection connIndex=0\n"),
+    );
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS * 2);
+    expect(harness.children[0]?.killed).toBe(false);
+    expect(harness.spawned).toBe(1);
+    expect(harness.manager.current().state).toBe("up");
+    harness.manager.stop();
+  });
+
+  it("does not restart a tunnel that has not connected yet", async () => {
+    vi.useFakeTimers();
+    const harness = setup("named", {
+      token: "test-tunnel-token",
+      hostname: "claude.example.com",
+    });
+    harness.manager.start();
+    await flushMicrotasks();
+    harness.children[0]?.stderr.emit(
+      "data",
+      Buffer.from("ERR Retrying connection in up to 1s\n"),
+    );
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS * 2);
+    expect(harness.children[0]?.killed).toBe(false);
+    expect(harness.spawned).toBe(1);
+    harness.manager.stop();
   });
 
   it("stops the child and reports off", async () => {

@@ -186,6 +186,11 @@ claudroid-bridge start --tunnel named \
 Cloudflare Access 场景下，在主机详情页填写 Access Client ID / Secret，App 会在请求头里带上
 `CF-Access-Client-Id` / `CF-Access-Client-Secret`。
 
+daemon 会监督 cloudflared：进程退出按退避重启；如果隧道曾连上、之后日志出现连接中断，
+且 2 分钟内没有重新注册，也会主动重启连接器。主机休眠或 WSL 网络切换后，连接器可能
+进程还在、但已没有到 Cloudflare 的连接，此时公网地址会一直返回 HTTP 530（错误 1033），
+自动重启可以避免这种静默故障持续数小时。
+
 ## 6. 安全模型
 
 | 项 | 做法 |

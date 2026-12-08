@@ -34,6 +34,19 @@ function quickTunnelUrl(line: string): string | undefined {
 export const EXTERNAL_URL_POLL_MS = 3_000;
 
 /**
+ * How long a tunnel that had been up may stay disconnected before the supervisor
+ * restarts cloudflared. A host that slept (especially WSL: the Windows connector
+ * keeps running while every edge connection is dead) can leave the process alive
+ * with zero connections, and cloudflared does not always recover on its own; the
+ * public hostname then answers HTTP 530 (Cloudflare error 1033) indefinitely.
+ */
+export const RECONNECT_GRACE_MS = 120_000;
+
+/** cloudflared logs these when edge connections drop, then re-register on recovery. */
+const DISCONNECTED = /lost connection to the edge|connection terminated|retrying connection/i;
+const RECONNECTED = /Registered tunnel connection/i;
+
+/**
  * Supervises a cloudflared process. The connector must run on the host because it
  * is what exposes the host's loopback bridge; the phone only stores the public URL.
  * The binary is resolved (and, when missing, downloaded from the pinned official
@@ -49,6 +62,8 @@ export class TunnelManager {
   private attempt = 0;
   private restartTimer: NodeJS.Timeout | null = null;
   private externalTimer: NodeJS.Timeout | null = null;
+  private reconnectTimer: NodeJS.Timeout | null = null;
+  private restartReason: string | null = null;
   private lastOutput = "";
   private readonly spawnFn: SpawnFn;
   private readonly ensureBinary: EnsureBinaryFn;
@@ -107,6 +122,8 @@ export class TunnelManager {
       clearTimeout(this.externalTimer);
       this.externalTimer = null;
     }
+    this.clearReconnectTimer();
+    this.restartReason = null;
     if (this.child) {
       try {
         this.child.kill("SIGTERM");
@@ -218,6 +235,8 @@ export class TunnelManager {
 
     child.on("error", (error) => {
       this.child = null;
+      this.clearReconnectTimer();
+      this.restartReason = null;
       const message =
         error && typeof error === "object" && "code" in error && error.code === "ENOENT"
           ? "未找到 cloudflared。请检查 tunnel.cloudflaredPath，或删除该配置让守护进程自动下载。"
@@ -229,7 +248,14 @@ export class TunnelManager {
 
     child.on("exit", (code, signal) => {
       this.child = null;
+      this.clearReconnectTimer();
       if (this.stopped) return;
+      const reason = this.restartReason;
+      this.restartReason = null;
+      if (reason) {
+        this.fail(reason);
+        return;
+      }
       const detail = this.lastOutput ? `：${this.lastOutput.slice(0, 300)}` : "";
       this.fail(`cloudflared 已退出（code=${String(code)}, signal=${String(signal)}）${detail}`);
     });
@@ -244,14 +270,46 @@ export class TunnelManager {
       this.set({ state: "up", url: quick, error: undefined });
       return;
     }
-    if (this.config.mode === "named" && /Registered tunnel connection/i.test(line)) {
-      this.attempt = 0;
-      this.set({
-        state: "up",
-        url: this.config.hostname ? `https://${this.config.hostname}` : undefined,
-        error: undefined,
-      });
+    if (RECONNECTED.test(line)) {
+      this.clearReconnectTimer();
+      if (this.config.mode === "named") {
+        this.attempt = 0;
+        this.set({
+          state: "up",
+          url: this.config.hostname ? `https://${this.config.hostname}` : undefined,
+          error: undefined,
+        });
+      }
+      return;
     }
+    if (DISCONNECTED.test(line)) this.armReconnectTimer();
+  }
+
+  /**
+   * cloudflared usually reconnects within seconds. If it logged a disconnect while
+   * the tunnel was up and never registered again, restart the process instead of
+   * leaving the public URL permanently broken with HTTP 530.
+   */
+  private armReconnectTimer(): void {
+    if (this.stopped || this.reconnectTimer || this.status.state !== "up") return;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.stopped || !this.child) return;
+      this.restartReason = "隧道与 Cloudflare 的连接中断后未能恢复，已自动重启 cloudflared。";
+      this.set({ state: "error", error: this.restartReason });
+      try {
+        this.child.kill("SIGTERM");
+      } catch {
+        // already gone; the exit handler (or the next launch) takes over
+      }
+    }, RECONNECT_GRACE_MS);
+    this.reconnectTimer.unref();
+  }
+
+  private clearReconnectTimer(): void {
+    if (!this.reconnectTimer) return;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
   }
 
   private fail(message: string, retry = true): void {
