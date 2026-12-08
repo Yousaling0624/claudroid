@@ -15,7 +15,7 @@ Cloudflare 隧道与 systemd 部署。
 ## 入口
 
 - `bridge/src/server.ts`、`auth.ts`、`pairing.ts`、`turns.ts`、`files.ts`、`permissions.ts`、
-  `runner.ts`、`tunnel.ts`、`cloudflared.ts`。
+  `runner.ts`、`tunnel.ts`、`cloudflared.ts`、`claude-sessions.ts`。
 - 单测：`bridge/test/**`（vitest）。
 - 部署：`bridge/deploy/`。
 
