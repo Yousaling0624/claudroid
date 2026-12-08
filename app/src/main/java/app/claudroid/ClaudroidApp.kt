@@ -110,6 +110,9 @@ class AppContainer(app: Application) {
         chats.getOrPut(sessionId) { ChatController(this, sessionId) }
     }
 
+    /** The live controller for [sessionId], if one was already created. */
+    fun chatOrNull(sessionId: String): ChatController? = synchronized(chats) { chats[sessionId] }
+
     fun forgetChat(sessionId: String) {
         synchronized(chats) { chats.remove(sessionId) }
     }

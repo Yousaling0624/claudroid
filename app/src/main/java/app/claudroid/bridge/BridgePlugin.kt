@@ -1493,6 +1493,9 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             messages = messages,
         )
         container.sessions.upsert(session)
+        // A controller already open in this process would keep the previous snapshot
+        // in memory; reload it so the refreshed transcript is visible immediately.
+        container.chatOrNull(session.id)?.reloadIfIdle()
         return mapOf("ok" to true, "sessionId" to session.id, "title" to session.title)
     }
 

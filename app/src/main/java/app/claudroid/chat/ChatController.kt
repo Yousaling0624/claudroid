@@ -197,6 +197,19 @@ class ChatController(private val container: AppContainer, val sessionId: String)
         if (changed) persist()
     }
 
+    /**
+     * Re-reads the persisted transcript after an external update, such as importing
+     * the host CLI session again over this local copy. Skipped while a turn is
+     * running so a background reply is never discarded.
+     */
+    suspend fun reloadIfIdle() {
+        if (dismissed || _running.value) return
+        loaded = false
+        _session.value = null
+        _messages.value = emptyList()
+        load()
+    }
+
     /** Fire-and-forget error surface for callers outside the send coroutine. */
     fun notifyError(message: String) {
         scope.launch { appendError(message) }
