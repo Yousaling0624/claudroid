@@ -228,6 +228,18 @@ class RemoteHostManager(
         target
     }
 
+    /** Lists the host's CLI sessions; read-only, the daemon owns the files. */
+    suspend fun claudeSessions(hostId: String): List<ClaudeSessionSummary> = withContext(Dispatchers.IO) {
+        load()
+        clientFor(requireHost(hostId)).claudeSessions()
+    }
+
+    suspend fun claudeSession(hostId: String, sessionId: String): ClaudeSessionDetail =
+        withContext(Dispatchers.IO) {
+            load()
+            clientFor(requireHost(hostId)).claudeSession(sessionId)
+        }
+
     suspend fun upload(id: String, remotePath: String, source: File) = withContext(Dispatchers.IO) {
         load()
         clientFor(requireHost(id)).upload(remotePath, source)

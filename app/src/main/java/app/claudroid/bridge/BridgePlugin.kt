@@ -22,6 +22,13 @@ import app.claudroid.core.Logx
 import app.claudroid.core.WorkspaceEntry
 import app.claudroid.core.WorkspaceFiles
 import app.claudroid.data.AppSettings
+import app.claudroid.data.Block
+import app.claudroid.data.ChatMessage
+import app.claudroid.data.ChatSession
+import app.claudroid.data.Role
+import app.claudroid.remote.ClaudeSessionDetail
+import app.claudroid.remote.ClaudeSessionList
+import app.claudroid.remote.RemoteJson
 import app.claudroid.data.Providers
 import app.claudroid.data.ReleaseCheck
 import app.claudroid.engine.SuggestionGenerator
@@ -63,6 +70,7 @@ import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.UUID
 import java.util.Locale
 
 /**
@@ -409,6 +417,8 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             "hosts.open" -> hostsIntent(call, share = false)
             "hosts.share" -> hostsIntent(call, share = true)
             "hosts.tunnel" -> hostsTunnel(call)
+            "hosts.claudeSessions" -> hostsClaudeSessions(call)
+            "hosts.importClaudeSession" -> hostsImportClaudeSession(call)
             else -> mapOf("ok" to false, "error" to "未知方法 ${call.method}")
         }
     }
@@ -1408,6 +1418,64 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
     private suspend fun hostsRemove(call: MethodCall): Map<String, Any?> {
         container.remote.remove(call.require("id"))
         return hostsState()
+    }
+
+    private suspend fun hostsClaudeSessions(call: MethodCall): Map<String, Any?> {
+        val sessions = container.remote.claudeSessions(call.require("id"))
+        return mapOf(
+            "ok" to true,
+            "sessionsJson" to RemoteJson.json.encodeToString(
+                ClaudeSessionList.serializer(),
+                ClaudeSessionList(sessions),
+            ),
+        )
+    }
+
+    /**
+     * Fetches one CLI transcript and stores it as a normal remote session. The
+     * `claudeSessionId` binding is what lets the next turn resume the same CLI
+     * conversation, so "import" and "continue" are the same operation.
+     */
+    private suspend fun hostsImportClaudeSession(call: MethodCall): Map<String, Any?> {
+        val hostId = call.require("id")
+        val detail: ClaudeSessionDetail = container.remote.claudeSession(hostId, call.require("sessionId"))
+        val messages = detail.messages.mapNotNull { message ->
+            val blocks = message.blocks.mapNotNull { block ->
+                when (block.kind) {
+                    "text" -> block.text?.takeIf { it.isNotBlank() }?.let { Block.Text(it) }
+                    "thinking" -> block.text?.takeIf { it.isNotBlank() }?.let { Block.Thinking(it) }
+                    "tool" -> Block.Tool(
+                        id = block.id ?: UUID.randomUUID().toString(),
+                        name = block.name ?: "tool",
+                        input = block.input.orEmpty(),
+                        output = block.output,
+                        isError = block.isError,
+                        running = false,
+                    )
+                    else -> null
+                }
+            }
+            if (blocks.isEmpty()) {
+                null
+            } else {
+                ChatMessage(
+                    role = if (message.role == "user") Role.USER else Role.ASSISTANT,
+                    ts = message.ts.takeIf { it > 0 } ?: System.currentTimeMillis(),
+                    blocks = blocks,
+                )
+            }
+        }
+        if (messages.isEmpty()) throw IllegalStateException("这个会话没有可导入的消息。")
+        val session = ChatSession(
+            title = detail.title.ifBlank { "Claude 会话" },
+            model = detail.model,
+            hostId = hostId,
+            remoteCwd = detail.cwd.ifBlank { null },
+            claudeSessionId = detail.id,
+            messages = messages,
+        )
+        container.sessions.upsert(session)
+        return mapOf("ok" to true, "sessionId" to session.id, "title" to session.title)
     }
 
     private suspend fun hostsTest(call: MethodCall): Map<String, Any?> {

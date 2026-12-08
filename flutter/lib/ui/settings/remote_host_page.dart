@@ -4,6 +4,7 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../models/remote.dart';
+import '../claude_sessions_dialog.dart';
 import '../dialog_motion.dart';
 import '../glyphs.dart';
 import 'remote_files_page.dart';
@@ -67,6 +68,26 @@ class _RemoteHostDetailPageState extends State<RemoteHostDetailPage> {
             : ' · Claude ${result.health.claudeVersion}';
         return '连接成功：${result.health.hostName}$version$claude';
       });
+
+  Future<void> _claudeSessions(RemoteHost host) async {
+    if (_busyAction != null) return;
+    setState(() => _busyAction = 'claude');
+    try {
+      final sessions = await _controller.bridge.claudeSessions(host.id);
+      if (!mounted) return;
+      final picked =
+          await showClaudeSessionsDialog(context, sessions: sessions);
+      if (picked == null || !mounted) return;
+      final title =
+          await _controller.bridge.importClaudeSession(host.id, picked.id);
+      if (!mounted) return;
+      _controller.onToast('已导入「$title」，可在会话列表打开');
+    } catch (error) {
+      if (mounted) _controller.onToast('$error', isError: true);
+    } finally {
+      if (mounted) setState(() => _busyAction = null);
+    }
+  }
 
   Future<void> _tunnel(RemoteHost host, String action) =>
       _run('tunnel', () async {
@@ -253,6 +274,12 @@ class _RemoteHostDetailPageState extends State<RemoteHostDetailPage> {
           glyph: defaultHost ? Glyphs.check : AppGlyphs.sparkle,
           busy: _busy('default'),
           onPressed: _busyAction == null ? () => _setDefault(host) : null,
+        ),
+        SettingsActionRow(
+          label: _busy('claude') ? '正在读取…' : '读取主机 Claude 会话',
+          glyph: AppGlyphs.sparkle,
+          busy: _busy('claude'),
+          onPressed: _busyAction == null ? () => _claudeSessions(host) : null,
         ),
       ],
     );

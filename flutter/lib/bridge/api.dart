@@ -483,6 +483,30 @@ class Bridge {
         (await _call('hosts.remove', {'id': id}))['hostsJson'] as String?,
       );
 
+  /// Lists the host's own Claude Code transcripts (read-only).
+  Future<List<ClaudeSessionSummary>> claudeSessions(String id) async {
+    final map = await _call('hosts.claudeSessions', {'id': id});
+    final raw = map['sessionsJson'] as String?;
+    if (raw == null || raw.isEmpty) return const [];
+    final decoded = jsonDecode(raw) as Map<String, dynamic>;
+    final list = decoded['sessions'] as List? ?? const [];
+    return [
+      for (final item in list)
+        ClaudeSessionSummary.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  /// Imports one host transcript as a remote Claudroid session and returns its
+  /// title. The session keeps the CLI id, so the next turn resumes it.
+  Future<String> importClaudeSession(String id, String sessionId) async {
+    final map = await _call('hosts.importClaudeSession', {
+      'id': id,
+      'sessionId': sessionId,
+    });
+    final title = (map['title'] as String?)?.trim() ?? '';
+    return title.isEmpty ? 'Claude 会话' : title;
+  }
+
   Future<({RemoteHealth health, RemoteHostsState hosts})> testHost(
     String id,
   ) async {

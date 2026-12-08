@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import { AuthError, type AuthService, type DeviceRecord, type PairingInfo } from "./auth.js";
 import type { BridgeConfig } from "./config.js";
 import { HttpError } from "./errors.js";
+import { listClaudeSessions, readClaudeSession } from "./claude-sessions.js";
 import type { EventBus } from "./events.js";
 import type { FileError, FileService } from "./files.js";
 import type { PermissionBroker } from "./permissions.js";
@@ -300,6 +301,19 @@ async function handle(
 
   if (method === "GET" && path === "/v1/health") {
     sendJson(res, 200, hostInfo(deps));
+    return;
+  }
+
+  // Read-only projection of the host's own CLI transcripts. The app can browse
+  // them and import one as a Claudroid session; Claude Code keeps ownership of
+  // the files themselves.
+  if (method === "GET" && path === "/v1/claude/sessions") {
+    sendJson(res, 200, { sessions: await listClaudeSessions() });
+    return;
+  }
+  const claudeSession = /^\/v1\/claude\/sessions\/([^/]+)$/.exec(path);
+  if (method === "GET" && claudeSession) {
+    sendJson(res, 200, await readClaudeSession(claudeSession[1]!));
     return;
   }
 

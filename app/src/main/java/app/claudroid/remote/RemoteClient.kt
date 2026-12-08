@@ -33,6 +33,20 @@ class RemoteClient(
 
     fun health(): RemoteHealth = get("/v1/health")
 
+    /** Read-only projection of the host's own Claude Code transcripts. */
+    fun claudeSessions(): List<ClaudeSessionSummary> =
+        RemoteJson.json
+            .decodeFromString(ClaudeSessionList.serializer(), getRaw("/v1/claude/sessions"))
+            .sessions
+
+    fun claudeSession(id: String): ClaudeSessionDetail {
+        val encoded = URLEncoder.encode(id, "UTF-8")
+        return RemoteJson.json.decodeFromString(
+            ClaudeSessionDetail.serializer(),
+            getRaw("/v1/claude/sessions/$encoded"),
+        )
+    }
+
     fun startTurn(body: RemoteTurnBody): RemoteTurnSnapshot {
         val payload = RemoteJson.json.encodeToString(RemoteTurnBody.serializer(), body)
         return post("/v1/turns", payload)

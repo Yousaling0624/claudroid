@@ -464,6 +464,8 @@ Android Keystore AES-GCM 加密后存放在 `files/hosts/hosts.json`，**绝不�
 | `hosts.open` | `id`, `path` | `{ok}` | 下载后经 FileProvider `ACTION_VIEW` |
 | `hosts.share` | `id`, `path` | `{ok}` | 下载后经 FileProvider `ACTION_SEND` |
 | `hosts.tunnel` | `id`, `action?` | `{ok, tunnelJson, hostsJson}` | `action` 为 `start`/`stop`/`restart`；缺省只查询 |
+| `hosts.claudeSessions` | `id` | `{ok, sessionsJson}` | 只读列出主机 `~/.claude/projects` 下的 CLI 会话（按更新时间倒序，最多 200 条） |
+| `hosts.importClaudeSession` | `id`, `sessionId` | `{ok, sessionId, title}` | 读取该 CLI 记录并导入为绑定此主机的会话，保留 `claudeSessionId`，下一 turn 直接 `--resume` 续接 |
 
 `tunnel.mode` 除 `off` / `quick` / `named` 外还有 `external`：连接器由主机上的外部服务
 （例如 systemd）监督，daemon 只轮询 `tunnel.publicUrlFile` 并把它作为公网地址播报。该模式

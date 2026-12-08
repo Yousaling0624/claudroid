@@ -503,3 +503,33 @@ String _clip(String value, [int limit = 280]) {
       ? collapsed
       : '${collapsed.substring(0, limit)}…';
 }
+
+
+/// One transcript under the host's `~/.claude/projects`, as listed by the bridge.
+class ClaudeSessionSummary {
+  const ClaudeSessionSummary({
+    required this.id,
+    this.cwd = '',
+    this.title = '',
+    this.updatedAt = 0,
+    this.size = 0,
+    this.model,
+  });
+
+  final String id;
+  final String cwd;
+  final String title;
+  final int updatedAt;
+  final int size;
+  final String? model;
+
+  factory ClaudeSessionSummary.fromJson(Map<String, dynamic> json) =>
+      ClaudeSessionSummary(
+        id: json['id'] as String? ?? '',
+        cwd: json['cwd'] as String? ?? '',
+        title: json['title'] as String? ?? '',
+        updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,
+        size: (json['size'] as num?)?.toInt() ?? 0,
+        model: json['model'] as String?,
+      );
+}

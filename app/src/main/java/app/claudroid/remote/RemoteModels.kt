@@ -272,3 +272,47 @@ class RemoteException(
     val status: Int? = null,
     cause: Throwable? = null,
 ) : Exception(message, cause)
+
+
+/** A CLI transcript under the host's `~/.claude/projects`, summarised for the list. */
+@Serializable
+data class ClaudeSessionSummary(
+    val id: String,
+    val cwd: String = "",
+    val title: String = "",
+    val updatedAt: Long = 0,
+    val size: Long = 0,
+    val model: String? = null,
+)
+
+@Serializable
+data class ClaudeSessionList(val sessions: List<ClaudeSessionSummary> = emptyList())
+
+@Serializable
+data class ClaudeWireBlock(
+    val kind: String,
+    val text: String? = null,
+    val id: String? = null,
+    val name: String? = null,
+    val input: String? = null,
+    val output: String? = null,
+    val isError: Boolean = false,
+)
+
+@Serializable
+data class ClaudeWireMessage(
+    val role: String,
+    val ts: Long = 0,
+    val blocks: List<ClaudeWireBlock> = emptyList(),
+)
+
+@Serializable
+data class ClaudeSessionDetail(
+    val id: String,
+    val cwd: String = "",
+    val title: String = "",
+    val updatedAt: Long = 0,
+    val size: Long = 0,
+    val model: String? = null,
+    val messages: List<ClaudeWireMessage> = emptyList(),
+)
