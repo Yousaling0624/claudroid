@@ -53,6 +53,20 @@ class AdvancedPage extends StatelessWidget {
             hint: '0 = 默认',
           ),
         ),
+        SettingsValueRow(
+          label: '历史会话压缩',
+          value: settings.intOr('sessionCompressDays') == 0
+              ? '关闭'
+              : '${settings.intOr('sessionCompressDays')} 天后',
+          onPressed: () => editSettingNumber(
+            context,
+            controller,
+            title: '历史会话压缩',
+            key: 'sessionCompressDays',
+            current: settings.intOr('sessionCompressDays'),
+            hint: '闲置多少天后无损压缩本机会话，0 = 关闭',
+          ),
+        ),
       ],
     );
   }
