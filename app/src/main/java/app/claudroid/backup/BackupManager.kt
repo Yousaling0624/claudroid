@@ -226,12 +226,15 @@ class BackupManager(
 
     private suspend fun upload(config: BackupConfig, file: File) {
         val onProgress: (Long, Long) -> Unit = { done, total ->
+            val complete = total > 0 && done >= total
             val detail = if (total > 0) {
                 "已上传 ${formatBytes(done)} / ${formatBytes(total)}"
             } else {
                 "已上传 ${formatBytes(done)}"
             }
-            progress(0.6f + 0.4f * ratio(done, total), "上传中", detail)
+            // After the last byte the server may still be writing to its own backend
+            // (WebDAV gateway, cloud drive). Say so instead of looking stuck at 100%.
+            progress(0.6f + 0.4f * ratio(done, total), if (complete) "等待服务器确认" else "上传中", detail)
         }
         when (config.kind) {
             BackupKind.WEBDAV -> WebDavTarget.upload(config.webdav, file, onProgress)
@@ -438,7 +441,11 @@ class BackupManager(
     }
 
     private fun failStatus(action: String, error: Throwable) {
-        val message = error.message?.trim()?.takeIf { it.isNotEmpty() } ?: "操作失败"
+        val message = when (error) {
+            is java.net.SocketTimeoutException ->
+                "超时：服务器长时间没有响应。大文件经网盘或网关备份时，后端写入可能很慢，请稍后重试；反复超时请检查网关，或改用本地导出。"
+            else -> error.message?.trim()?.takeIf { it.isNotEmpty() } ?: "操作失败"
+        }
         updateStatus {
             it.copy(
                 phase = BackupPhase.Error,

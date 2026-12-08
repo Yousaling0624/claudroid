@@ -23,6 +23,17 @@ object BackupHttp {
 
     const val CONNECT_TIMEOUT_MS = 30_000
     const val READ_TIMEOUT_MS = 120_000
+
+    /**
+     * Waiting for the response to a PUT is not like reading a small API body: a
+     * WebDAV gateway (Alist, Nextcloud, a cloud-drive bridge) may accept every byte
+     * from us and only answer after it has pushed the file to its own backend. A
+     * 500 MiB backup through such a gateway easily takes minutes, so the response
+     * wait must be far longer than [READ_TIMEOUT_MS] or the client aborts a transfer
+     * the server is still completing.
+     */
+    const val UPLOAD_READ_TIMEOUT_MS = 15 * 60_000
+
     const val CHUNK = 256 * 1024
 
     private const val MAX_SMALL_BODY = 256 * 1024
@@ -71,7 +82,7 @@ object BackupHttp {
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Response {
         val length = file.length()
-        val conn = open("PUT", url, headers)
+        val conn = open("PUT", url, headers, readTimeoutMs = UPLOAD_READ_TIMEOUT_MS)
         try {
             conn.doOutput = true
             conn.setFixedLengthStreamingMode(length)
@@ -108,7 +119,7 @@ object BackupHttp {
         secrets: List<String> = emptyList(),
         writeBody: suspend (OutputStream) -> Unit,
     ): Response {
-        val conn = open("PUT", url, headers)
+        val conn = open("PUT", url, headers, readTimeoutMs = UPLOAD_READ_TIMEOUT_MS)
         try {
             conn.doOutput = true
             conn.setFixedLengthStreamingMode(contentLength)
@@ -191,11 +202,16 @@ object BackupHttp {
         return clean.trim().take(MAX_DETAIL)
     }
 
-    private fun open(method: String, url: String, headers: Map<String, String>): HttpURLConnection =
+    private fun open(
+        method: String,
+        url: String,
+        headers: Map<String, String>,
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
+    ): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
+            readTimeout = readTimeoutMs
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", UA)
             headers.forEach { (name, value) -> setRequestProperty(name, value) }
