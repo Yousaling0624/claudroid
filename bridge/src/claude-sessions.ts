@@ -219,10 +219,12 @@ export async function readClaudeSession(id: string, root = claudeProjectsRoot())
   const info = await stat(real);
   const messages: ClaudeMessage[] = [];
   const tools = new Map<string, ClaudeBlock>();
-  // The agent harness persists each content block of one API response as its own
-  // `assistant` line. They all carry the same `message.id`, so merging them keeps
-  // one Claude turn per reply instead of a header for every thinking/tool block.
-  const assistantTurns = new Map<string, ClaudeMessage>();
+  // The CLI persists every API response as its own `assistant` line, and one
+  // response may itself be split into several lines (thinking, text, tool_use).
+  // The app shows one Claude bubble per user turn, so consecutive assistant
+  // records are accumulated until the next user prompt; tool results in between
+  // belong to the same turn and must not split it.
+  let currentAssistant: ClaudeMessage | null = null;
   let cwd = "";
   let title = "";
   let model: string | undefined;
@@ -271,14 +273,11 @@ export async function readClaudeSession(id: string, root = claudeProjectsRoot())
           }
         }
         if (blocks.length > 0) {
-          const messageId = typeof message.id === "string" ? message.id : "";
-          const turn = messageId ? assistantTurns.get(messageId) : undefined;
-          if (turn) {
-            turn.blocks.push(...blocks);
+          if (currentAssistant) {
+            currentAssistant.blocks.push(...blocks);
           } else {
-            const turnMessage: ClaudeMessage = { role: "assistant", ts, blocks };
-            messages.push(turnMessage);
-            if (messageId) assistantTurns.set(messageId, turnMessage);
+            currentAssistant = { role: "assistant", ts, blocks };
+            messages.push(currentAssistant);
           }
         }
       } else if (entry.type === "user" && !entry.isMeta) {
@@ -302,6 +301,11 @@ export async function readClaudeSession(id: string, root = claudeProjectsRoot())
             }
           }
         }
+        // A string entry is always a prompt boundary (a real prompt, a slash
+        // command or a continuation summary). Array entries are only boundaries
+        // when they carry visible prompt text; tool results must keep the turn
+        // open so the whole reply folds into one bubble.
+        if (typeof content === "string" || blocks.length > 0) currentAssistant = null;
         if (blocks.length > 0) {
           if (!title) title = firstUserText(entry);
           messages.push({ role: "user", ts, blocks });

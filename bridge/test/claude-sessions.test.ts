@@ -76,16 +76,16 @@ describe("claude session projection", () => {
     projectWith(transcript);
     const detail = await readClaudeSession(ID, root);
     expect(detail.title).toBe("帮我看看这个 bug");
-    expect(detail.messages.map((m) => m.role)).toEqual(["user", "assistant", "assistant"]);
+    expect(detail.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
     const assistant = detail.messages[1]!;
-    expect(assistant.blocks.map((b) => b.kind)).toEqual(["thinking", "text", "tool"]);
+    expect(assistant.blocks.map((b) => b.kind)).toEqual(["thinking", "text", "tool", "text"]);
     expect(assistant.blocks[2]).toMatchObject({
       kind: "tool",
       name: "Read",
       output: "file body",
       isError: false,
     });
-    expect(detail.messages[2]!.blocks[0]).toMatchObject({ kind: "text", text: "修好了。" });
+    expect(assistant.blocks[3]).toMatchObject({ kind: "text", text: "修好了。" });
   });
 
   it("keeps a plain-string user prompt and uses it as the title", async () => {
@@ -109,32 +109,21 @@ describe("claude session projection", () => {
     });
   });
 
-  it("merges assistant blocks that share one message id into one turn", async () => {
+  it("merges consecutive assistant records into one turn until the next prompt", async () => {
     projectWith([
+      { type: "user", message: { role: "user", content: "第一问" } },
       {
-        type: "user",
-        message: { role: "user", content: "继续" },
+        type: "assistant",
+        message: { id: "msg_a", role: "assistant", content: [{ type: "thinking", thinking: "先想" }] },
+      },
+      {
+        type: "assistant",
+        message: { id: "msg_b", role: "assistant", content: [{ type: "text", text: "开始处理。" }] },
       },
       {
         type: "assistant",
         message: {
-          id: "msg_shared",
-          role: "assistant",
-          content: [{ type: "thinking", thinking: "先想" }],
-        },
-      },
-      {
-        type: "assistant",
-        message: {
-          id: "msg_shared",
-          role: "assistant",
-          content: [{ type: "text", text: "开始处理。" }],
-        },
-      },
-      {
-        type: "assistant",
-        message: {
-          id: "msg_shared",
+          id: "msg_c",
           role: "assistant",
           content: [{ type: "tool_use", id: "tool-9", name: "Read", input: { file_path: "/tmp/a" } }],
         },
@@ -146,12 +135,22 @@ describe("claude session projection", () => {
           content: [{ type: "tool_result", tool_use_id: "tool-9", content: "file body" }],
         },
       },
+      {
+        type: "assistant",
+        message: { id: "msg_d", role: "assistant", content: [{ type: "text", text: "第一问的结论。" }] },
+      },
+      { type: "user", message: { role: "user", content: "第二问" } },
+      {
+        type: "assistant",
+        message: { id: "msg_e", role: "assistant", content: [{ type: "text", text: "第二问的结论。" }] },
+      },
     ]);
     const detail = await readClaudeSession(ID, root);
-    expect(detail.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
-    const assistant = detail.messages[1]!;
-    expect(assistant.blocks.map((b) => b.kind)).toEqual(["thinking", "text", "tool"]);
-    expect(assistant.blocks[2]).toMatchObject({ output: "file body", isError: false });
+    expect(detail.messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    const first = detail.messages[1]!;
+    expect(first.blocks.map((b) => b.kind)).toEqual(["thinking", "text", "tool", "text"]);
+    expect(first.blocks[2]).toMatchObject({ output: "file body", isError: false });
+    expect(detail.messages[3]!.blocks[0]).toMatchObject({ kind: "text", text: "第二问的结论。" });
   });
 
   it("ignores meta image turns when choosing the title", async () => {
