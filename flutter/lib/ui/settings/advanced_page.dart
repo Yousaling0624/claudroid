@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../glyphs.dart';
 import 'settings_controller.dart';
 import 'settings_dialogs.dart';
 import 'settings_widgets.dart';
@@ -64,9 +65,10 @@ class AdvancedPage extends StatelessWidget {
             title: '历史会话压缩',
             key: 'sessionCompressDays',
             current: settings.intOr('sessionCompressDays'),
-            hint: '闲置多少天后无损压缩本机会话，0 = 关闭',
+            hint: '闲置多少天后压缩本机会话（会移除思考过程），0 = 关闭',
           ),
         ),
+        _CompactSessionsRow(controller: controller),
       ],
     );
   }
@@ -104,6 +106,45 @@ class AdvancedPage extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Manual trigger for the ageing sweep; the same policy runs on app start.
+class _CompactSessionsRow extends StatefulWidget {
+  const _CompactSessionsRow({required this.controller});
+
+  final SettingsController controller;
+
+  @override
+  State<_CompactSessionsRow> createState() => _CompactSessionsRowState();
+}
+
+class _CompactSessionsRowState extends State<_CompactSessionsRow> {
+  bool _busy = false;
+
+  Future<void> _run() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final count = await widget.controller.bridge.compactSessions();
+      widget.controller.onToast(
+        count == 0 ? '没有需要压缩的历史会话。' : '已压缩 $count 个历史会话。',
+      );
+    } catch (error) {
+      widget.controller.onToast('$error', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsActionRow(
+      label: _busy ? '正在压缩…' : '立即压缩历史会话',
+      glyph: AppGlyphs.backup,
+      busy: _busy,
+      onPressed: _busy ? null : _run,
     );
   }
 }

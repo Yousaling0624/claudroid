@@ -350,6 +350,7 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             "sessions.new" -> sessionsNew(call)
             "sessions.delete" -> sessionsDelete(call)
             "sessions.rename" -> sessionsRename(call)
+            "sessions.compact" -> sessionsCompact()
             "engine.bootstrap" -> { container.engine.bootstrap(); ok() }
             "engine.install" -> { container.engine.install(call.bool("force")); ok() }
             "engine.updateCli" -> { container.engine.install(cliOnly = true); ok() }
@@ -1254,6 +1255,14 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         chat.load()
         chat.markTitleUserEdited(title)
         return ok()
+    }
+
+    /** Manual trigger for the ageing sweep that runs on app start. */
+    private suspend fun sessionsCompact(): Map<String, Any?> {
+        val days = container.settings.current().sessionCompressDays
+        if (days <= 0) return mapOf("ok" to false, "error" to "历史会话压缩已关闭（天数设为 0）。")
+        val compacted = container.sessions.compactOld(days)
+        return mapOf("ok" to true, "compacted" to compacted)
     }
 
     private suspend fun chatAttach(call: MethodCall): Map<String, Any?> {

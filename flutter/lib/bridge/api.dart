@@ -321,6 +321,12 @@ class Bridge {
   Future<void> renameSession(String id, String title) =>
       _call('sessions.rename', {'id': id, 'title': title});
 
+  /// Runs the ageing sweep now; returns how many sessions were rewritten.
+  Future<int> compactSessions() async {
+    final map = await _call('sessions.compact');
+    return (map['compacted'] as num?)?.toInt() ?? 0;
+  }
+
   // -- engine --------------------------------------------------------------
 
   Future<void> engineBootstrap() => _call('engine.bootstrap');

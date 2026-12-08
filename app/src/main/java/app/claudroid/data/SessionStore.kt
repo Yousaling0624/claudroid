@@ -95,41 +95,46 @@ class SessionStore(private val context: Context) {
     }
 
     /**
-     * Gzip-compresses local sessions untouched for [days] days. Lossless: thinking
-     * text and tool output are kept, so opening an old session looks unchanged.
-     * `days <= 0` disables the sweep. Remote-bound sessions are skipped because their
-     * full transcript belongs on the host, not in phone storage.
+     * Ageing sweep for local sessions untouched for [days] days: thinking blocks are
+     * dropped (see [SessionCompaction]) and the file is gzip-compressed. Returns how
+     * many sessions were rewritten. `days <= 0` disables the sweep. Remote-bound
+     * sessions are skipped because their full transcript belongs on the host.
      *
      * Only one file is rewritten at a time, under [ioLock], so a concurrent
      * [upsert] either happens before (and pushes `updatedAt` past the cutoff) or
      * after (and rewrites the plain file).
      */
-    suspend fun compactOld(days: Int) = withContext(Dispatchers.IO) {
-        if (days <= 0) return@withContext
+    suspend fun compactOld(days: Int): Int = withContext(Dispatchers.IO) {
+        if (days <= 0) return@withContext 0
         val cutoff = System.currentTimeMillis() - days * 24L * 60L * 60L * 1000L
         ioLock.withLock {
+            var compacted = 0
             dir.listFiles()
                 .orEmpty()
                 .filter { it.name.endsWith(SessionCodec.PLAIN_SUFFIX) }
                 .forEach { file ->
                     val id = SessionCodec.sessionId(file.name) ?: return@forEach
+                    val text = file.readText()
                     val session = runCatching {
-                        json.decodeFromString(ChatSession.serializer(), file.readText())
+                        json.decodeFromString(ChatSession.serializer(), text)
                     }.getOrNull() ?: return@forEach
                     if (!SessionCodec.shouldCompress(session.hostId, session.updatedAt, cutoff)) {
                         return@forEach
                     }
+                    val pruned = SessionCompaction.stripThinking(json, text) ?: text
                     val gz = File(dir, "$id${SessionCodec.GZIP_SUFFIX}")
                     val tmp = File(dir, "$id${SessionCodec.GZIP_SUFFIX}.tmp")
                     runCatching {
-                        SessionCodec.writeGzip(tmp, file.readText())
+                        SessionCodec.writeGzip(tmp, pruned)
                         if (!tmp.renameTo(gz)) {
                             gz.delete()
                             tmp.renameTo(gz)
                         }
                         file.delete()
+                        compacted++
                     }.onFailure { tmp.delete() }
                 }
+            compacted
         }
     }
 
