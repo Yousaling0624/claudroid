@@ -8,7 +8,9 @@
 备份内容：
 
 - **所有会话历史**：`filesDir/sessions/*.json`（每个会话一个文件，磁盘格式即
-  `docs/BRIDGE_CONTRACT.md` §3 的 `ChatMessage` 格式）。
+  `docs/BRIDGE_CONTRACT.md` §3 的 `ChatMessage` 格式）。闲置的本地会话可能以
+  `<id>.json.gz` 无损压缩存放；备份包里一律还原成明文 `sessions/<id>.json`，
+  恢复后写回明文，因此旧备份与新备份可以互相恢复。
 - **所有工作区文件**：默认工作区 `filesDir/workspace`，以及 `filesDir/workspaces/<id>`
   下的每个自定义工作区；工作区索引（`workspaces.json`）的元数据也会备份。
 - **设置**：`AppSettings` 中除密钥外的字段。**不包含** `apiKey`、`extraEnv` 与

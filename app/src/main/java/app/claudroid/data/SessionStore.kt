@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -13,6 +15,10 @@ import java.io.File
 /**
  * Transcripts live as one JSON file per session. A chat app of this size does not
  * need a database, and a plain file keeps backup / export trivial.
+ *
+ * Idle local sessions may be stored gzip-compressed (`<id>.json.gz`) by
+ * [compactOld]; reads accept both formats, and any session that is written again
+ * goes back to plain JSON so a running turn never pays decompression cost.
  */
 class SessionStore(private val context: Context) {
 
@@ -32,13 +38,29 @@ class SessionStore(private val context: Context) {
      */
     private val drafts = mutableMapOf<String, ChatSession>()
 
+    /** Serialises writes and background compaction so a session cannot lose an edit. */
+    private val ioLock = Mutex()
+
     private val dir: File get() = Paths.sessions(context)
 
     suspend fun load() = withContext(Dispatchers.IO) {
-        val list = dir.listFiles { f -> f.extension == "json" }
-            ?.mapNotNull { f -> runCatching { json.decodeFromString(ChatSession.serializer(), f.readText()) }.getOrNull() }
-            ?.sortedByDescending { it.updatedAt }
-            ?: emptyList()
+        val files = dir.listFiles().orEmpty()
+        // A plain file is the live copy; a leftover `.gz` for the same id only counts
+        // when the plain file is gone (interrupted compaction, restored backup).
+        val byId = LinkedHashMap<String, File>()
+        files.filter { it.name.endsWith(SessionCodec.PLAIN_SUFFIX) }.forEach { file ->
+            SessionCodec.sessionId(file.name)?.let { byId[it] = file }
+        }
+        files.filter { it.name.endsWith(SessionCodec.GZIP_SUFFIX) }.forEach { file ->
+            SessionCodec.sessionId(file.name)?.let { byId.putIfAbsent(it, file) }
+        }
+        val list = byId.values
+            .mapNotNull { f ->
+                runCatching {
+                    json.decodeFromString(ChatSession.serializer(), SessionCodec.read(f))
+                }.getOrNull()
+            }
+            .sortedByDescending { it.updatedAt }
         _sessions.value = list
     }
 
@@ -50,19 +72,65 @@ class SessionStore(private val context: Context) {
         val stamped = session.copy(updatedAt = System.currentTimeMillis())
         val rest = _sessions.value.filterNot { it.id == stamped.id }
         _sessions.value = (listOf(stamped) + rest).sortedByDescending { it.updatedAt }
-        val file = File(dir, "${stamped.id}.json")
-        val tmp = File(dir, "${stamped.id}.json.tmp")
-        tmp.writeText(json.encodeToString(ChatSession.serializer(), stamped))
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            tmp.renameTo(file)
+        ioLock.withLock {
+            val file = File(dir, "${stamped.id}${SessionCodec.PLAIN_SUFFIX}")
+            val tmp = File(dir, "${stamped.id}${SessionCodec.PLAIN_SUFFIX}.tmp")
+            tmp.writeText(json.encodeToString(ChatSession.serializer(), stamped))
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                tmp.renameTo(file)
+            }
+            // The session is live again: never leave the compressed copy behind.
+            File(dir, "${stamped.id}${SessionCodec.GZIP_SUFFIX}").delete()
         }
     }
 
     suspend fun delete(id: String) = withContext(Dispatchers.IO) {
         synchronized(drafts) { drafts.remove(id) }
         _sessions.value = _sessions.value.filterNot { it.id == id }
-        File(dir, "$id.json").delete()
+        ioLock.withLock {
+            File(dir, "$id${SessionCodec.PLAIN_SUFFIX}").delete()
+            File(dir, "$id${SessionCodec.GZIP_SUFFIX}").delete()
+        }
+    }
+
+    /**
+     * Gzip-compresses local sessions untouched for [days] days. Lossless: thinking
+     * text and tool output are kept, so opening an old session looks unchanged.
+     * `days <= 0` disables the sweep. Remote-bound sessions are skipped because their
+     * full transcript belongs on the host, not in phone storage.
+     *
+     * Only one file is rewritten at a time, under [ioLock], so a concurrent
+     * [upsert] either happens before (and pushes `updatedAt` past the cutoff) or
+     * after (and rewrites the plain file).
+     */
+    suspend fun compactOld(days: Int) = withContext(Dispatchers.IO) {
+        if (days <= 0) return@withContext
+        val cutoff = System.currentTimeMillis() - days * 24L * 60L * 60L * 1000L
+        ioLock.withLock {
+            dir.listFiles()
+                .orEmpty()
+                .filter { it.name.endsWith(SessionCodec.PLAIN_SUFFIX) }
+                .forEach { file ->
+                    val id = SessionCodec.sessionId(file.name) ?: return@forEach
+                    val session = runCatching {
+                        json.decodeFromString(ChatSession.serializer(), file.readText())
+                    }.getOrNull() ?: return@forEach
+                    if (!SessionCodec.shouldCompress(session.hostId, session.updatedAt, cutoff)) {
+                        return@forEach
+                    }
+                    val gz = File(dir, "$id${SessionCodec.GZIP_SUFFIX}")
+                    val tmp = File(dir, "$id${SessionCodec.GZIP_SUFFIX}.tmp")
+                    runCatching {
+                        SessionCodec.writeGzip(tmp, file.readText())
+                        if (!tmp.renameTo(gz)) {
+                            gz.delete()
+                            tmp.renameTo(gz)
+                        }
+                        file.delete()
+                    }.onFailure { tmp.delete() }
+                }
+        }
     }
 
     suspend fun rename(id: String, title: String) {

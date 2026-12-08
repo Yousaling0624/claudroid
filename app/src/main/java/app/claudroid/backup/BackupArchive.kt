@@ -3,6 +3,7 @@ package app.claudroid.backup
 import app.claudroid.core.WorkspaceStore
 import app.claudroid.data.AppSettings
 import app.claudroid.data.ChatSession
+import app.claudroid.data.SessionCodec
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -14,6 +15,7 @@ import java.nio.file.CopyOption
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
+import java.util.zip.GZIPInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -121,7 +123,7 @@ class BackupArchive(
                 cancelCheck()
                 zip.putNextEntry(ZipEntry(entry.name))
                 val start = done
-                val copied = entry.file.inputStream().use { input ->
+                val copied = entry.open().use { input ->
                     copyStream(input, zip, cancelCheck) { fileDone ->
                         onProgress(start + fileDone, payloadBytes)
                     }
@@ -138,7 +140,14 @@ class BackupArchive(
 
     private data class ArchiveFile(val file: File, val name: String, val size: Long)
 
-    private data class SessionFile(val file: File, val name: String)
+    private data class SessionFile(val file: File, val name: String) {
+        /** Backup entries are always plain JSON, even when the local copy is gzipped. */
+        fun open(): InputStream = if (SessionCodec.isCompressed(file)) {
+            GZIPInputStream(file.inputStream())
+        } else {
+            file.inputStream()
+        }
+    }
 
     /**
      * Lists regular files under [root]. `Files.walk` does not follow symlinks, so a
@@ -169,17 +178,25 @@ class BackupArchive(
         }
     }
 
-    private fun sessionFiles(): List<SessionFile> = sessionsDir.listFiles()
-        .orEmpty()
-        .filter { it.name.endsWith(".json") && !it.isDirectory }
-        .mapNotNull { file ->
-            val id = file.name.removeSuffix(".json")
-            if (!isValidSessionId(id)) return@mapNotNull null
-            if (Files.isSymbolicLink(file.toPath())) return@mapNotNull null
-            if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return@mapNotNull null
-            SessionFile(file, "$SESSIONS_PREFIX$id.json")
-        }
-        .sortedBy { it.name }
+    private fun sessionFiles(): List<SessionFile> {
+        val files = sessionsDir.listFiles().orEmpty()
+            .filter { !it.isDirectory }
+            .mapNotNull { file ->
+                val id = SessionCodec.sessionId(file.name) ?: return@mapNotNull null
+                if (!isValidSessionId(id)) return@mapNotNull null
+                if (Files.isSymbolicLink(file.toPath())) return@mapNotNull null
+                if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return@mapNotNull null
+                id to file
+            }
+        // A live plain file wins over a stale `.gz` left by compaction.
+        val byId = LinkedHashMap<String, File>()
+        files.filter { it.second.name.endsWith(SessionCodec.PLAIN_SUFFIX) }
+            .forEach { (id, file) -> byId[id] = file }
+        files.filter { it.second.name.endsWith(SessionCodec.GZIP_SUFFIX) }
+            .forEach { (id, file) -> byId.putIfAbsent(id, file) }
+        return byId.map { (id, file) -> SessionFile(file, "$SESSIONS_PREFIX$id.json") }
+            .sortedBy { it.name }
+    }
 
     private fun writeBytes(zip: ZipOutputStream, name: String, bytes: ByteArray) {
         zip.putNextEntry(ZipEntry(name))
@@ -380,16 +397,23 @@ class BackupArchive(
 
     private fun restoreSession(id: String, session: ChatSession, bytes: ByteArray?): Boolean {
         if (bytes == null) return false
-        val target = File(sessionsDir, "$id.json")
-        if (Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+        val target = File(sessionsDir, "$id${SessionCodec.PLAIN_SUFFIX}")
+        val compressed = File(sessionsDir, "$id${SessionCodec.GZIP_SUFFIX}")
+        val existing = when {
+            Files.exists(target.toPath(), LinkOption.NOFOLLOW_LINKS) -> target
+            Files.exists(compressed.toPath(), LinkOption.NOFOLLOW_LINKS) -> compressed
+            else -> null
+        }
+        if (existing != null) {
             val local = runCatching {
-                json.decodeFromString(ChatSession.serializer(), target.readText())
+                json.decodeFromString(ChatSession.serializer(), SessionCodec.read(existing))
             }.getOrNull()
             // An unreadable local file is left alone: the contract only permits
             // overwriting when we can prove the archive is newer.
             if (local == null || session.updatedAt <= local.updatedAt) return false
         }
         writeAtomically(target, bytes, replace = true)
+        compressed.delete()
         return true
     }
 

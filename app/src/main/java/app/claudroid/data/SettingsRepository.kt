@@ -33,6 +33,7 @@ class SettingsRepository(private val context: Context) {
         val rootEnabled = booleanPreferencesKey("root_enabled")
         val autoUpdate = booleanPreferencesKey("auto_update")
         val maxTurns = intPreferencesKey("max_turns")
+        val sessionCompressDays = intPreferencesKey("session_compress_days")
         val themeMode = intPreferencesKey("theme_mode")
         val blurLevel = intPreferencesKey("blur_level")
         val extraSystemPrompt = stringPreferencesKey("extra_system_prompt")
@@ -75,6 +76,7 @@ class SettingsRepository(private val context: Context) {
             claudeWorkDir = p[K.claudeWorkDir] ?: d.claudeWorkDir,
             autoUpdate = p[K.autoUpdate] ?: d.autoUpdate,
             maxTurns = p[K.maxTurns] ?: d.maxTurns,
+            sessionCompressDays = (p[K.sessionCompressDays] ?: d.sessionCompressDays).coerceAtLeast(0),
             themeMode = p[K.themeMode] ?: d.themeMode,
             blurLevel = (p[K.blurLevel] ?: d.blurLevel).coerceIn(0, 2),
             extraSystemPrompt = p[K.extraSystemPrompt] ?: d.extraSystemPrompt,
@@ -121,6 +123,7 @@ class SettingsRepository(private val context: Context) {
             p[K.claudeWorkDir] = next.claudeWorkDir
             p[K.autoUpdate] = next.autoUpdate
             p[K.maxTurns] = next.maxTurns
+            p[K.sessionCompressDays] = next.sessionCompressDays
             p[K.themeMode] = next.themeMode
             p[K.blurLevel] = next.blurLevel.coerceIn(0, 2)
             p[K.extraSystemPrompt] = next.extraSystemPrompt

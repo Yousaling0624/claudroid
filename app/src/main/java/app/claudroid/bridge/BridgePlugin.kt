@@ -1035,6 +1035,9 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         container.sessions.load()
         val settings = container.settings.current()
         settingsSnapshot = settings
+        // Idle local transcripts are gzipped once per launch; the sweep is idempotent
+        // and never touches remote-bound sessions or anything edited inside the window.
+        scope.launch(Dispatchers.IO) { container.sessions.compactOld(settings.sessionCompressDays) }
         val sessions = container.sessions.sessions.value
         // Dart may subscribe to any listed session right after this call.
         sessions.forEach { ensureChatChannel(it.id) }

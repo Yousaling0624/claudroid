@@ -70,6 +70,11 @@ data class AppSettings(
     val claudeWorkDir: String = "",
     val autoUpdate: Boolean = true,
     val maxTurns: Int = 0,
+    /**
+     * Gzip-compress local sessions untouched for this many days. 0 disables the
+     * sweep; compression is lossless and skips remote-bound sessions.
+     */
+    val sessionCompressDays: Int = 30,
     val themeMode: Int = 0, // 0 system, 1 light, 2 dark
     /** 顶栏磨砂的模糊强度：0 轻、1 中、2 强。全局一个值，所有页面共用。 */
     val blurLevel: Int = 1,

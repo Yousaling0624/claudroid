@@ -14,6 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -44,6 +45,37 @@ class BackupArchiveTest {
         listOf(sourceSessions, sourceDefault, sourceSpaces, destSessions, destDefault, destSpaces, cache)
             .forEach { it.mkdirs() }
         archive = BackupArchive(sourceSessions, sourceDefault, sourceSpaces)
+    }
+
+
+    @Test
+    fun `gzipped local sessions are archived as plain json and restored unpacked`() {
+        val session = session("gz-1", 300, "压缩的会话")
+        val gz = File(sourceSessions, "gz-1.json.gz")
+        GZIPOutputStream(gz.outputStream()).use {
+            it.write(BackupWire.json.encodeToString(ChatSession.serializer(), session).toByteArray())
+        }
+        val zip = File(cache, "gz.zip")
+        val manifest = archive.write(
+            zip,
+            AppSettings(),
+            BackupWorkspaceIndex(spaces = emptyList()),
+            appVersion = "9.9.9",
+            versionCode = 1,
+        )
+        assertEquals(1, manifest.sessions)
+
+        ZipFile(zip).use { z ->
+            val stored = z.getInputStream(z.getEntry("sessions/gz-1.json"))
+                .bufferedReader().use { it.readText() }
+            assertEquals("压缩的会话", BackupWire.json.decodeFromString(ChatSession.serializer(), stored).title)
+        }
+
+        val outcome = BackupArchive(destSessions, destDefault, destSpaces)
+            .restore(zip, restoreSettings = false, localSettings = AppSettings())
+        assertEquals(1, outcome.sessionsAdded)
+        assertTrue(File(destSessions, "gz-1.json").isFile)
+        assertFalse(File(destSessions, "gz-1.json.gz").exists())
     }
 
     // ------------------------------------------------------------------ write
