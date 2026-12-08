@@ -9,7 +9,8 @@
 
 - **所有会话历史**：`filesDir/sessions/*.json`（每个会话一个文件，磁盘格式即
   `docs/BRIDGE_CONTRACT.md` §3 的 `ChatMessage` 格式）。闲置超过设置天数的本地会话
-  会被压缩：移除思考过程（`SessionCompaction`）后以 `<id>.json.gz` 存放；备份包里一律
+  会被压缩：移除思考过程（`SessionCompaction`）后以 `<id>.json.gz` 存放；设置里的
+  「立即压缩历史会话」则忽略天数与开关，马上处理全部本机会话。备份包里一律
   还原成明文 `sessions/<id>.json`，恢复后写回明文，因此旧备份与新备份可以互相恢复。
 - **所有工作区文件**：默认工作区 `filesDir/workspace`，以及 `filesDir/workspaces/<id>`
   下的每个自定义工作区；工作区索引（`workspaces.json`）的元数据也会备份。
@@ -97,6 +98,9 @@ sessions/<id>.json            # 会话；<id> 必须匹配 [A-Za-z0-9_-]{1,64}
 
 - `webdav.url` 是**完整的备份文件地址**（如
   `https://dav.example.com/remote.php/dav/files/me/claudroid-backup.zip`）。
+  地址为空路径或以 `/` 结尾（明显是目录）时，自动补上 `claudroid-backup.zip`；
+  其余地址先按原样 PUT/GET，若服务器返回 405（目录不允许该动词）再用补文件名后的
+  地址重试一次，仍失败则提示填写完整文件地址。
 - 用户名非空时发 `Authorization: Basic base64(user:pass)`。
 - 上传前对父路径逐级 `MKCOL`（已存在返回 405 视为成功；失败不致命，PUT 仍尝试）。
 - `PUT` 流式写入并带 `Content-Length`，接受 200/201/204；`GET` 200 成功，

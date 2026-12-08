@@ -218,7 +218,7 @@ Kotlin，Dart 不复制：
 | `sessions.new` | `model: String?`, `hostId: String?`, `remoteCwd: String?` | `{ok, sessionJson}` | `sessions.newSession(...)`；空会话不落盘，主机绑定保存在内存草稿中，首次发送才持久化 |
 | `sessions.delete` | `id` | `{ok}` | `sessions.delete(id)` + `AppContainer.closeChat(id)` |
 | `sessions.rename` | `id`, `title` | `{ok}` | `sessions.rename(id, title)` |
-| `sessions.compact` | — | `{ok, compacted}` | 立即按设置的天数执行老化压缩（移除思考过程 + gzip）；天数为 0 时返回错误 |
+| `sessions.compact` | — | `{ok, compacted}` | 立即压缩全部本机会话（忽略闲置天数与自动压缩开关）：移除思考过程 + gzip，返回改写的文件数 |
 
 ### 6.2 引擎
 

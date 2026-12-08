@@ -122,19 +122,61 @@ class SessionStore(private val context: Context) {
                         return@forEach
                     }
                     val pruned = SessionCompaction.stripThinking(json, text) ?: text
-                    val gz = File(dir, "$id${SessionCodec.GZIP_SUFFIX}")
-                    val tmp = File(dir, "$id${SessionCodec.GZIP_SUFFIX}.tmp")
-                    runCatching {
-                        SessionCodec.writeGzip(tmp, pruned)
-                        if (!tmp.renameTo(gz)) {
-                            gz.delete()
-                            tmp.renameTo(gz)
-                        }
-                        file.delete()
-                        compacted++
-                    }.onFailure { tmp.delete() }
+                    if (replaceWithGzip(id, pruned, deletePlain = true)) compacted++
                 }
             compacted
+        }
+    }
+
+    /**
+     * Manual sweep: compacts every local session now, ignoring the idle threshold and
+     * the auto-compaction switch. Already-compressed files are re-read so a lossless
+     * `.json.gz` from an older build also loses its thinking blocks; untouched files
+     * are left alone. Remote-bound sessions are skipped. Returns files rewritten.
+     */
+    suspend fun compactAll(): Int = withContext(Dispatchers.IO) {
+        ioLock.withLock {
+            var compacted = 0
+            dir.listFiles()
+                .orEmpty()
+                .filter {
+                    it.name.endsWith(SessionCodec.PLAIN_SUFFIX) || it.name.endsWith(SessionCodec.GZIP_SUFFIX)
+                }
+                .forEach { file ->
+                    val id = SessionCodec.sessionId(file.name) ?: return@forEach
+                    val text = runCatching { SessionCodec.read(file) }.getOrNull() ?: return@forEach
+                    val session = runCatching {
+                        json.decodeFromString(ChatSession.serializer(), text)
+                    }.getOrNull() ?: return@forEach
+                    if (session.hostId != null) return@forEach
+                    val pruned = SessionCompaction.stripThinking(json, text)
+                    val compressed = file.name.endsWith(SessionCodec.GZIP_SUFFIX)
+                    if (compressed && pruned == null) return@forEach
+                    if (replaceWithGzip(id, pruned ?: text, deletePlain = !compressed)) compacted++
+                }
+            compacted
+        }
+    }
+
+    /**
+     * Writes `<id>.json.gz` through a temp file and reports success. The gzip file is
+     * replaced atomically on a POSIX filesystem; the plain copy is removed only after
+     * the rename succeeded so an interrupted sweep never loses the session.
+     */
+    private fun replaceWithGzip(id: String, text: String, deletePlain: Boolean): Boolean {
+        val gz = File(dir, "$id${SessionCodec.GZIP_SUFFIX}")
+        val tmp = File(dir, "$id${SessionCodec.GZIP_SUFFIX}.tmp")
+        return runCatching {
+            SessionCodec.writeGzip(tmp, text)
+            if (!tmp.renameTo(gz)) {
+                gz.delete()
+                tmp.renameTo(gz)
+            }
+            if (deletePlain) File(dir, "$id${SessionCodec.PLAIN_SUFFIX}").delete()
+            true
+        }.getOrElse {
+            tmp.delete()
+            false
         }
     }
 

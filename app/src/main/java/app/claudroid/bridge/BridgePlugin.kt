@@ -1257,11 +1257,11 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         return ok()
     }
 
-    /** Manual trigger for the ageing sweep that runs on app start. */
+    /** Manual trigger: compacts every local session now, ignoring the idle threshold. */
     private suspend fun sessionsCompact(): Map<String, Any?> {
-        val days = container.settings.current().sessionCompressDays
-        if (days <= 0) return mapOf("ok" to false, "error" to "历史会话压缩已关闭（天数设为 0）。")
-        val compacted = container.sessions.compactOld(days)
+        val compacted = container.sessions.compactAll()
+        // Reload so the drawer reflects the stripped transcripts immediately.
+        container.sessions.load()
         return mapOf("ok" to true, "compacted" to compacted)
     }
 

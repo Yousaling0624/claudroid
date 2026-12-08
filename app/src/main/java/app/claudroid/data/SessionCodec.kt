@@ -8,9 +8,10 @@ import java.util.zip.GZIPOutputStream
  * On-disk format rules for session transcripts.
  *
  * Sessions are still one JSON document per file, but an idle file may be stored
- * gzip-compressed as `<id>.json.gz`. Compression is lossless and invisible to the
- * rest of the app: [read] picks the decoder from the suffix, and `SessionStore`
- * always writes plain JSON for the session currently being edited.
+ * gzip-compressed as `<id>.json.gz`. The codec itself is lossless: [read] picks the
+ * decoder from the suffix, and `SessionStore` always writes plain JSON for the session
+ * currently being edited. The lossy step (dropping thinking blocks) lives in
+ * [SessionCompaction] and only runs during the ageing sweep.
  */
 object SessionCodec {
 

@@ -13,6 +13,11 @@ import javax.net.ssl.SSLSocket
 /** WebDAV target from docs/BACKUP.md §5.1. The URL is the complete backup file path. */
 object WebDavTarget {
 
+    /** Name used when the configured URL points at a collection instead of a file. */
+    internal const val DEFAULT_FILE_NAME = "claudroid-backup.zip"
+
+    private val UPLOAD_OK = setOf(200, 201, 204)
+
     suspend fun test(config: WebDavConfig): String {
         val response = BackupHttp.request("HEAD", config.url.trim(), headers(config), secrets = secrets(config))
         val label = label(config)
@@ -25,20 +30,35 @@ object WebDavTarget {
     }
 
     suspend fun upload(config: WebDavConfig, file: File, onProgress: (Long, Long) -> Unit) {
-        val url = config.url.trim()
+        val configured = config.url.trim()
+        val resolved = fileUrl(configured)
+        var response = put(resolved, config, file, onProgress)
+        // A collection path without a trailing slash (".../dav") only reveals itself
+        // through PUT's 405; retry once with an explicit file name.
+        if (response.code == 405 && resolved == configured) {
+            response = put(appendFileName(configured), config, file, onProgress)
+        }
+        if (response.code !in UPLOAD_OK) throw IllegalStateException(methodError(response))
+    }
+
+    private suspend fun put(
+        url: String,
+        config: WebDavConfig,
+        file: File,
+        onProgress: (Long, Long) -> Unit,
+    ): BackupHttp.Response {
         // Collections are created best effort: some servers allow PUT to create the
         // file, and a failed MKCOL must not hide the more useful PUT error.
         parentCollections(url).forEach { parent ->
             runCatching { mkcol(parent, authHeader(config)) }
         }
-        val response = BackupHttp.uploadFile(
+        return BackupHttp.uploadFile(
             url = url,
             headers = headers(config) + ("Content-Type" to "application/zip"),
             file = file,
             secrets = secrets(config),
             onProgress = onProgress,
         )
-        if (response.code !in setOf(200, 201, 204)) throw IllegalStateException(response.errorText())
     }
 
     suspend fun download(
@@ -47,17 +67,57 @@ object WebDavTarget {
         maxBytes: Long,
         onProgress: (Long, Long) -> Unit,
     ) {
-        val response = BackupHttp.download(
-            url = config.url.trim(),
+        val configured = config.url.trim()
+        val resolved = fileUrl(configured)
+        var response = get(resolved, config, dest, maxBytes, onProgress)
+        // Same collection heuristic as upload: a 405 means "no file at this path".
+        if (response.code == 405 && resolved == configured) {
+            response = get(appendFileName(configured), config, dest, maxBytes, onProgress)
+        }
+        if (response.code == 404) throw IllegalStateException("云端还没有备份，请先上传一次")
+        if (response.code != 200) throw IllegalStateException(methodError(response))
+    }
+
+    private suspend fun get(
+        url: String,
+        config: WebDavConfig,
+        dest: File,
+        maxBytes: Long,
+        onProgress: (Long, Long) -> Unit,
+    ): BackupHttp.Response =
+        BackupHttp.download(
+            url = url,
             headers = headers(config),
             dest = dest,
             maxBytes = maxBytes,
             secrets = secrets(config),
             onProgress = onProgress,
         )
-        if (response.code == 404) throw IllegalStateException("云端还没有备份，请先上传一次")
-        if (response.code != 200) throw IllegalStateException(response.errorText())
+
+    /**
+     * The configured URL with [DEFAULT_FILE_NAME] appended when it clearly points at
+     * a collection (empty path or trailing slash). Ambiguous paths are left alone and
+     * resolved by the 405 retry in [upload]/[download].
+     */
+    internal fun fileUrl(rawUrl: String): String {
+        val url = rawUrl.trim()
+        val uri = runCatching { URI(url) }.getOrNull() ?: return url
+        val path = uri.rawPath.orEmpty()
+        return if (path.isEmpty() || path.endsWith("/")) appendFileName(url) else url
     }
+
+    private fun appendFileName(rawUrl: String): String =
+        rawUrl.trim().trimEnd('/') + "/" + DEFAULT_FILE_NAME
+
+    private fun methodError(response: BackupHttp.Response): String =
+        if (response.code == 405) {
+            "$METHOD_REJECTED_HINT（HTTP 405）"
+        } else {
+            response.errorText()
+        }
+
+    private const val METHOD_REJECTED_HINT =
+        "服务器不允许这个地址：它可能指向 WebDAV 目录而不是文件。请把「文件地址」填成完整的 zip 文件地址"
 
     /**
      * Every ancestor collection, shallowest first, excluding the origin itself.
