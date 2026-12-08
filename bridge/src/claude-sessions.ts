@@ -72,12 +72,31 @@ function textOf(content: unknown): string {
     .join("\n");
 }
 
+/**
+ * The agent harness occasionally persists its own continuation summary as a user
+ * turn. It is not something the user typed, and at 20k characters it would bury
+ * the real conversation, so it is neither a title nor a rendered message.
+ */
+const CONTINUATION = /^This session is being continued from a previous conversation/i;
+
+/** Removes harness-injected context so a title is the user's own words. */
+function cleanUserText(text: string): string {
+  return text
+    .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/gi, " ")
+    .replace(
+      /<(?:local-command-[a-z-]*|command-name|command-message|command-args|command-stdout)>[\s\S]*?<\/(?:local-command-[a-z-]*|command-name|command-message|command-args|command-stdout)>/gi,
+      " ",
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** First visible prompt, used as the drawer title. */
 function firstUserText(line: Record<string, unknown>): string {
   if (line.isMeta === true) return "";
   const message = line.message as Record<string, unknown> | undefined;
-  const text = textOf(message?.content).trim();
-  return text.replace(/\s+/g, " ");
+  const text = cleanUserText(textOf(message?.content));
+  return CONTINUATION.test(text) ? "" : text;
 }
 
 function titleOf(text: string, id: string): string {
@@ -200,6 +219,10 @@ export async function readClaudeSession(id: string, root = claudeProjectsRoot())
   const info = await stat(real);
   const messages: ClaudeMessage[] = [];
   const tools = new Map<string, ClaudeBlock>();
+  // The agent harness persists each content block of one API response as its own
+  // `assistant` line. They all carry the same `message.id`, so merging them keeps
+  // one Claude turn per reply instead of a header for every thinking/tool block.
+  const assistantTurns = new Map<string, ClaudeMessage>();
   let cwd = "";
   let title = "";
   let model: string | undefined;
@@ -247,11 +270,24 @@ export async function readClaudeSession(id: string, root = claudeProjectsRoot())
             }
           }
         }
-        if (blocks.length > 0) messages.push({ role: "assistant", ts, blocks });
+        if (blocks.length > 0) {
+          const messageId = typeof message.id === "string" ? message.id : "";
+          const turn = messageId ? assistantTurns.get(messageId) : undefined;
+          if (turn) {
+            turn.blocks.push(...blocks);
+          } else {
+            const turnMessage: ClaudeMessage = { role: "assistant", ts, blocks };
+            messages.push(turnMessage);
+            if (messageId) assistantTurns.set(messageId, turnMessage);
+          }
+        }
       } else if (entry.type === "user" && !entry.isMeta) {
         const content = message?.content;
         const blocks: ClaudeBlock[] = [];
-        if (Array.isArray(content)) {
+        if (typeof content === "string") {
+          const text = cleanUserText(content);
+          if (text && !CONTINUATION.test(text)) blocks.push({ kind: "text", text: clip(text) });
+        } else if (Array.isArray(content)) {
           for (const raw of content) {
             if (!raw || typeof raw !== "object") continue;
             const block = raw as Record<string, unknown>;

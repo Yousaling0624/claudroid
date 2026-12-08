@@ -150,7 +150,9 @@ daemon 只保存令牌的 SHA-256 哈希，并支持 `claudroid-bridge devices r
   `~/.claude/projects` 下的 CLI 记录（daemon 只读，不改写这些文件；`GET /v1/claude/sessions`
   与 `GET /v1/claude/sessions/<id>`）。选中一条即导入为远程会话，保留 CLI 会话 id，之后在
   会话列表里继续对话时用 `--resume` 接上同一段上下文。导入的是快照，之后主机 CLI 侧的新
-  内容不会自动回流。
+  内容不会自动回流。标题取首条真实用户消息（不是会话编号）；同一回复被 CLI 拆成多条
+  `assistant` 记录时会按 `message.id` 合并成一条，用户消息也会保留。再次导入同一会话会
+  更新原来的本地会话，不会在列表里新增副本。
 - **重连**：daemon 保留有界事件缓冲；网络恢复后 App 从最后的 `seq` 重放并收敛回合状态，
   重复/交叠的事件按 `seq` 去重。Quick Tunnel 下自动改用长轮询，聊天页顶部仍显示主机离线/
   重连提示。

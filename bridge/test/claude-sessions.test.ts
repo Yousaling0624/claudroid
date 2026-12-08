@@ -88,6 +88,112 @@ describe("claude session projection", () => {
     expect(detail.messages[2]!.blocks[0]).toMatchObject({ kind: "text", text: "修好了。" });
   });
 
+  it("keeps a plain-string user prompt and uses it as the title", async () => {
+    projectWith([
+      {
+        type: "user",
+        timestamp: "2026-12-08T07:00:00.000Z",
+        message: { role: "user", content: "回复不正常折叠，请修复" },
+      },
+      {
+        type: "assistant",
+        timestamp: "2026-12-08T07:00:01.000Z",
+        message: { role: "assistant", content: [{ type: "text", text: "收到。" }] },
+      },
+    ]);
+    const detail = await readClaudeSession(ID, root);
+    expect(detail.title).toBe("回复不正常折叠，请修复");
+    expect(detail.messages[0]).toMatchObject({
+      role: "user",
+      blocks: [{ kind: "text", text: "回复不正常折叠，请修复" }],
+    });
+  });
+
+  it("merges assistant blocks that share one message id into one turn", async () => {
+    projectWith([
+      {
+        type: "user",
+        message: { role: "user", content: "继续" },
+      },
+      {
+        type: "assistant",
+        message: {
+          id: "msg_shared",
+          role: "assistant",
+          content: [{ type: "thinking", thinking: "先想" }],
+        },
+      },
+      {
+        type: "assistant",
+        message: {
+          id: "msg_shared",
+          role: "assistant",
+          content: [{ type: "text", text: "开始处理。" }],
+        },
+      },
+      {
+        type: "assistant",
+        message: {
+          id: "msg_shared",
+          role: "assistant",
+          content: [{ type: "tool_use", id: "tool-9", name: "Read", input: { file_path: "/tmp/a" } }],
+        },
+      },
+      {
+        type: "user",
+        message: {
+          role: "user",
+          content: [{ type: "tool_result", tool_use_id: "tool-9", content: "file body" }],
+        },
+      },
+    ]);
+    const detail = await readClaudeSession(ID, root);
+    expect(detail.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    const assistant = detail.messages[1]!;
+    expect(assistant.blocks.map((b) => b.kind)).toEqual(["thinking", "text", "tool"]);
+    expect(assistant.blocks[2]).toMatchObject({ output: "file body", isError: false });
+  });
+
+  it("ignores meta image turns when choosing the title", async () => {
+    projectWith([
+      {
+        type: "user",
+        isMeta: true,
+        message: { role: "user", content: "[Image: original 1080x2344, displayed at 922x2000.]" },
+      },
+      {
+        type: "user",
+        message: { role: "user", content: "真正的问题" },
+      },
+    ]);
+    const detail = await readClaudeSession(ID, root);
+    expect(detail.title).toBe("真正的问题");
+    expect(detail.messages).toHaveLength(1);
+    expect(detail.messages[0]).toMatchObject({
+      role: "user",
+      blocks: [{ kind: "text", text: "真正的问题" }],
+    });
+  });
+
+  it("skips slash-command plumbing when choosing the title", async () => {
+    projectWith([
+      {
+        type: "user",
+        message: {
+          role: "user",
+          content: "<command-name>/clear</command-name>\n<command-message>clear</command-message>",
+        },
+      },
+      {
+        type: "user",
+        message: { role: "user", content: "真正的问题" },
+      },
+    ]);
+    const detail = await readClaudeSession(ID, root);
+    expect(detail.title).toBe("真正的问题");
+    expect(detail.messages).toHaveLength(1);
+  });
+
   it("rejects malformed and unknown ids without touching other files", async () => {
     projectWith(transcript);
     await expect(readClaudeSession("../../etc/passwd", root)).rejects.toMatchObject({ status: 400 });

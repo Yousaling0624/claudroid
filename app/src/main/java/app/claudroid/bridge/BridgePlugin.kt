@@ -1475,8 +1475,17 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             }
         }
         if (messages.isEmpty()) throw IllegalStateException("这个会话没有可导入的消息。")
+        // Importing the same CLI session again refreshes that session instead of
+        // adding another copy to the drawer: the (hostId, claudeSessionId) pair is
+        // the binding to the transcript on the host.
+        val existing = container.sessions.sessions.value.firstOrNull {
+            it.hostId == hostId && it.claudeSessionId == detail.id
+        }
+        val fallbackTitle = existing?.title?.takeIf { it.isNotBlank() } ?: "Claude 会话"
         val session = ChatSession(
-            title = detail.title.ifBlank { "Claude 会话" },
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            title = detail.title.ifBlank { fallbackTitle },
+            createdAt = existing?.createdAt ?: System.currentTimeMillis(),
             model = detail.model,
             hostId = hostId,
             remoteCwd = detail.cwd.ifBlank { null },
