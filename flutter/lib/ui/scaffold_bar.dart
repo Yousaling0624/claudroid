@@ -66,12 +66,18 @@ class ClaudroidBar extends StatefulWidget implements PreferredSizeWidget {
 /// horizon (`materials.md`, `liquid-glass.md`). The sigmas are the medium
 /// level's; [BlurSettings] scales them for the user's choice.
 const double _barBlurSigma = 32;
+const double _barMidBlurSigma = 20;
 const double _barEdgeBlurSigma = 10;
 const double _barEdgeFade = 24;
-const List<double> _barStrongBlurStops = [0, 0.30, 0.65];
-const List<double> _barSoftBlurStops = [0, 0.65, 1];
-const List<double> _barScrimStops = [0, 0.25, 0.60, 0.82, 1];
-const List<double> _barScrimAlphas = [0.78, 0.66, 0.50, 0.26, 0];
+// Three overlapping ramps: the strongest blur holds through the status bar,
+// the middle one keeps the title row frosted, and the light one carries past
+// the bar's foot. The earlier two-band ramp had already faded the strong blur
+// to near zero by the title, so the bar read as a tinted band rather than glass.
+const List<double> _barStrongBlurStops = [0, 0.45, 0.86];
+const List<double> _barMidBlurStops = [0, 0.62, 0.94];
+const List<double> _barSoftBlurStops = [0, 0.78, 1];
+const List<double> _barScrimStops = [0, 0.22, 0.58, 0.84, 1];
+const List<double> _barScrimAlphas = [0.80, 0.70, 0.56, 0.22, 0];
 
 class _ClaudroidBarState extends State<ClaudroidBar> {
   /// Flutter exposes no reduce-transparency signal; increased contrast is the
@@ -157,7 +163,7 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
           // keeps the title and icons readable. Both reach a little past the
           // bar's foot and fade there, so the material meets the page without
           // the hard line a clipped blur leaves.
-          _backdrop(page, blurScale),
+          _backdrop(scheme, blurScale),
           AnnotatedRegion<SystemUiOverlayStyle>(
             value: _overlayStyleOn(page),
             child: SafeArea(
@@ -253,10 +259,12 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
     );
   }
 
-  /// The bar's functional layer. Two blur bands and a scrim fade out below
-  /// the bar's foot, so scrolled content has no hard horizon where the
-  /// material stops. [blurScale] comes from the app-wide [BlurSettings].
-  Widget _backdrop(Color page, double blurScale) {
+  /// The bar's functional layer. Three blur bands, a top sheen and a scrim
+  /// fade out below the bar's foot, so scrolled content has no hard horizon
+  /// where the material stops. [blurScale] comes from the app-wide
+  /// [BlurSettings].
+  Widget _backdrop(ColorScheme scheme, double blurScale) {
+    final page = SurfaceLevel.page.colorOf(scheme);
     if (_opaque) {
       return Positioned.fill(
         child: IgnorePointer(child: ColoredBox(color: page)),
@@ -277,8 +285,29 @@ class _ClaudroidBarState extends State<ClaudroidBar> {
                 stops: _barStrongBlurStops,
               ),
               _blurBand(
+                sigma: _barMidBlurSigma * blurScale,
+                stops: _barMidBlurStops,
+              ),
+              _blurBand(
                 sigma: _barEdgeBlurSigma * blurScale,
                 stops: _barSoftBlurStops,
+              ),
+              // A faint top sheen: the page tint alone is the same paper as the
+              // body, so without a lifted highlight the material can still read
+              // as a flat band. SurfaceBright is the scheme's lightest surface
+              // in both modes, so this stays on the semantic palette.
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      scheme.surfaceBright.withValues(alpha: 0.24),
+                      scheme.surfaceBright.withValues(alpha: 0),
+                    ],
+                    stops: const [0, 0.5],
+                  ),
+                ),
               ),
               DecoratedBox(
                 decoration: BoxDecoration(

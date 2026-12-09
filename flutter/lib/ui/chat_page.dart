@@ -814,26 +814,52 @@ class _ChatPageState extends State<ChatPage> {
                           _chat.title.isEmpty ? '新对话' : _chat.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          // A step below the page-title size: the title often
+                          // carries a whole prompt or path, and 17/22 fits
+                          // noticeably more of it while the lighter subtitle
+                          // below keeps the hierarchy.
+                          style: AppTextStyle.headline
+                              .of(context)
+                              .copyWith(color: context.colorScheme.onSurface),
                         ),
                       ),
                       const SizedBox(width: 4),
                       GlyphIcon(
                         Glyphs.chevronDown,
-                        size: 16,
+                        size: 15,
                         color: context.colorScheme.onSurfaceVariant,
                       ),
                     ],
                   ),
                   if (statusLine.isNotEmpty)
-                    Text(
-                      statusLine,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.caption1
-                          .of(context)
-                          .copyWith(
-                            color: context.colorScheme.onSurfaceVariant,
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (remote) ...[
+                            GlyphIcon(
+                              AppGlyphs.plug,
+                              size: 11,
+                              color: context.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 3),
+                          ],
+                          Flexible(
+                            child: Text(
+                              statusLine,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.caption2
+                                  .of(context)
+                                  .copyWith(
+                                    color: context.colorScheme.onSurfaceVariant,
+                                    height: 1.25,
+                                  ),
+                            ),
                           ),
+                        ],
+                      ),
                     ),
                 ],
               ),
@@ -1826,28 +1852,32 @@ class _AssistantMessageState extends State<_AssistantMessage> {
                     widget.onRegenerate != null)
                   IconButton(
                     onPressed: widget.onRegenerate,
-                    icon: const GlyphIcon(AppGlyphs.refresh, size: 18),
+                    style: _messageActionStyle(scheme),
+                    icon: const GlyphIcon(AppGlyphs.refresh, size: 20),
                     tooltip: '重新回答',
                   ),
                 if (widget.showActions && copyText.isNotEmpty)
                   IconButton(
                     onPressed: widget.onCopy,
+                    style: _messageActionStyle(scheme),
                     icon: GlyphIcon(
                       widget.copied ? Glyphs.check : Glyphs.copy,
-                      size: 18,
+                      size: 20,
                     ),
                     tooltip: widget.copied ? '已复制' : '复制',
                   ),
                 if (widget.showActions && copyText.isNotEmpty)
                   IconButton(
                     onPressed: _share,
-                    icon: const GlyphIcon(AppGlyphs.share, size: 18),
+                    style: _messageActionStyle(scheme),
+                    icon: const GlyphIcon(AppGlyphs.share, size: 20),
                     tooltip: '分享',
                   ),
                 if (widget.showActions)
                   IconButton(
                     onPressed: widget.onFork,
-                    icon: const GlyphIcon(AppGlyphs.fork, size: 18),
+                    style: _messageActionStyle(scheme),
+                    icon: const GlyphIcon(AppGlyphs.fork, size: 20),
                     tooltip: '分出新对话',
                   ),
               ],
@@ -1887,6 +1917,15 @@ class _AssistantMessageState extends State<_AssistantMessage> {
     return const SizedBox.shrink();
   }
 }
+
+/// The per-answer action keys are icon-only, so they need a little more
+/// presence than the default secondary icon colour to read as tappable against
+/// the paper. Still a secondary role, not body text.
+ButtonStyle _messageActionStyle(ColorScheme scheme) => ButtonStyle(
+  foregroundColor: WidgetStatePropertyAll(
+    scheme.onSurface.withValues(alpha: 0.82),
+  ),
+);
 
 class _ThinkingPill extends StatelessWidget {
   const _ThinkingPill({
@@ -2211,7 +2250,7 @@ class _WorkDisclosure extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(top: 2, bottom: 12),
       decoration: BoxDecoration(
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.7)),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.9)),
         borderRadius: AppRadius.md,
       ),
       clipBehavior: Clip.antiAlias,
@@ -2226,7 +2265,7 @@ class _WorkDisclosure extends StatelessWidget {
                 children: [
                   GlyphIcon(
                     AppGlyphs.sparkle,
-                    size: 15,
+                    size: 16,
                     color: errorCount > 0
                         ? scheme.error
                         : scheme.onSurfaceVariant,
@@ -2235,7 +2274,7 @@ class _WorkDisclosure extends StatelessWidget {
                   Expanded(
                     child: Text(
                       workLabel(thinkingCount, toolCount, errorCount),
-                      style: AppTextStyle.caption1
+                      style: AppTextStyle.footnote
                           .of(context)
                           .copyWith(
                             color: errorCount > 0
@@ -2244,7 +2283,7 @@ class _WorkDisclosure extends StatelessWidget {
                           ),
                     ),
                   ),
-                  FoldChevron(open: open),
+                  FoldChevron(open: open, size: 16),
                 ],
               ),
             ),

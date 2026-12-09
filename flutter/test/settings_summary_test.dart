@@ -28,6 +28,22 @@ void main() {
         '自定义 · CLI 默认',
       );
     });
+
+    test('keeps the distinctive model segment and shortens the rest', () {
+      final settings = AppSettings({
+        'model': 'nvidia/nvidia/nemotron-3.5-lightning-30b-a3b',
+      });
+      expect(
+        settingsProviderSummary(settings, const [], null),
+        '自定义 · nemotron-3.5-lightn…',
+      );
+    });
+
+    test('short model ids are left alone', () {
+      expect(compactModelLabel('claude-sonnet-5-5'), 'claude-sonnet-5-5');
+      expect(compactModelLabel('openai/gpt-4o-mini'), 'gpt-4o-mini');
+      expect(compactModelLabel(''), '');
+    });
   });
 
   group('engine summary', () {

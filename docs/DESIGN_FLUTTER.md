@@ -62,7 +62,7 @@ const kSeedColor = Color(0xFFD97757); // 与 ui/theme/Theme.kt 的 orange 同值
 | 角色 | 值 | 用途 |
 | --- | --- | --- |
 | `surface` / `surfaceContainer` | `#F8F4ED` | 页面背景 |
-| `surfaceBright` | `#FBF9F4` | 卡片 |
+| `surfaceBright` | `#FFFCF6` | 卡片（比页面高一级，配合更实的发丝边） |
 | `surfaceContainerLowest` | `#FFFDF9` | 最亮层 |
 | `surfaceContainerHigh` | `#F0EAE0` | 用户气泡、次级填充、搜索框 |
 | `surfaceContainerHighest` | `#E8E0D2` | 按下态、内嵌块 |
@@ -99,9 +99,10 @@ const kSeedColor = Color(0xFFD97757); // 与 ui/theme/Theme.kt 的 orange 同值
 
 - `PrismApp(liquidGlass: LiquidGlassQuality.standard)`：液态玻璃统一在这个层级开，
   组件侧不单独配。**顶栏背板是渐进磨砂的软滚动边缘**（整条 bar 含状态栏覆盖）：
-  两层 `BackdropFilter` 高斯模糊叠加，状态栏处 sigma 32 最强，到标题行减弱为约
-  20，再以 sigma 10 的轻模糊越过 bar 底边；页面色遮罩随高度渐弱（顶部约 78%，
-  标题行约 55%，栏底以下淡出）。滚动内容从标题下方透出模糊色块，而不是清晰文字；
+  三层 `BackdropFilter` 高斯模糊叠加，状态栏处 sigma 32 最强，标题行约 20，再以
+  sigma 10 的轻模糊越过 bar 底边；页面色遮罩随高度渐弱（顶部约 80%，标题行约 56%，
+  栏底以下淡出），最上方再加一层 `surfaceBright` 微光，避免同色纸面读起来是平的一条。
+  滚动内容从标题下方透出模糊色块，而不是清晰文字；
   模糊与遮罩一起越过 bar 底边约 24dp 后归零（Apple 的 soft scroll edge effect），
   不出现硬边。**内层 `Stack` 必须 `clipBehavior: Clip.none`**，否则越界淡出带会被
   裁掉、栏底重新变成硬边。**模糊的渐变遮罩必须画进 `BackdropFilter` 自己的图层**
@@ -131,7 +132,9 @@ const kSeedColor = Color(0xFFD97757); // 与 ui/theme/Theme.kt 的 orange 同值
   | 对话框动作 | `AlertDialog` actions | 末位自动填色 |
 
 - 弹层（菜单、对话框）用 prism_ui 自带的转场与玻璃模糊；左侧抽屉是
-  `showLeftSideSheet` 的 `PopupRoute`，复用 `SideSheet` 与 `SheetCoverRouteMixin`。
+  `showLeftSideSheet` 的 `PopupRoute`，复用 `SideSheet` 与 `SheetCoverRouteMixin`，
+  面板内容再包一层 `LiquidGlass`：半透明页面色 tint、30 强度的模糊、右缘轻微阴影，
+  背后聊天内容以柔和的色块透出，而不是被不透明纸面盖住；高对比度退回不透明页面色。
   对话框统一走 `dialog_motion.dart` 的 `showClaudroidDialog`：280ms 从 +10dp 上浮到 0、
   0.96→1 微缩放并玻璃淡入，退出 180ms；prism 的玻璃遮罩与 `AlertDialog` 表面不变。
   **不要手写** `AnimatedOpacity` / `BackdropFilter` —— 唯一例外是 `ClaudroidBar` 的
@@ -200,11 +203,14 @@ FlClash 的观感来自这些统一的行高。
 ### 首页
 
 - 问候语衬线、副标题无衬线；问候语左侧的有机光晕（`organic_halo.dart`）做 5.6s 呼吸与
-  42s 缓慢旋转，主色约 13% 透明度，减少动效时固定形状且不旋转。
+  42s 缓慢旋转，主色约 13% 透明度，减少动效时固定形状且不旋转。光晕下方再垫一层很淡的
+  主色径向微光（约 7%，向外完全淡出），让圆斑像有光源，而不是一枚贴纸。
 - 最近一条有内容的会话显示为「继续上次对话」卡（标题、预览、相对时间、chevron），
   没有会话时不占位；时间格式由 `time_format.dart` 的 `sessionTimeLabel` 统一生成。
-- AI 建议加载中用 `SkeletonPill`（自带呼吸并尊重减少动效），chip 高度 40dp；没有建议就
-  整条隐藏，不伪造。
+- AI 建议是 composer 上方的一排 40dp 胶囊（`surfaceContainerHigh` 填充），贴着输入区，
+  用来填补首页下半部的空白；建议没回来之前整条不占高度，也不放骨架占位——单枚窄骨架
+  胶囊看起来像坏掉的输入框。没有建议就整条隐藏，不伪造。首页英雄区只保留光晕、问候和
+  「继续上次对话」，不再塞建议。
 - 输入胶囊与聊天页共用 `composer.dart`，下方脚注由 `permissionFootnote` 生成 ——
   `BYPASS` 时写明「命令会直接执行」。
 
@@ -242,8 +248,11 @@ FlClash 的观感来自这些统一的行高。
   错误条用 `errorContainer` 淡底 + `error` 描边。
 - 顶栏只保留模型键与新对话键，不再放搜索键；会话内搜索（`chat_search.dart`）从标题菜单的
   「搜索当前对话 / 退出搜索」进入：只保留命中正文/错误的消息并显示匹配数，搜索时暂停
-  自动跟随与回到底部。顶栏菜单的「复制整段对话」用
-  `conversation_export.dart` 导出纯文本（剥掉尾部 `Sources:` 与附件引用，跳过思考/工具）。
+  自动跟随与回到底部。标题本身用 `AppTextStyle.headline`（17/22），第二行的远程/运行
+  状态用 `caption2`（11/13、行高 1.25），远程时行首加 `AppGlyphs.plug`；两行只隔 1dp
+  并整体垂直居中，这样长标题能多显示一截，主机信息也不会挤掉标题。顶栏菜单的
+  「复制整段对话」用 `conversation_export.dart` 导出纯文本（剥掉尾部 `Sources:` 与附件引用，
+  跳过思考/工具）。
 - 每条回答结束后的动作行**只用图标键**，不显示文字：重新回答（仅最后一条）、复制（复制后
   变勾）、分享（`AppGlyphs.share`，见下）、分出新对话（`AppGlyphs.fork`，调 `chat.fork`）。
   tooltip 负责解释图标。分享键先弹出「分享文字 / 分享图片」：
@@ -276,7 +285,10 @@ FlClash 的观感来自这些统一的行高。
   `SettingsEntryRow(glyph, title, value, tone, pageBuilder)`，左侧 42dp 圆形图标徽章，
   右侧放一行实时值（服务商 · 模型、引擎版本/进度、开关数、主题、自动更新/轮数、
   版本/发布状态）与 chevron；值在一行内放得下时贴行尾，放不下时移到标题下方占两行，
-  不截成难以辨认的短片段。不写解释性副标题。行 → 页仍用 `OpenContainer`
+  不截成难以辨认的短片段。「服务与模型」行是例外：模型名只取 id 的最后一段并在 20 字符
+  处省略（`compactModelLabel`），行值固定一行，完整 id 在服务与模型页的「默认模型」里
+  查看 —— 否则 `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b` 会在根页孤零零换出
+  `30b-a3b` 这样的一行。不写解释性副标题。行 → 页仍用 `OpenContainer`
   做展开转场。
 - 根页顶栏标题居中、字号放大到 `AppTextStyle.headline`（`ClaudroidBar.centerTitle`），
   与分组卡片一起构成参考稿的层级。二级页也复用同一个居中标题，标题始终固定在顶栏。
@@ -286,7 +298,8 @@ FlClash 的观感来自这些统一的行高。
   原来的 footer 文案就是这段说明，不再落在卡片之后。`SettingsNote` 放进 `items` 时会被
   抬到卡片下方，作为分区级提示，不混进设置行。
 - 分区卡片由 `SettingsCard` 统一画出：`surfaceBright` 填充、约 20 圆角、`outlineVariant`
-  低透明度描边；行由 `SettingsRow`（内部 `ListRow`）组成，左右内边距 16、最小高度 58，
+  约 0.7 的描边（卡片色与页面只差一级，描边太淡会让分组失去边界）；行由 `SettingsRow`
+  （内部 `ListRow`）组成，左右内边距 16、最小高度 58，
   行标题 `body` 17 `onSurface`，行尾值 `subheadline` 15 `onSurfaceVariant`。发丝分隔线
   左右各内缩 16、用更淡的 `outlineVariant`。只有说明、没有设置行时不画空卡片。
 - 选择类设置用 `PopupAnchor` 弹出 `PopupMenu`，**行尾只显示当前值**，不写解释性副标题
@@ -385,6 +398,11 @@ FlClash 的观感来自这些统一的行高。
 - 左侧抽屉用 `left_side_sheet.dart`：宽 `屏宽 * 0.88` 夹在 300–560dp，300ms 从
   `Offset(-1, 0)` 滑入、200ms 滑出；barrier 点击、返回键与抽屉内按钮均可关闭。
   prism_ui 的 `showModalSideSheet` 写死右缘锚点，不能用于左上角菜单。v1 不做拖拽关闭。
+  面板不是一个不透明的 `Surface`：`SideSheet` 的背景透明，内容包在 `LiquidGlass` 里，
+  页面色 tint 浅色 86% / 深色 90%、模糊 30，右缘用一层柔和阴影和 1dp 发丝线收边；
+  品牌行下方再加一段很淡的 `surfaceBright` 渐变作为顶部微光，避免顶栏标题透到抽屉标题
+  后面。tint 低于 80% 时，聊天正文会以可读的鬼影透出来，看起来像渲染错误；高对比度时
+  退回不透明页面色。
 
 ## 6. 图标
 

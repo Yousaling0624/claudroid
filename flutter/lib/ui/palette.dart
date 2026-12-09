@@ -14,7 +14,10 @@ const kSeedColor = Color(0xFFD97757);
 // rosy peach once prism_ui lifts their chroma; the seed still drives primary,
 // containers and the liquid-glass tints.
 const _paperLight = Color(0xFFF8F4ED);
-const _paperBrightLight = Color(0xFFFBF9F4);
+// Cards sit on the page and need a visible step: the old `#FBF9F4` was only a
+// few RGB points from the paper and read as the same flat surface, especially
+// with the glass chrome above it.
+const _paperBrightLight = Color(0xFFFFFCF6);
 const _paperLowestLight = Color(0xFFFFFDF9);
 const _paperHighLight = Color(0xFFF0EAE0);
 const _paperHighestLight = Color(0xFFE8E0D2);

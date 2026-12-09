@@ -154,12 +154,16 @@ class SettingsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final radius = BorderRadius.circular(AppCorner.lg);
-    final divider = scheme.outlineVariant.withValues(alpha: 0.6);
+    final divider = scheme.outlineVariant.withValues(alpha: 0.7);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surfaceBright,
         borderRadius: radius,
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+        // The card fill is only a small step above the paper; without a
+        // visible hairline the grouped list loses its edge.
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.72),
+        ),
       ),
       child: ClipRRect(
         borderRadius: radius,
@@ -324,7 +328,7 @@ class SettingsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     final radius = BorderRadius.circular(22);
-    final divider = scheme.outlineVariant.withValues(alpha: 0.55);
+    final divider = scheme.outlineVariant.withValues(alpha: 0.68);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: kPageInset),
       child: Column(
@@ -344,7 +348,7 @@ class SettingsGroup extends StatelessWidget {
               color: scheme.surfaceBright,
               borderRadius: radius,
               border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.6),
+                color: scheme.outlineVariant.withValues(alpha: 0.75),
               ),
             ),
             child: ClipRRect(
@@ -386,6 +390,7 @@ class SettingsEntryRow extends StatelessWidget {
     required this.title,
     this.value,
     this.tone = SettingsTone.clay,
+    this.valueMaxLines = 2,
     this.pageBuilder,
     this.onTap,
   }) : assert(pageBuilder != null || onTap != null);
@@ -395,6 +400,11 @@ class SettingsEntryRow extends StatelessWidget {
 
   /// One-line live status on the trailing side; long values move below.
   final String? value;
+
+  /// How many lines the below-title value may use. The service row passes 1:
+  /// its model id is already shortened for the hub, and the full id lives on
+  /// the service page, so wrapping there would only strand a tail.
+  final int valueMaxLines;
   final SettingsTone tone;
   final WidgetBuilder? pageBuilder;
   final VoidCallback? onTap;
@@ -434,7 +444,7 @@ class SettingsEntryRow extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       value,
-                      maxLines: 2,
+                      maxLines: valueMaxLines,
                       overflow: TextOverflow.ellipsis,
                       style: valueStyle,
                     ),
@@ -780,9 +790,9 @@ class SettingsNote extends StatelessWidget {
       child: Text(
         text,
         style: AppTextStyle.footnote.of(context).copyWith(
-              color: isError ? scheme.error : scheme.onSurfaceVariant,
-              height: 1.45,
-            ),
+          color: isError ? scheme.error : scheme.onSurfaceVariant,
+          height: 1.45,
+        ),
       ),
     );
   }

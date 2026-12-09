@@ -131,8 +131,10 @@ class _SessionDrawerState extends State<SessionDrawer> {
     final count =
         groups.fold<int>(0, (sum, group) => sum + group.sessions.length);
 
-    return Surface(
-      color: SurfaceLevel.page.colorOf(scheme),
+    // The sheet's own material is the frosted pane in `left_side_sheet.dart`;
+    // painting the page colour here would cover it and turn the drawer back
+    // into opaque paper.
+    return Surface.transparent(
       child: Padding(
         padding: EdgeInsets.only(top: safe.top),
         child: Column(

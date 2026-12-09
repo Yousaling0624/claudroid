@@ -103,7 +103,6 @@ class _HomePageState extends State<HomePage> {
   final GlobalKey<ChatComposerState> _composerKey = GlobalKey<ChatComposerState>();
 
   List<String> _suggestions = const [];
-  bool _loadingSuggestions = true;
   bool _sending = false;
   int _suggestionGeneration = 0;
 
@@ -203,21 +202,19 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadSuggestions() async {
     final generation = ++_suggestionGeneration;
-    setState(() {
-      _loadingSuggestions = true;
-      _suggestions = const [];
-    });
+    // Clear the previous set so a new chat never shows prompts written for the
+    // conversation that just closed. There is no loading placeholder: a lone
+    // skeleton pill at the composer reads as a broken field, so the strip is
+    // simply absent until real suggestions land.
+    if (_suggestions.isNotEmpty && mounted) {
+      setState(() => _suggestions = const []);
+    }
     try {
       final items = await widget.bridge.suggestions(count: 3);
       if (!mounted || generation != _suggestionGeneration) return;
-      setState(() {
-        _suggestions = items;
-        _loadingSuggestions = false;
-      });
+      setState(() => _suggestions = items);
     } catch (_) {
       // Suggestions are decorative; a failed generation hides the strip.
-      if (!mounted || generation != _suggestionGeneration) return;
-      setState(() => _loadingSuggestions = false);
     }
   }
 
@@ -476,8 +473,9 @@ class _HomePageState extends State<HomePage> {
                     // the composer; shrink the hero so the continue card is not
                     // cut.
                     final compact = constraints.maxHeight < 300;
-                    // With the suggestion strip on screen the hero gets ~150dp,
-                    // which only fits without the halo.
+                    // In a short landscape window the hero can shrink to
+                    // ~150dp; below that only the greeting fits, without the
+                    // halo or the continue card.
                     final tight = constraints.maxHeight < 180;
                     final recent = _recentSession;
                     return ContentWidth(
@@ -577,16 +575,24 @@ class _HomePageState extends State<HomePage> {
                             widget.onOpenSettings(SettingsDestination.engine),
                       ),
                     ),
+                    // Prompt starters sit in the composer block, filling the
+                    // band above it instead of leaving a hole between the
+                    // continue card and the input. They stay out of the hero:
+                    // a greeting plus a wall of chips reads as a menu.
                     AnimatedFold(
-                      open: !_paletteOpen &&
-                          (_loadingSuggestions || _suggestions.isNotEmpty),
-                      child: _SuggestionStrip(
-                        loading: _loadingSuggestions,
-                        items: _suggestions,
-                        onSelect: (text) {
-                          _input.text = text;
-                          _inputFocus.requestFocus();
-                        },
+                      open: !_paletteOpen && _suggestions.isNotEmpty,
+                      slide: 6,
+                      child: ContentWidth(
+                        maxWidth: kHomeContentWidth,
+                        heightFactor: 1,
+                        alignment: Alignment.center,
+                        child: _SuggestionStrip(
+                          items: _suggestions,
+                          onSelect: (text) {
+                            _input.text = text;
+                            _inputFocus.requestFocus();
+                          },
+                        ),
                       ),
                     ),
                     AnimatedFold(
@@ -662,49 +668,60 @@ class _RecentSessionCard extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
-        child: Card(
-          onPressed: onPressed,
-          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-          child: Row(
-            children: [
-              GlyphIcon(AppGlyphs.sparkle, size: 18, color: scheme.primary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      session.title.isEmpty ? '上次对话' : session.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.listTitleStyle,
-                    ),
-                    if (preview.isNotEmpty)
+        // The card fill is only one step above the paper; without a hairline
+        // it disappears into the page in dark mode. The foreground decoration
+        // draws over the card's own fill instead of being covered by it.
+        child: Container(
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppCorner.md),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.55),
+            ),
+          ),
+          child: Card(
+            onPressed: onPressed,
+            padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+            child: Row(
+              children: [
+                GlyphIcon(AppGlyphs.sparkle, size: 18, color: scheme.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        preview,
+                        session.title.isEmpty ? '上次对话' : session.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.caption1.of(context).copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                        style: context.listTitleStyle,
                       ),
-                  ],
+                      if (preview.isNotEmpty)
+                        Text(
+                          preview,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.caption1.of(context).copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                sessionTimeLabel(session.updatedAt),
-                style: AppTextStyle.caption2.of(context).copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-              ),
-              const SizedBox(width: 2),
-              GlyphIcon(
-                Glyphs.chevronForward,
-                size: 15,
-                color: scheme.onSurfaceVariant,
-              ),
-            ],
+                const SizedBox(width: 8),
+                Text(
+                  sessionTimeLabel(session.updatedAt),
+                  style: AppTextStyle.caption2.of(context).copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(width: 2),
+                GlyphIcon(
+                  Glyphs.chevronForward,
+                  size: 15,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -725,7 +742,30 @@ class _Halo extends StatelessWidget {
       height: size,
       child: Stack(
         alignment: Alignment.center,
+        // The glow reaches past the halo's bounds; clipping it would restore
+        // the hard edge the halo exists to avoid.
+        clipBehavior: Clip.none,
         children: [
+          // A wide, very faint clay wash under the halo. The blob alone is a
+          // flat sticker; the wash gives the hero a light source and lifts it
+          // off the paper without raising the accent's coverage.
+          Positioned(
+            width: size * 2.1,
+            height: size * 2.1,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      color.withValues(alpha: 0.07),
+                      color.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
           OrganicHalo(
             size: size,
             color: color.withValues(alpha: 0.13),
@@ -738,13 +778,8 @@ class _Halo extends StatelessWidget {
 }
 
 class _SuggestionStrip extends StatelessWidget {
-  const _SuggestionStrip({
-    required this.loading,
-    required this.items,
-    required this.onSelect,
-  });
+  const _SuggestionStrip({required this.items, required this.onSelect});
 
-  final bool loading;
   final List<String> items;
   final ValueChanged<String> onSelect;
 
@@ -752,75 +787,46 @@ class _SuggestionStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
     return SizedBox(
-      height: 52,
-      child: PageTransitionSwitcher(
-        // The skeleton hands off to the chips instead of being replaced on a
-        // single frame; 220 ms is the fade-through rhythm used by the rest of
-        // the surfaces.
-        duration: context.motionDuration(const Duration(milliseconds: 220)),
-        transitionBuilder: (child, primaryAnimation, secondaryAnimation) =>
-            FadeThroughTransition(
-              animation: primaryAnimation,
-              secondaryAnimation: secondaryAnimation,
-              child: child,
-            ),
-        // Fill the strip. The default centered Stack gives each entry loose
-        // width, which would shrink the horizontal list to its content and
-        // move the leading padding inward.
-        layoutBuilder: (entries) => Stack(
-          alignment: AlignmentDirectional.topStart,
+      height: 50,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(kPageInset, 2, kPageInset, 8),
+        child: Row(
           children: [
-            for (final entry in entries) Positioned.fill(child: entry),
-          ],
-        ),
-        child: KeyedSubtree(
-          key: ValueKey(loading),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(kPageInset, 2, kPageInset, 8),
-            child: Row(
-              children: [
-                if (loading)
-                  for (final width in const [120.0, 100.0, 110.0])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: SkeletonPill(width: width, height: 40),
-                    )
-                else
-                  for (final text in items)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Semantics(
-                        button: true,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => onSelect(text),
-                          child: Container(
-                            height: 40,
-                            padding: const EdgeInsets.symmetric(horizontal: 13),
-                            decoration: BoxDecoration(
-                              color: scheme.surfaceContainerLow,
-                              borderRadius: AppRadius.full,
-                              border: Border.all(color: scheme.outlineVariant),
-                            ),
-                            child: Center(
-                              child: Text(
-                                text,
-                                maxLines: 1,
-                                style: AppTextStyle.caption1
-                                    .of(context)
-                                    .copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                              ),
-                            ),
-                          ),
+            for (final text in items)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Semantics(
+                  button: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelect(text),
+                    child: Container(
+                      height: 40,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        // One step darker than the page, so the chip reads as
+                        // a control on the warm paper without a boxy border.
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: AppRadius.full,
+                        border: Border.all(
+                          color: scheme.outlineVariant.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          text,
+                          maxLines: 1,
+                          style: AppTextStyle.caption1
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
                         ),
                       ),
                     ),
-              ],
-            ),
-          ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
@@ -1057,21 +1063,23 @@ class _RemoteBarBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
+    // The bar only has room for a short badge; long machine names used to
+    // truncate to an unreadable "PC-20260824HJ…". The host's full name is in
+    // the greeting and the pill above the composer, so the bar just states
+    // that this page will execute remotely.
+    final label = host.displayName.length <= 10 ? host.displayName : '远程执行';
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         GlyphIcon(AppGlyphs.plug, size: 14, color: scheme.primary),
         const SizedBox(width: 5),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 96),
-          child: Text(
-            host.displayName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyle.caption1.of(context).copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-          ),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyle.caption1.of(context).copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
         ),
       ],
     );

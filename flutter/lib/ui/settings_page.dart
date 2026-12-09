@@ -138,9 +138,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
           const SettingsNote(
-            text: '会话历史只显示这台主机；切回「本机」后才显示手机上的会话。'
-                '远程执行使用主机自己的 Claude 登录、模型和权限设置，'
-                '下面的本机服务与引擎配置不会发送到主机。',
+            text: '会话历史跟随这台主机；远程执行使用主机自己的 Claude 登录、'
+                '模型和权限，本机服务与引擎配置不会发送到主机。',
           ),
         ],
         SettingsGroup(
@@ -152,6 +151,7 @@ class _SettingsPageState extends State<SettingsPage> {
               glyph: AppGlyphs.key,
               title: '服务与模型',
               value: _controller.providerSummary,
+              valueMaxLines: 1,
               tone: SettingsTone.clay,
               pageBuilder: (_) => ServiceModelsPage(controller: _controller),
             ),

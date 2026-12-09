@@ -401,12 +401,18 @@ class ChatComposerState extends State<ChatComposer> {
     final scheme = context.colorScheme;
     final matches = _slashOpen ? _slashMatches : const <SlashAction>[];
     final active = widget.running || (_hasContent && !widget.busy);
+    // An empty composer is a disabled control, so it recedes: a neutral fill
+    // and a muted glyph. As soon as there is something to send the same key
+    // becomes the clay primary fill with an onPrimary arrow, which is the only
+    // state that should read as an action.
     final buttonStyle = ButtonStyle(
       backgroundColor: WidgetStatePropertyAll(
-        active ? scheme.primary : scheme.surfaceContainerHighest,
+        active ? scheme.primary : scheme.surfaceContainerHigh,
       ),
       foregroundColor: WidgetStatePropertyAll(
-        active ? scheme.onPrimary : scheme.onSurfaceVariant,
+        active
+            ? scheme.onPrimary
+            : scheme.onSurfaceVariant.withValues(alpha: 0.5),
       ),
     );
 
@@ -643,6 +649,15 @@ class _GlassComposerSurface extends StatelessWidget {
     return LiquidGlass(
       style: LiquidGlassStyle.regular(context.colorScheme),
       borderRadius: AppRadius.lg,
+      // A soft drop shadow lifts the capsule off the paper; the glass rim
+      // alone reads flat at this size, especially in light mode.
+      shadows: [
+        BoxShadow(
+          color: context.colorScheme.shadow.withValues(alpha: 0.1),
+          blurRadius: 18,
+          offset: const Offset(0, 6),
+        ),
+      ],
       child: child,
     );
   }

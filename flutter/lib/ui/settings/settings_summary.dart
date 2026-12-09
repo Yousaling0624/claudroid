@@ -3,6 +3,21 @@ import '../../models/models.dart';
 import '../../models/remote.dart';
 import 'settings_labels.dart';
 
+/// The model part of the hub's provider status.
+///
+/// A fully qualified id such as `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`
+/// is wider than the hub row; left to wrap it strands a short tail like
+/// `30b-a3b` on a line of its own. The hub only needs a recognisable name, so
+/// keep the last path segment and ellipsize it. The service page still shows
+/// the full id in its model field.
+String compactModelLabel(String model, {int maxLength = 20}) {
+  if (model.isEmpty) return model;
+  final slash = model.lastIndexOf('/');
+  final segment = slash >= 0 ? model.substring(slash + 1) : model;
+  if (segment.length <= maxLength) return segment;
+  return '${segment.substring(0, maxLength - 1)}…';
+}
+
 /// One-line status for the "服务与模型" row.
 String settingsProviderSummary(
   AppSettings settings,
@@ -17,7 +32,7 @@ String settingsProviderSummary(
     }
   }
   final model = settings.str('model');
-  return '$provider · ${model.isEmpty ? 'CLI 默认' : model}';
+  return '$provider · ${model.isEmpty ? 'CLI 默认' : compactModelLabel(model)}';
 }
 
 /// One-line status for the "Claude Code 引擎" row.
