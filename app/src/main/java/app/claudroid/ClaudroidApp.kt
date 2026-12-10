@@ -6,7 +6,6 @@ import app.claudroid.backup.AutoBackupScheduler
 import app.claudroid.backup.BackupArchive
 import app.claudroid.backup.BackupManager
 import app.claudroid.backup.BackupStore
-import app.claudroid.bridge.BridgePlugin
 import app.claudroid.core.Paths
 import app.claudroid.core.WorkspaceStore
 import app.claudroid.data.SettingsRepository
@@ -32,9 +31,6 @@ class ClaudroidApp : Application() {
         // Auto-backup scheduling is synced from MainActivity, not here: a JobService
         // cold start also runs Application.onCreate, and rescheduling there could
         // replace the job the system just started.
-        // The Flutter UI is the only frontend: prewarm its engine and register the
-        // platform channels once, so Activity recreation never rebuilds the bridge.
-        BridgePlugin.prewarm(this)
         container.engine.startNetworkMonitoring()
         container.scope.launch {
             container.engine.bootstrap()

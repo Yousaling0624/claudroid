@@ -48,4 +48,19 @@ class ToolPresentationTest {
         assertEquals(ToolVisual.TERMINAL, ToolPresentation.visual("BASH"))
         assertEquals(ToolVisual.GLOBE, ToolPresentation.visual("webFETCH"))
     }
+
+    @Test
+    fun `tool call label includes errors only when present`() {
+        assertEquals("工具调用 3", toolCallLabel(count = 3, errorCount = 0))
+        assertEquals("工具调用 3 · 2 个错误", toolCallLabel(count = 3, errorCount = 2))
+    }
+
+    @Test
+    fun `work label joins thinking and tool counts`() {
+        assertEquals("思考过程 4 段 · 工具调用 2", workLabel(4, 2, 0))
+        assertEquals("思考过程 4 段 · 工具调用 2 · 1 个错误", workLabel(4, 2, 1))
+        assertEquals("思考过程 4 段", workLabel(4, 0, 0))
+        assertEquals("工具调用 2", workLabel(0, 2, 0))
+        assertEquals("", workLabel(0, 0, 0))
+    }
 }
