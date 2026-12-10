@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -59,16 +60,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -248,6 +246,13 @@ fun SettingsOptionRow(
         animationSpec = tween(if (reduceMotion) 0 else Motion.FAST, easing = Motion.EaseChrome),
         label = "option-bg",
     )
+    // The radio check is the only selected marker; fade/scale it instead of swapping
+    // the icon in, so a tap does not read as a flash while the list is still settling.
+    val check by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(if (reduceMotion) 0 else Motion.FAST, easing = Motion.EaseChrome),
+        label = "option-check",
+    )
     Row(
         modifier
             .fillMaxWidth()
@@ -284,12 +289,18 @@ fun SettingsOptionRow(
                 .border(1.dp, if (selected) colors.ink else colors.sand, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (selected) {
+            if (check > 0.01f) {
                 Icon(
                     AppIcons.Check,
                     contentDescription = "已选择",
                     tint = colors.paper,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier
+                        .size(13.dp)
+                        .graphicsLayer {
+                            alpha = check
+                            scaleX = 0.6f + 0.4f * check
+                            scaleY = 0.6f + 0.4f * check
+                        },
                 )
             }
         }
@@ -358,7 +369,6 @@ fun SettingsGlassDialog(
                 .glass(
                     state = frostedState,
                     shape = Radii.xlShape,
-                    tint = colors.paper.copy(alpha = 0.12f),
                 )
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(24.dp),
@@ -398,9 +408,6 @@ private val PickerDragLimit = 220.dp
 private val PickerDragDismissDistance = 72.dp
 private val PickerDragDismissVelocity = 900.dp
 
-/** Frosted body opacity for the picker only; every other glass surface keeps the preset. */
-private const val PickerGlassAlpha = 0.55f
-
 /**
  * The settings picker: an anchored liquid-glass list that unfolds out of the value
  * button that opened it.
@@ -413,10 +420,12 @@ private const val PickerGlassAlpha = 0.55f
  * The panel is sized once from the longest option title (never narrower than the value
  * button and never wider than its row), then laid out over the button: right edges
  * aligned, top edge covering the button, flipping to a bottom-edge cover when the list
- * would run off-screen. The opening morph is pure graphicsLayer work. A round bubble
- * forms at the button, stretches toward the panel while a button-sized droplet splits
- * away and flows into it, and a second spring squares off the corners. The LazyColumn
- * is never re-laid out per frame, and closing runs the geometry back into the button.
+ * would run off-screen. The opening morph is pure graphicsLayer work. The platter
+ * starts as the button itself — same width, height and corner radius — stretches into
+ * the panel while a second spring squares off the corners, and closing runs the same
+ * geometry back into the button. Because the start silhouette is the measured button,
+ * the animation adapts to the value's length instead of using a fixed bubble. The
+ * LazyColumn is never re-laid out per frame.
  *
  * Once open, the panel can be pulled down to dismiss. The pull follows the finger with
  * rubber-band damping, stretches/squashes the glass and grows its corners; the list
@@ -660,27 +669,17 @@ fun GlassOptionSheet(
             PickerRect(it.left, it.top + topInsetPx, it.width, it.height)
         }
         val cardRadiusPx = with(density) { Radii.menu.toPx() }
-        val blendPx = with(density) { 28.dp.toPx() }
-        val rimDepthPx = with(density) { 8.dp.toPx() }
+        // The value button uses Radii.sm; starting the platter from the same radius is
+        // what makes the first frame read as the button itself, not a new bubble.
+        val anchorRadiusPx = with(density) { Radii.sm.toPx() }
         val contentBlurPx = with(density) { Motion.PICKER_CONTENT_BLUR.dp.toPx() }
-        // The platter underlay is the paper body behind the glass. The split droplet is
-        // drawn above the glass (see below), so it needs its own, stronger colours:
-        // paper-on-paper would vanish on the warm page in light mode.
+        // The platter underlay is the paper body behind the glass; it fades out as the
+        // glass fades in, so the button starts as paper and ends as glass.
         val platterFill = colors.paper.copy(alpha = 0.92f)
         val platterRim = if (colors.dark) {
             colors.ink.copy(alpha = 0.18f)
         } else {
             colors.sand.copy(alpha = 0.70f)
-        }
-        val dropletFill = if (colors.dark) {
-            colors.paper.copy(alpha = 0.78f)
-        } else {
-            colors.surface1.copy(alpha = 0.92f)
-        }
-        val dropletRim = if (colors.dark) {
-            colors.ink.copy(alpha = 0.20f)
-        } else {
-            colors.ink.copy(alpha = 0.12f)
         }
 
         // Trigger only; the animations run on the composition scope, so the second
@@ -706,9 +705,10 @@ fun GlassOptionSheet(
                 .pointerInput(Unit) { detectTapGestures { close() } },
         )
 
-        // Paper body behind the glass. Haze cannot refract an arbitrary path, so the
-        // panel itself stays a rounded rect; this layer gives the growing platter its
-        // paper body until the glass fades in.
+        // Paper body behind the glass. Backdrop cannot refract an arbitrary path, so
+        // the panel itself stays a rounded rect; this layer gives the growing platter
+        // its paper body until the glass fades in. At progress zero it is exactly the
+        // value button, so opening starts from the control the user tapped.
         if (started) {
             Canvas(Modifier.fillMaxSize()) {
                 val anchor = anchorOverlay ?: return@Canvas
@@ -720,11 +720,18 @@ fun GlassOptionSheet(
                     panelSize.width.toFloat().coerceAtLeast(1f),
                     height,
                 )
-                val platter = platterMorph(anchor, card, morph.value, cardRadiusPx, corners.value)
-                // Like the reference's source-colour fill: the paper silhouette sits
-                // behind the glass and fades out as the platter settles, so the bubble
-                // starts as paper and ends as glass. At the very start the glass layer
-                // is still transparent, hence the full paper fill rather than a ring.
+                val platter = platterMorph(
+                    anchor,
+                    card,
+                    morph.value,
+                    cardRadiusPx,
+                    corners.value,
+                    anchorRadiusPx,
+                )
+                // The paper silhouette sits behind the glass and fades out as the
+                // platter settles, so the button starts as paper and ends as glass. At
+                // the very start the glass layer is still transparent, hence the full
+                // paper fill rather than a ring.
                 val fillAlpha = (1f - morph.value).coerceIn(0f, 1f)
                 if (fillAlpha <= 0.01f) return@Canvas
                 val platterPath = Path().apply {
@@ -774,7 +781,14 @@ fun GlassOptionSheet(
                     // never adds a second offset on top of the platter frame.
                     val cardTop = finalTop + drag
                     val card = PickerRect(finalLeft, cardTop, width, height)
-                    val frame = platterMorph(anchor, card, morph.value, cardRadiusPx, corners.value)
+                    val frame = platterMorph(
+                        anchor,
+                        card,
+                        morph.value,
+                        cardRadiusPx,
+                        corners.value,
+                        anchorRadiusPx,
+                    )
                     // Elastic deformation is pure graphicsLayer work: the panel is never
                     // re-laid out. Reduced motion keeps the drag itself (it is direct
                     // manipulation) but drops the stretch and corner swell.
@@ -813,10 +827,9 @@ fun GlassOptionSheet(
                 .glass(
                     state = frostedState,
                     shape = Radii.menuShape,
-                    tint = colors.paper.copy(alpha = 0.10f),
-                    // Only the picker runs thinner: a menu is read through, while every
-                    // other glass surface keeps the preset body.
-                    alpha = PickerGlassAlpha,
+                    // A menu is read through, so it runs a little thinner than the
+                    // chrome; the blur carries legibility while the page stays visible.
+                    alpha = 0.72f,
                 )
                 // Pull-to-dismiss. Listens in the Initial pass so it can own a downward
                 // drag at the top of the list before the LazyColumn starts scrolling;
@@ -960,104 +973,6 @@ fun GlassOptionSheet(
                 }
             }
         }
-
-        // The split droplet and its goo neck sit above the glass: the glass tint is too
-        // close to paper for a paper-on-paper droplet to read in light mode. The layer
-        // fades with how much of the droplet the platter has swallowed, so it can never
-        // sit on the finished list. The panel's taps still land: a Canvas without a
-        // pointerInput does not consume them.
-        if (started) {
-            Canvas(Modifier.fillMaxSize()) {
-                val anchor = anchorOverlay ?: return@Canvas
-                val height = panelSize.height.toFloat()
-                if (height <= 0f) return@Canvas
-                val card = PickerRect(
-                    finalLeft,
-                    finalTop + dragOffset,
-                    panelSize.width.toFloat().coerceAtLeast(1f),
-                    height,
-                )
-                val platter = platterMorph(anchor, card, morph.value, cardRadiusPx, corners.value)
-                val droplet = dropletMorph(anchor, card, morph.value, blendPx, rimDepthPx)
-                val platterRect = PickerRect(platter.left, platter.top, platter.width, platter.height)
-                val dropletRect = PickerRect(droplet.left, droplet.top, droplet.width, droplet.height)
-                val absorption = dropletAbsorption(
-                    platterRect,
-                    platter.cornerRadius,
-                    dropletRect,
-                    blendPx,
-                )
-                val alpha = (
-                    1f - (absorption - Motion.PICKER_DROPLET_FADE_START) /
-                        (Motion.PICKER_DROPLET_FADE_END - Motion.PICKER_DROPLET_FADE_START)
-                    ).coerceIn(0f, 1f)
-                if (alpha <= 0.01f) return@Canvas
-                val dropletPath = Path().apply {
-                    addRoundRect(
-                        RoundRect(
-                            droplet.left,
-                            droplet.top,
-                            droplet.right,
-                            droplet.bottom,
-                            CornerRadius(droplet.cornerRadius),
-                        )
-                    )
-                }
-                // The fan starts at the droplet centre and stops where the smooth-min
-                // field crosses zero, so the neck only paints while the two silhouettes
-                // are genuinely apart. The union keeps the neck from cutting the capsule.
-                val union = Path().apply { addPath(dropletPath) }
-                val bridge = gooBridge(platterRect, platter.cornerRadius, dropletRect, blendPx)
-                if (bridge != null) {
-                    val fan = Path()
-                    for (polygon in bridge) {
-                        if (polygon.size < 3) continue
-                        fan.moveTo(polygon[0].x, polygon[0].y)
-                        for (index in 1 until polygon.size) {
-                            fan.lineTo(polygon[index].x, polygon[index].y)
-                        }
-                        fan.close()
-                    }
-                    val merged = Path()
-                    if (merged.op(union, fan, PathOperation.Union)) {
-                        union.reset()
-                        union.addPath(merged)
-                    }
-                }
-                val platterPath = Path().apply {
-                    addRoundRect(
-                        RoundRect(
-                            platter.left,
-                            platter.top,
-                            platter.right,
-                            platter.bottom,
-                            CornerRadius(platter.cornerRadius),
-                        )
-                    )
-                }
-                // While the platter is still inside the droplet the whole bubble is
-                // painted. Once it pokes out, clipping the droplet against the platter
-                // removes the internal capsule edge, so the platter reads as swallowing
-                // the bubble instead of two outlines crossing.
-                if (platterPokesOut(platterRect, dropletRect)) {
-                    clipPath(platterPath, ClipOp.Difference) {
-                        drawPath(union, dropletFill.copy(alpha = dropletFill.alpha * alpha))
-                        drawPath(
-                            union,
-                            dropletRim.copy(alpha = dropletRim.alpha * alpha),
-                            style = Stroke(width = 1.dp.toPx()),
-                        )
-                    }
-                } else {
-                    drawPath(union, dropletFill.copy(alpha = dropletFill.alpha * alpha))
-                    drawPath(
-                        union,
-                        dropletRim.copy(alpha = dropletRim.alpha * alpha),
-                        style = Stroke(width = 1.dp.toPx()),
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -1087,15 +1002,26 @@ private data class MorphShape(val radiusX: Float, val radiusY: Float) : Shape {
 private fun GlassOptionRow(option: GlassOption, onClick: () -> Unit) {
     val colors = MaterialTheme.appColors
     val interaction = remember { MutableInteractionSource() }
+    // The settings write lands before the retract starts, so the old and new rows swap
+    // selection while the glass is still on screen. Animating the fill and the check
+    // keeps that swap from reading as a one-frame flash.
+    val background by animateColorAsState(
+        targetValue = if (option.selected) colors.surface1.copy(alpha = 0.80f) else Color.Transparent,
+        animationSpec = tween(Motion.FAST, easing = Motion.EaseChrome),
+        label = "option-row-fill",
+    )
+    val check by animateFloatAsState(
+        targetValue = if (option.selected) 1f else 0f,
+        animationSpec = tween(Motion.FAST, easing = Motion.EaseChrome),
+        label = "option-row-check",
+    )
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .pressFeedback(shape = Radii.mdShape)
             .clip(Radii.mdShape)
-            .background(
-                if (option.selected) colors.surface1.copy(alpha = 0.80f) else Color.Transparent
-            )
+            .background(background)
             .selectable(
                 selected = option.selected,
                 interactionSource = interaction,
@@ -1123,12 +1049,18 @@ private fun GlassOptionRow(option: GlassOption, onClick: () -> Unit) {
                 .border(1.dp, if (option.selected) colors.ink else colors.sand, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (option.selected) {
+            if (check > 0.01f) {
                 Icon(
                     AppIcons.Check,
                     contentDescription = "已选择",
                     tint = colors.paper,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier
+                        .size(13.dp)
+                        .graphicsLayer {
+                            alpha = check
+                            scaleX = 0.6f + 0.4f * check
+                            scaleY = 0.6f + 0.4f * check
+                        },
                 )
             }
         }

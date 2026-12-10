@@ -73,7 +73,8 @@
 ## 1. 项目范围
 
 - `app/`：Android 客户端；Kotlin 引擎、数据层、会话逻辑、平台通道。
-- `flutter/`：add-to-app 模块，**应用唯一前端**；Gradle 构建必需，Dart 只做界面。
+- `flutter/`：add-to-app 模块，Gradle 构建必需；应用界面由 Compose 前端承载
+  （`app/src/main/java/app/claudroid/ui/`，见 `docs/DESIGN.md`），Dart 侧保留通道与历史界面。
 - `tools/`：构建期工具，尤其是 `fetch-proot.py`。
 - `bridge/`：主机侧守护进程（TypeScript / Node 20+），单独构建、测试、npm 分发。
 - `.github/`：PR 检查与 push main 自动发版。

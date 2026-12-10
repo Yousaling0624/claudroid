@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -131,6 +132,7 @@ import app.claudroid.data.shortModelLabel
 import app.claudroid.ui.md.MarkdownText
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
+import app.claudroid.ui.theme.LocalReduceMotion
 import app.claudroid.ui.theme.Radii
 import app.claudroid.ui.theme.appColors
 import kotlinx.coroutines.Dispatchers
@@ -256,8 +258,19 @@ fun ChatScreen(
     }
 
     val glassState = rememberGlassState()
+    val reduceMotion = LocalReduceMotion.current
     val headerHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
         FloatingTopBarHeight
+
+    // The transcript rises into place once per screen visit. It only runs when the list
+    // first has content, so streaming tokens and later messages are not re-animated;
+    // individual arrivals still use LazyColumn's placement/fade animation.
+    val listEntrance = remember(sessionId) { Animatable(0f) }
+    LaunchedEffect(messages.isNotEmpty()) {
+        if (!messages.isNotEmpty()) return@LaunchedEffect
+        if (reduceMotion) listEntrance.snapTo(1f)
+        else listEntrance.animateTo(1f, tween(Motion.SLOW, easing = Motion.EaseOut))
+    }
 
     Box(
         Modifier
@@ -287,7 +300,12 @@ fun ChatScreen(
             } else {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = listEntrance.value
+                            translationY = (1f - listEntrance.value) * 12.dp.toPx()
+                        },
                     contentPadding = PaddingValues(
                         start = 20.dp,
                         end = 20.dp,

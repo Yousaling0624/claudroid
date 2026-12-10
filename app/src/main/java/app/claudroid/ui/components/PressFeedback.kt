@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.dp
 import app.claudroid.ui.theme.LocalReduceMotion
 import app.claudroid.ui.theme.appColors
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -61,14 +62,21 @@ private val DragMorphSpring = spring<Offset>(dampingRatio = 0.55f, stiffness = 3
 /** Scale offsets applied by a drag, kept pure so the gesture maths is unit-testable. */
 internal data class DragMorphTarget(val scaleX: Float, val scaleY: Float)
 
+/**
+ * The drag axis is latched once, when the finger first passes touch slop. Recomputing
+ * `|dx| >= |dy|` on every frame made the deformation jump whenever the finger crossed
+ * the diagonal: the stretch instantly moved from one axis to the other. With a latched
+ * axis the gesture keeps the direction it started in; reversing along that axis still
+ * passes through zero, which is invisible because the scale offset is zero there.
+ */
 internal fun dragMorphTarget(
     delta: Offset,
     maxDragPx: Float,
+    horizontal: Boolean = abs(delta.x) >= abs(delta.y),
     maxStretch: Float = DragMorphMaxStretch,
     squashFactor: Float = DragMorphSquash,
 ): DragMorphTarget {
     if (maxDragPx <= 0f) return DragMorphTarget(0f, 0f)
-    val horizontal = abs(delta.x) >= abs(delta.y)
     val axis = if (horizontal) abs(delta.x) else abs(delta.y)
     val stretch = (axis / maxDragPx * maxStretch).coerceIn(0f, maxStretch)
     val squash = stretch * squashFactor
@@ -93,6 +101,7 @@ internal fun dragMorphVelocity(
     velocity: Offset,
     target: DragMorphTarget,
     maxDragPx: Float,
+    horizontal: Boolean = abs(target.scaleX) > abs(target.scaleY),
     maxStretch: Float = DragMorphMaxStretch,
     squashFactor: Float = DragMorphSquash,
 ): Offset {
@@ -100,7 +109,6 @@ internal fun dragMorphVelocity(
     val perPx = maxStretch / maxDragPx
     val x = (velocity.x * perPx).coerceIn(-DragMorphMaxVelocity, DragMorphMaxVelocity)
     val y = (velocity.y * perPx).coerceIn(-DragMorphMaxVelocity, DragMorphMaxVelocity)
-    val horizontal = abs(target.scaleX) > abs(target.scaleY)
     return if (horizontal) {
         Offset(x, -x * squashFactor)
     } else {
@@ -149,8 +157,11 @@ fun Modifier.quietClickable(
  * `dragMorph = true` opts into the 2026 "liquid material" feedback for floating chrome:
  * the capsule stretches along the drag axis, squashes on the cross axis, follows the
  * finger with damping, and springs back with the release velocity instead of a fixed
- * duration curve. A faint white highlight fades as the drag grows. It is deliberately
- * limited to chrome that is not inside a scrollable list; rows keep the quiet press.
+ * duration curve. A faint white highlight fades as the drag grows. The axis is latched
+ * at the first slop crossing and the deformation is written in the pointer frame, so
+ * crossing the diagonal or a slow drag cannot make the surface jump or flicker. It is
+ * deliberately limited to chrome that is not inside a scrollable list; rows keep the
+ * quiet press.
  *
  * The caller still owns `clickable`/`combinedClickable`; this only observes pointer
  * events and adds the visual transform, so clicks are never swallowed. When the system
@@ -222,8 +233,15 @@ fun Modifier.pressFeedback(
         animationSpec = if (pressed) tween(90, easing = Motion.EaseOut) else Motion.Release,
         label = "press-morph",
     )
-    val morph = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
-    val nudge = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    // The drag is written straight into these states in the pointer frame. Queuing a
+    // suspend `snapTo` per event let a stale frame land after a newer one, which is
+    // what made the surface flicker while the finger was moving.
+    var dragScale by remember { mutableStateOf(Offset.Zero) }
+    var dragNudge by remember { mutableStateOf(Offset.Zero) }
+    // The release still runs on an Animatable so it can inherit the finger's velocity.
+    val settleScale = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val settleNudge = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
     val velocityTracker = remember { VelocityTracker() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -235,11 +253,16 @@ fun Modifier.pressFeedback(
             try {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
+                    settleJob?.cancel()
+                    settleJob = null
                     pressed = true
                     origin = TransformOrigin.Center
+                    dragScale = Offset.Zero
+                    dragNudge = Offset.Zero
                     velocityTracker.resetTracking()
                     velocityTracker.addPosition(down.uptimeMillis, down.position)
                     var dragging = false
+                    var horizontal = true
                     var target = DragMorphTarget(0f, 0f)
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Main)
@@ -250,7 +273,12 @@ fun Modifier.pressFeedback(
                         }
                         val delta = change.position - down.position
                         velocityTracker.addPosition(change.uptimeMillis, change.position)
-                        if (!dragging && delta.getDistance() > slop) dragging = true
+                        if (!dragging && delta.getDistance() > slop) {
+                            dragging = true
+                            // Latch the axis on the first slop crossing; recomputing it
+                            // per frame made the deformation jump at the diagonal.
+                            horizontal = abs(delta.x) >= abs(delta.y)
+                        }
                         if (dragging) {
                             // The floating pills sit inside the navigation drawer's
                             // horizontal drag area. Once this becomes a real drag (not a
@@ -258,11 +286,9 @@ fun Modifier.pressFeedback(
                             // underneath the deformation. Taps and the inner clickable
                             // have already seen the event; nothing else is swallowed.
                             change.consume()
-                            target = dragMorphTarget(delta, maxDragPx)
-                            // AwaitPointerEventScope is a restricted suspension scope, so
-                            // Animatable's suspending snapTo runs on the composition scope.
-                            scope.launch { morph.snapTo(Offset(target.scaleX, target.scaleY)) }
-                            scope.launch { nudge.snapTo(delta * DragMorphNudge) }
+                            target = dragMorphTarget(delta, maxDragPx, horizontal)
+                            dragScale = Offset(target.scaleX, target.scaleY)
+                            dragNudge = delta * DragMorphNudge
                             origin = dragMorphOrigin(target)
                         }
                     }
@@ -270,58 +296,59 @@ fun Modifier.pressFeedback(
                     if (dragging) {
                         val velocity = velocityTracker.calculateVelocity()
                         val v = Offset(velocity.x, velocity.y)
-                        val morphVelocity = dragMorphVelocity(v, target, maxDragPx)
+                        val morphVelocity = dragMorphVelocity(v, target, maxDragPx, horizontal)
                         val nudgeVelocity = Offset(
                             (v.x * DragMorphNudge)
                                 .coerceIn(-DragMorphMaxNudgeVelocity, DragMorphMaxNudgeVelocity),
                             (v.y * DragMorphNudge)
                                 .coerceIn(-DragMorphMaxNudgeVelocity, DragMorphMaxNudgeVelocity),
                         )
-                        // stop() drains any snapTo still queued from the drag, so the
-                        // release spring cannot be cancelled by a stale drag frame.
-                        scope.launch {
-                            morph.stop()
-                            nudge.stop()
+                        val startScale = dragScale
+                        val startNudge = dragNudge
+                        settleJob = scope.launch {
                             launch {
-                                morph.animateTo(
+                                settleScale.snapTo(startScale)
+                                settleScale.animateTo(
                                     Offset.Zero,
                                     DragMorphSpring,
                                     initialVelocity = morphVelocity,
-                                )
+                                ) { dragScale = value }
                             }
                             launch {
-                                nudge.animateTo(
+                                settleNudge.snapTo(startNudge)
+                                settleNudge.animateTo(
                                     Offset.Zero,
                                     DragMorphSpring,
                                     initialVelocity = nudgeVelocity,
-                                )
+                                ) { dragNudge = value }
                             }
                         }
                     } else {
                         origin = TransformOrigin.Center
-                        scope.launch {
-                            morph.snapTo(Offset.Zero)
-                            nudge.snapTo(Offset.Zero)
-                        }
+                        dragScale = Offset.Zero
+                        dragNudge = Offset.Zero
                     }
                 }
             } finally {
                 // A cancelled gesture must not leave the surface stretched.
                 pressed = false
+                dragScale = Offset.Zero
+                dragNudge = Offset.Zero
+                origin = TransformOrigin.Center
             }
         }
         .graphicsLayer {
             val base = 1f + (chromeScale - 1f) * pressFraction
-            scaleX = base * (1f + morph.value.x)
-            scaleY = base * (1f + morph.value.y)
-            translationX = nudge.value.x
-            translationY = nudge.value.y + pressedTranslationY * pressFraction
+            scaleX = base * (1f + dragScale.x)
+            scaleY = base * (1f + dragScale.y)
+            translationX = dragNudge.x
+            translationY = dragNudge.y + pressedTranslationY * pressFraction
             transformOrigin = origin
         }
         .drawWithContent {
             drawContent()
             if (shape != null) {
-                val morphAmount = (abs(morph.value.x) + abs(morph.value.y)) /
+                val morphAmount = (abs(dragScale.x) + abs(dragScale.y)) /
                     (DragMorphMaxStretch * (1f + DragMorphSquash))
                 val fade = 1f - 0.7f * morphAmount.coerceIn(0f, 1f)
                 val alpha = 0.07f * pressFraction * fade

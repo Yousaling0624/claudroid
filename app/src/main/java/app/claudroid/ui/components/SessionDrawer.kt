@@ -31,7 +31,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,10 +65,16 @@ import kotlinx.coroutines.launch
  * Claude-client style sidebar: history grouped by day, search, new chat, and the
  * engine status pinned at the bottom. It takes roughly the full phone width (88%),
  * matching the official mobile drawer rather than a tablet rail.
+ *
+ * The drawer is a glass pane over the captured page: the blurred page shows faintly
+ * through a high paper tint so history stays readable, while the rim, edge lens and
+ * shadow give the pane the same material as the floating pills. [frostedState] may
+ * be null in previews, where it degrades to the translucent-paper fallback.
  */
 @Composable
 fun AppDrawer(
     container: AppContainer,
+    frostedState: GlassState?,
     currentSessionId: String?,
     onOpenSession: (String) -> Unit,
     onNewChat: () -> Unit,
@@ -91,12 +96,18 @@ fun AppDrawer(
         groupSessions(filterSessions(content, query))
     }
 
-    Surface(
-        modifier = Modifier
+    val drawerShape = RoundedCornerShape(topEnd = Radii.xl, bottomEnd = Radii.xl)
+    Box(
+        Modifier
             .fillMaxHeight()
-            .fillMaxWidth(0.88f),
-        color = MaterialTheme.appColors.paper,
-        shape = RoundedCornerShape(topEnd = Radii.xl, bottomEnd = Radii.xl),
+            .fillMaxWidth(0.88f)
+            .glass(
+                state = frostedState,
+                shape = drawerShape,
+                // A drawer is read, not just glanced at: keep most of the paper
+                // opacity so titles and timestamps stay crisp over a busy chat page.
+                tint = MaterialTheme.appColors.paper.copy(alpha = 0.86f),
+            ),
     ) {
         Column(
             Modifier
@@ -113,13 +124,11 @@ fun AppDrawer(
             ) {
                 BrandLockup(starSize = 17.dp, textSize = 18.5.sp)
                 Spacer(Modifier.weight(1f))
-                // The drawer has no same-window source of its own; the round button
-                // uses the shared glass silhouette with the translucent-paper fallback.
                 GlassIconButton(
                     icon = AppIcons.Close,
                     label = "收起",
                     onClick = onClose,
-                    frostedState = null,
+                    frostedState = frostedState,
                     iconSize = 18.dp,
                 )
             }
@@ -132,10 +141,9 @@ fun AppDrawer(
                     .height(52.dp)
                     .pressFeedback(shape = newChatShape, dragMorph = true)
                     .glass(
-                        state = null,
+                        state = frostedState,
                         shape = newChatShape,
                         style = GlassStyle.clear,
-                        tint = MaterialTheme.appColors.paper.copy(alpha = 0.16f),
                     )
                     .quietClickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -228,20 +236,21 @@ fun AppDrawer(
                     state = engineState,
                     mode = settings.engineMode,
                     onClick = onSettings,
+                    frostedState = frostedState,
                     modifier = Modifier.weight(1f),
                 )
                 GlassIconButton(
                     icon = AppIcons.Folder,
                     label = "工作区文件",
                     onClick = onWorkspace,
-                    frostedState = null,
+                    frostedState = frostedState,
                     iconSize = 18.dp,
                 )
                 GlassIconButton(
                     icon = AppIcons.Settings,
                     label = "设置",
                     onClick = onSettings,
-                    frostedState = null,
+                    frostedState = frostedState,
                     iconSize = 18.dp,
                 )
             }
@@ -426,6 +435,7 @@ private fun DrawerEnginePill(
     state: EngineManager.State,
     mode: EngineMode,
     onClick: () -> Unit,
+    frostedState: GlassState?,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.appColors
@@ -440,7 +450,7 @@ private fun DrawerEnginePill(
         modifier
             .height(46.dp)
             .pressFeedback(shape = CircleShape, dragMorph = true)
-            .glass(null, CircleShape, tint = colors.paper.copy(alpha = 0.16f))
+            .glass(frostedState, CircleShape, style = GlassStyle.clear)
             .quietClickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()

@@ -10,12 +10,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,10 +31,13 @@ import app.claudroid.data.AppSettings
 import app.claudroid.data.ChatSession
 import app.claudroid.ui.chat.ChatScreen
 import app.claudroid.ui.components.AppDrawer
-import app.claudroid.ui.components.Motion
+import app.claudroid.ui.components.glassSource
+import app.claudroid.ui.components.pageTransition
+import app.claudroid.ui.components.rememberGlassState
 import app.claudroid.ui.home.HomeScreen
 import app.claudroid.ui.settings.SettingsScreen
 import app.claudroid.ui.theme.ClaudroidTheme
+import app.claudroid.ui.theme.LocalReduceMotion
 import app.claudroid.ui.workspace.WorkspaceScreen
 import kotlinx.coroutines.launch
 
@@ -92,6 +89,10 @@ private fun AppRoot(container: AppContainer) {
     val route = stack.last()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    // One captured page layer feeds the drawer; each screen still owns a finer layer
+    // for its own floating chrome.
+    val pageGlass = rememberGlassState()
+    val reduceMotion = LocalReduceMotion.current
 
     // Hand-off for "send from the landing page": create the session here, then let
     // ChatScreen send after its controller has loaded. The prompt is cleared the moment
@@ -152,6 +153,7 @@ private fun AppRoot(container: AppContainer) {
             drawerContent = {
                 AppDrawer(
                     container = container,
+                    frostedState = pageGlass,
                     // Keep the active conversation highlighted while settings/workspace
                     // is pushed on top of it; otherwise the drawer selection fades out
                     // during the close animation and reads as a stray press feedback.
@@ -175,24 +177,13 @@ private fun AppRoot(container: AppContainer) {
         ) {
             AnimatedContent(
                 targetState = route,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .glassSource(pageGlass),
                 transitionSpec = {
                     fun level(value: String) = if (value == "home") 0 else 1
                     val forward = targetState != "home" && level(targetState) >= level(initialState)
-                    if (forward) {
-                        (fadeIn(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) +
-                            slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) { it / 24 })
-                            .togetherWith(
-                                fadeOut(tween(Motion.FAST)) +
-                                    slideOutHorizontally(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) { -it / 40 }
-                            )
-                    } else {
-                        (fadeIn(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) +
-                            slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) { -it / 24 })
-                            .togetherWith(
-                                fadeOut(tween(Motion.FAST)) +
-                                    slideOutHorizontally(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) { it / 40 }
-                            )
-                    }
+                    pageTransition(forward = forward, reduceMotion = reduceMotion)
                 },
                 label = "route",
             ) { current ->

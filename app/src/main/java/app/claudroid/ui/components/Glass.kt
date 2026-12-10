@@ -1,6 +1,7 @@
 package app.claudroid.ui.components
 
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -24,7 +25,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import app.claudroid.ui.theme.AppColors
 import app.claudroid.ui.theme.appColors
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -34,7 +37,9 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
+import kotlin.math.min
 
 /**
  * One screen's captured backdrop. The scrolling content mounts [Modifier.glassSource]
@@ -68,13 +73,19 @@ fun Modifier.glassSource(state: GlassState): Modifier = layerBackdrop(state)
 /**
  * Liquid glass on top of Backdrop (AndroidLiquidGlass).
  *
- * Backdrop copies the background layer and applies vibrancy, blur and a lens
- * refraction. Those effects need Android 12+ (RenderEffect) and Android 13+ (lens
- * RuntimeShader); below that the material degrades to a translucent paper gradient so
- * the UI stays readable instead of showing an unblurred, distracting copy.
+ * The material is deliberately thin: the tint is a light wash rather than an opaque
+ * fill, so the blurred page stays visible through the surface. Depth comes from the
+ * things a real pane of glass has and a flat translucent rect does not: an angled
+ * specular rim ([Highlight]), a dark inner edge ([InnerShadow]) and a soft cast
+ * shadow. The lens refraction is scaled from the surface's own shortest side, so a
+ * 46dp pill warps the page around its whole edge while a tall sheet only warps its
+ * border instead of turning into a fisheye.
  *
- * The wrapper owns the app-specific parts: the shape, the warm tint, the hairline and
- * the lift shadow. [alpha] thins the surface without changing its structure.
+ * Below Android 12 (no RenderEffect) the material degrades to a translucent paper
+ * gradient with the same rim and shadow, so the UI stays readable instead of showing
+ * an unblurred, distracting copy. [alpha] thins the surface without changing its
+ * structure; [tint] overrides the body colour when a surface needs more separation
+ * from its backdrop (a menu read through glass, for example).
  */
 @Composable
 fun Modifier.glass(
@@ -87,65 +98,120 @@ fun Modifier.glass(
     val colors = MaterialTheme.appColors
     val dark = colors.dark
     val materialAlpha = alpha?.coerceIn(0f, 1f) ?: 1f
-
-    val raised = this.shadow(
-        elevation = 10.dp,
-        shape = shape,
-        clip = false,
-        ambientColor = colors.ink.copy(alpha = if (dark) 0.30f else 0.10f),
-        spotColor = colors.ink.copy(alpha = if (dark) 0.38f else 0.14f),
-    )
+    val rim = glassRim(colors, materialAlpha)
 
     if (state != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val blurRadius = when (style) {
-            GlassStyle.regular -> 12.dp
-            GlassStyle.clear -> 6.dp
+        // In dark mode a white wash lifts the pane off the near-black page; paper would
+        // only make it a slightly lighter grey. Light mode keeps the warm paper tint.
+        val body = tint ?: if (dark) {
+            Color.White.copy(alpha = 0.075f)
+        } else {
+            colors.paper.copy(alpha = 0.34f)
         }
-        val surface = tint ?: colors.paper.copy(alpha = if (dark) 0.30f else 0.34f)
-        return raised
+        return this
             .drawBackdrop(
                 backdrop = state,
                 shape = { shape },
                 effects = {
                     vibrancy()
-                    blur(radius = blurRadius.toPx())
+                    blur(
+                        radius = when (style) {
+                            GlassStyle.regular -> 18.dp.toPx()
+                            GlassStyle.clear -> 9.dp.toPx()
+                        }
+                    )
                     // Refraction is a RuntimeShader effect (API 33+); Backdrop skips it
-                    // automatically on older versions.
+                    // automatically on older versions. Height/amount scale with the
+                    // surface so small buttons keep a pronounced edge and large sheets
+                    // do not warp their whole interior.
+                    val shortest = min(size.width, size.height)
                     lens(
-                        refractionHeight = 10.dp.toPx(),
-                        refractionAmount = 18.dp.toPx(),
+                        refractionHeight = min(15.dp.toPx(), shortest * 0.32f),
+                        refractionAmount = min(26.dp.toPx(), shortest * 0.55f),
                         chromaticAberration = true,
                     )
                 },
-                highlight = { Highlight.Default },
+                highlight = {
+                    Highlight(
+                        width = 1.1.dp,
+                        blurRadius = 0.7.dp,
+                        alpha = if (dark) 0.80f else 0.62f,
+                    )
+                },
                 shadow = {
                     Shadow(
-                        radius = 12.dp,
-                        color = colors.ink.copy(alpha = if (dark) 0.28f else 0.10f),
+                        radius = 16.dp,
+                        offset = DpOffset(0.dp, 5.dp),
+                        color = colors.ink,
+                        alpha = if (dark) 0.34f else 0.13f,
+                    )
+                },
+                innerShadow = {
+                    InnerShadow(
+                        radius = 7.dp,
+                        offset = DpOffset(0.dp, 1.dp),
+                        color = Color.Black,
+                        alpha = if (dark) 0.24f else 0.06f,
                     )
                 },
                 onDrawSurface = {
-                    drawRect(surface.copy(alpha = surface.alpha * materialAlpha))
+                    drawRect(body.copy(alpha = body.alpha * materialAlpha))
+                    // A soft sheen along the top half; the bottom stays clear so the
+                    // backdrop reads through the pane instead of under a grey fill.
+                    drawRect(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(
+                                    alpha = (if (dark) 0.085f else 0.24f) * materialAlpha,
+                                ),
+                                Color.Transparent,
+                            ),
+                            endY = size.height * 0.62f,
+                        )
+                    )
                 },
             )
             .clip(shape)
-            .border(1.dp, colors.sand.copy(alpha = 0.45f), shape)
+            .border(BorderStroke(1.dp, rim), shape)
     }
 
-    // No captured layer, or Android < 12: keep the warm translucent material.
-    return raised
+    // No captured layer, or Android < 12: keep a thin warm translucent material with
+    // the same silhouette, rim and lift so the chrome does not change personality.
+    val fallbackTop = if (dark) colors.paper.copy(alpha = 0.66f) else colors.paper.copy(alpha = 0.70f)
+    val fallbackBottom = if (dark) colors.canvas.copy(alpha = 0.52f) else colors.surface1.copy(alpha = 0.54f)
+    return this
+        .shadow(
+            elevation = 10.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = colors.ink.copy(alpha = if (dark) 0.26f else 0.08f),
+            spotColor = colors.ink.copy(alpha = if (dark) 0.32f else 0.12f),
+        )
         .clip(shape)
         .background(
             Brush.verticalGradient(
                 listOf(
-                    colors.paper.copy(alpha = (if (dark) 0.72f else 0.62f) * materialAlpha),
-                    (if (dark) colors.canvas else colors.surface1)
-                        .copy(alpha = (if (dark) 0.56f else 0.50f) * materialAlpha),
+                    fallbackTop.copy(alpha = fallbackTop.alpha * materialAlpha),
+                    fallbackBottom.copy(alpha = fallbackBottom.alpha * materialAlpha),
                 )
             )
         )
-        .border(1.dp, colors.sand.copy(alpha = 0.45f), shape)
+        .border(BorderStroke(1.dp, rim), shape)
 }
+
+/**
+ * Angled rim light: bright at the top-left, transparent across the middle, and a
+ * darker edge at the bottom-right. This is what reads as "glass" even when the
+ * backdrop behind the surface is a flat colour.
+ */
+private fun glassRim(colors: AppColors, alpha: Float): Brush = Brush.linearGradient(
+    colors = listOf(
+        Color.White.copy(alpha = (if (colors.dark) 0.36f else 0.80f) * alpha),
+        Color.White.copy(alpha = (if (colors.dark) 0.06f else 0.16f) * alpha),
+        (if (colors.dark) Color.Black else colors.sand)
+            .copy(alpha = (if (colors.dark) 0.22f else 0.42f) * alpha),
+    ),
+)
 
 /**
  * Round glass action used by the floating chrome. It is deliberately limited to
@@ -164,12 +230,11 @@ fun GlassIconButton(
     tint: Color = MaterialTheme.appColors.graphite,
 ) {
     val haptic = LocalHapticFeedback.current
-    val glassTint = MaterialTheme.appColors.paper.copy(alpha = 0.16f)
     Box(
         modifier
             .size(size)
             .pressFeedback(shape = CircleShape, dragMorph = true)
-            .glass(frostedState, CircleShape, tint = glassTint)
+            .glass(frostedState, CircleShape)
             .quietClickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()

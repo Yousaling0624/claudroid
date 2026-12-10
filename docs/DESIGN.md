@@ -1,8 +1,8 @@
-# Claudroid 设计系统（Compose 时期，历史参考）
+# Claudroid 设计系统（Compose 前端）
 
-> **历史文档。** Compose 前端已从仓库移除，应用只保留 `flutter/` 一个前端；当前视觉规范是
-> [`DESIGN_FLUTTER.md`](DESIGN_FLUTTER.md)。本文件保留下来记录暖纸 + 陶土橙的 token 由来与
-> 交互取舍，不再对应任何在编代码。
+> **当前文档。** `compose-rewrite` 分支恢复了 Compose 前端；`flutter/` 仍作为 add-to-app 模块
+> 参与 Gradle 构建，但应用界面由 `app/src/main/java/app/claudroid/ui/` 承载。Flutter 时期的
+> 视觉规范保留在 [`DESIGN_FLUTTER.md`](DESIGN_FLUTTER.md)，仅用于维护 `flutter/` 模块。
 
 ## 1. 设计语言
 

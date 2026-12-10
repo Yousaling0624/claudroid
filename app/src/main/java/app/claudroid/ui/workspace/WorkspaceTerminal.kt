@@ -451,7 +451,7 @@ private fun TerminalInput(
         modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 8.dp)
-            .glass(glassState, shape, tint = colors.paper.copy(alpha = 0.18f))
+            .glass(glassState, shape)
             .padding(6.dp)
             .heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically,

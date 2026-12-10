@@ -129,7 +129,6 @@ fun SlashPalette(
                 frostedState,
                 Radii.lgShape,
                 style = GlassStyle.clear,
-                tint = colors.paper.copy(alpha = 0.12f),
             )
             .padding(vertical = 6.dp),
     ) {

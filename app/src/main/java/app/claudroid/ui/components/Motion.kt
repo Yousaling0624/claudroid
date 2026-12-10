@@ -1,5 +1,6 @@
 package app.claudroid.ui.components
 
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -9,6 +10,12 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -22,7 +29,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.appColors
@@ -86,24 +95,43 @@ object Motion {
     const val PICKER_CONTENT_OUT = 36
 
     /**
-     * The picker's first bubble is the paper droplet; the glass panel fades in between
-     * these two points of the morph, once the platter has outgrown the droplet and covers
-     * it. Without the delay the tiny glass platter reads as a bright (or, in dark mode,
-     * darker) core inside the capsule.
+     * The picker's glass material fades in between these two points of the morph, once
+     * the platter has outgrown the button and covers it. Without the delay the tiny
+     * glass platter reads as a bright (or, in dark mode, darker) core inside the
+     * capsule.
      */
     const val PICKER_GLASS_IN = 0.12f
     const val PICKER_GLASS_FULL = 0.26f
 
-    /**
-     * The split droplet is painted above the glass, so it must not linger on the
-     * finished list. It fades out over this range of [dropletAbsorption]: fully visible
-     * while it is still its own bubble, gone once the platter has mostly swallowed it.
-     */
-    const val PICKER_DROPLET_FADE_START = 0.20f
-    const val PICKER_DROPLET_FADE_END = 0.85f
-
     /** Content blur at the start of the morph, in dp; skipped below API 31. */
     const val PICKER_CONTENT_BLUR = 4f
+}
+
+/**
+ * Shared route transition. The incoming page slides a short distance from the
+ * direction of travel, fades in and settles out of a slight scale-down; the
+ * outgoing page drifts a little further the other way and fades faster. The slide
+ * runs on a spring so interrupting a transition mid-flight continues from the
+ * current position instead of restarting a fixed tween. Reduce-motion collapses
+ * the whole thing to an instant swap.
+ */
+fun pageTransition(forward: Boolean, reduceMotion: Boolean): ContentTransform {
+    if (reduceMotion) return fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+    val direction = if (forward) 1 else -1
+    val enter = fadeIn(tween(Motion.MEDIUM, easing = Motion.EaseOut)) +
+        slideInHorizontally(
+            animationSpec = spring(dampingRatio = 0.9f, stiffness = 380f),
+        ) { fullWidth -> direction * (fullWidth / 14) } +
+        scaleIn(
+            animationSpec = tween(Motion.SLOW, easing = Motion.EaseOut),
+            initialScale = 0.985f,
+            transformOrigin = TransformOrigin(0.5f, 0.35f),
+        )
+    val exit = fadeOut(tween(Motion.FAST, easing = Motion.EaseChrome)) +
+        slideOutHorizontally(
+            animationSpec = spring(dampingRatio = 0.9f, stiffness = 420f),
+        ) { fullWidth -> -direction * (fullWidth / 28) }
+    return enter togetherWith exit
 }
 
 /**

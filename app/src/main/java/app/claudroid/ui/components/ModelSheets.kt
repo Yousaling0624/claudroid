@@ -294,7 +294,6 @@ fun ModelListSheet(
                 .glass(
                     state = frostedState,
                     shape = cardShape,
-                    tint = colors.paper.copy(alpha = 0.10f),
                 )
                 .navigationBarsPadding()
                 .pointerInput(Unit) { detectTapGestures { } }

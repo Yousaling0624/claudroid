@@ -1,12 +1,13 @@
 # Flutter 前端子系统
 
-**范围**：add-to-app 模块，应用唯一前端；聊天、首页、设置、会话抽屉、工作区、Markdown、
-主题与动效、流式渲染和自动滚动。
+**范围**：add-to-app 模块。`compose-rewrite` 分支起应用界面由 Compose 前端承载
+（`docs/DESIGN.md`），`flutter/` 仍参与 Gradle 构建；本页只约束仍需维护的 Flutter 侧代码与
+Kotlin ↔ Dart 通道。
 
 ## 改之前必须知道（不可破坏）
 
-- 只用 `prism_ui`，不 import Material；视觉以 `docs/DESIGN_FLUTTER.md` 为准
-  （`docs/DESIGN.md` 是 Compose 时期历史参考）。
+- 只用 `prism_ui`，不 import Material；Flutter 侧视觉以 `docs/DESIGN_FLUTTER.md` 为准
+  （应用当前的 Compose 视觉规范是 `docs/DESIGN.md`）。
 - Kotlin ↔ Dart 的通道/事件/方法清单以 `docs/BRIDGE_CONTRACT.md` 为准；改协议两侧一起改。
 - 流式 UI 自动滚底；用户上翻后不强行拉回；错误提示给下一步操作，不只给报错码。
 - 纯逻辑补 `flutter/test/**`；验证：

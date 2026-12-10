@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -47,13 +50,16 @@ import app.claudroid.engine.EngineManager
 import app.claudroid.ui.components.ClaudeComposer
 import app.claudroid.ui.components.ClaudeMark
 import app.claudroid.ui.components.FloatingTopBar
+import app.claudroid.ui.components.FloatingTopBarHeight
 import app.claudroid.ui.components.ModelDropdownMenu
 import app.claudroid.ui.components.OrganicHalo
 import app.claudroid.ui.components.BaseSlashCommands
 import app.claudroid.ui.components.SlashAction
+import app.claudroid.ui.components.glassSource
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.components.rememberAiSuggestions
+import app.claudroid.ui.components.rememberGlassState
 import app.claudroid.ui.components.rememberSuggestionSkeletonAlpha
 import app.claudroid.data.shortModelLabel
 import app.claudroid.ui.theme.AppType
@@ -115,12 +121,119 @@ fun HomeScreen(
         onSend(text)
     }
 
-    Column(
+    val glassState = rememberGlassState()
+    // The floating bar used to occupy a row in this column; it is now an overlay so
+    // its pills can sample the page, and the slot it leaves behind is reserved here.
+    val headerHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+        FloatingTopBarHeight
+
+    Box(
         Modifier
             .fillMaxSize()
             .navigationBarsPadding()
             .imePadding()
     ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                // The page is the floating bar's backdrop. Keeping the bar outside this
+                // layer also keeps the glass surfaces outside their own source.
+                .glassSource(glassState)
+        ) {
+            Spacer(Modifier.height(headerHeight))
+
+            Column(Modifier.weight(1f).fillMaxWidth()) {
+                Spacer(Modifier.weight(1f))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        OrganicHalo(
+                            size = 62.dp,
+                            color = MaterialTheme.appColors.orange.copy(alpha = 0.11f),
+                        )
+                        ClaudeMark(size = 24.dp)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        remember { greetingForHour(LocalTime.now().hour) },
+                        style = AppType.greeting,
+                        color = MaterialTheme.appColors.ink,
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Text(
+                        "今天想让 Claude 在这台手机上做什么？",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.appColors.graphite,
+                    )
+                }
+                Spacer(Modifier.weight(1.15f))
+
+                if (!engineState.ready) {
+                    EngineHint(engineState, onOpenSettings)
+                    Spacer(Modifier.height(8.dp))
+                }
+                attachmentError?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.appColors.error,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+                    )
+                }
+
+                if (suggestions.loading || suggestions.items.isNotEmpty()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (suggestions.loading) {
+                            val alpha = rememberSuggestionSkeletonAlpha()
+                            listOf(120.dp, 100.dp, 110.dp).forEach { chipWidth ->
+                                Box(
+                                    Modifier
+                                        .width(chipWidth)
+                                        .height(34.dp)
+                                        .graphicsLayer { this.alpha = alpha.value }
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.appColors.surface1)
+                                )
+                            }
+                        } else {
+                            suggestions.items.forEach { hint ->
+                                SuggestionChip(hint) { input = hint }
+                            }
+                        }
+                    }
+                }
+
+                ClaudeComposer(
+                    value = input,
+                    onValueChange = {
+                        input = it
+                        attachmentError = null
+                    },
+                    placeholder = "有什么可以帮你的？",
+                    running = false,
+                    onSend = ::submit,
+                    onStop = {},
+                    onAttach = { filePicker.launch(arrayOf("*/*")) },
+                    slashCommands = BaseSlashCommands,
+                    onSlashAction = { action ->
+                        when (action) {
+                            SlashAction.NEW_CHAT -> onNewChat()
+                            SlashAction.MODEL -> showModelMenu = true
+                            SlashAction.ATTACH -> filePicker.launch(arrayOf("*/*"))
+                            SlashAction.WORKSPACE -> onOpenWorkspace()
+                            SlashAction.SETTINGS -> onOpenSettings()
+                            SlashAction.STOP, SlashAction.RETRY -> Unit
+                        }
+                    },
+                )
+            }
+        }
+
         FloatingTopBar(
             title = "Claudroid",
             subtitle = null,
@@ -129,6 +242,8 @@ fun HomeScreen(
             onOpenDrawer = onOpenDrawer,
             onModelClick = { showModelMenu = !showModelMenu },
             onNewChat = onNewChat,
+            modifier = Modifier.align(Alignment.TopCenter),
+            frostedState = glassState,
             modelMenuOpen = showModelMenu,
             modelMenu = { offset ->
                 ModelDropdownMenu(
@@ -150,97 +265,6 @@ fun HomeScreen(
                 )
             },
         )
-
-        Column(Modifier.weight(1f).fillMaxWidth()) {
-            Spacer(Modifier.weight(1f))
-            Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    OrganicHalo(
-                        size = 62.dp,
-                        color = MaterialTheme.appColors.orange.copy(alpha = 0.11f),
-                    )
-                    ClaudeMark(size = 24.dp)
-                }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    remember { greetingForHour(LocalTime.now().hour) },
-                    style = AppType.greeting,
-                    color = MaterialTheme.appColors.ink,
-                )
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    "今天想让 Claude 在这台手机上做什么？",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.appColors.graphite,
-                )
-            }
-            Spacer(Modifier.weight(1.15f))
-
-            if (!engineState.ready) {
-                EngineHint(engineState, onOpenSettings)
-                Spacer(Modifier.height(8.dp))
-            }
-            attachmentError?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.appColors.error,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
-                )
-            }
-
-            if (suggestions.loading || suggestions.items.isNotEmpty()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (suggestions.loading) {
-                        val alpha = rememberSuggestionSkeletonAlpha()
-                        listOf(120.dp, 100.dp, 110.dp).forEach { chipWidth ->
-                            Box(
-                                Modifier
-                                    .width(chipWidth)
-                                    .height(34.dp)
-                                    .graphicsLayer { this.alpha = alpha.value }
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.appColors.surface1)
-                            )
-                        }
-                    } else {
-                        suggestions.items.forEach { hint ->
-                            SuggestionChip(hint) { input = hint }
-                        }
-                    }
-                }
-            }
-
-            ClaudeComposer(
-                value = input,
-                onValueChange = {
-                    input = it
-                    attachmentError = null
-                },
-                placeholder = "有什么可以帮你的？",
-                running = false,
-                onSend = ::submit,
-                onStop = {},
-                onAttach = { filePicker.launch(arrayOf("*/*")) },
-                slashCommands = BaseSlashCommands,
-                onSlashAction = { action ->
-                    when (action) {
-                        SlashAction.NEW_CHAT -> onNewChat()
-                        SlashAction.MODEL -> showModelMenu = true
-                        SlashAction.ATTACH -> filePicker.launch(arrayOf("*/*"))
-                        SlashAction.WORKSPACE -> onOpenWorkspace()
-                        SlashAction.SETTINGS -> onOpenSettings()
-                        SlashAction.STOP, SlashAction.RETRY -> Unit
-                    }
-                },
-            )
-        }
     }
 }
 

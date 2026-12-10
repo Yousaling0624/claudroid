@@ -4,11 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -98,6 +93,7 @@ import app.claudroid.ui.components.SettingsTopBar
 import app.claudroid.ui.components.WarmSwitch
 import app.claudroid.data.activeTierSummary
 import app.claudroid.ui.components.glassSource
+import app.claudroid.ui.components.pageTransition
 import app.claudroid.ui.components.rememberGlassPickerState
 import app.claudroid.ui.components.rememberGlassState
 import app.claudroid.data.tierMappingLabel
@@ -302,23 +298,7 @@ fun SettingsScreen(
                         else -> 1
                     }
                     val forward = level(targetState) >= level(initialState)
-                    if (reduceMotion) {
-                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                    } else if (forward) {
-                        (fadeIn(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) +
-                            slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) { it / 20 })
-                            .togetherWith(
-                                fadeOut(tween(Motion.FAST)) +
-                                    slideOutHorizontally(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) { -it / 40 }
-                            )
-                    } else {
-                        (fadeIn(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) +
-                            slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) { -it / 20 })
-                            .togetherWith(
-                                fadeOut(tween(Motion.FAST)) +
-                                    slideOutHorizontally(tween(Motion.MEDIUM, easing = Motion.EaseChrome)) { it / 40 }
-                            )
-                    }
+                    pageTransition(forward = forward, reduceMotion = reduceMotion)
                 },
                 label = "settings-page",
             ) { key ->
@@ -696,12 +676,11 @@ private fun ApiPage(
                 )
             },
         )
-        Hint("档位映射与小模型会清空。")
     }
 
     SettingsSection(
         "连接",
-        "Base URL 只填到网关根路径：CLI 会自动追加 /v1/messages，带了 /v1 会被自动去掉。",
+        "Base URL 填到网关根路径，不要带 /v1。",
     ) {
         GlassSelectRow(
             title = "接口协议",
@@ -750,7 +729,7 @@ private fun ApiPage(
 
     SettingsSection(
         "模型",
-        "默认模型会原样传给 --model；想让 CLI 用自身默认模型，请到「模型档位」切换。",
+        "默认模型原样传给 --model；要使用 CLI 自身默认模型，请在「模型档位」切换。",
     ) {
         ClaudeField(
             label = "默认模型",
@@ -758,11 +737,6 @@ private fun ApiPage(
             placeholder = "未选档位时原样传给 --model，如 auto/dfmodel[1m]",
             onChange = { v -> scope.launch { container.settings.edit { it.copy(model = v) } } },
         )
-        Hint(
-            "Magpie 式自动路由：把路由组 ID（例如 auto/dfmodel[1m]）直接填进这里，" +
-                "并在「模型档位」保持「默认 / 路由组」、不要选具体档位；App 不会自动混调模型。"
-        )
-        Hint("想让 CLI 用自身默认模型，请到「模型档位」选「CLI 默认（不指定模型）」：它不传 --model 和 ANTHROPIC_MODEL。")
         Row(
             Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -788,10 +762,6 @@ private fun ApiPage(
                 if (connectionOk) colors.success else colors.error,
             )
         }
-        if (modelList.isNotEmpty()) {
-            Hint("已拉取 ${modelList.size} 个模型；可点上方按钮重新拉取并选择。")
-        }
-
         ClaudeField(
             label = "小模型（可选）",
             value = settings.smallModel,
@@ -803,7 +773,6 @@ private fun ApiPage(
                 GhostButton("从列表选择", onPickSmall)
             }
         }
-        Hint("小模型留空时，Haiku 映射会作为后台 small fast 模型使用。")
     }
 }
 
@@ -815,7 +784,6 @@ private fun TierPage(
     onSelectAuto: () -> Unit,
     onOpenTier: (ModelTier) -> Unit,
 ) {
-    val colors = MaterialTheme.appColors
     SettingsPageHeader(
         title = "模型档位",
         intro = "像 Magpie 一样先选档位，再由网关把档位映射到具体模型。",
@@ -863,17 +831,11 @@ private fun TierPage(
             if (settings.usesAutoModel) "CLI 默认 · 不传 --model / ANTHROPIC_MODEL，由 Claude Code 使用自身默认模型"
             else activeTierSummary(settings)
         )
-        Note(
-            "「CLI 默认（不指定模型）」完全不传 --model 与 ANTHROPIC_MODEL，App 不参与选择，" +
-                "也不做自动路由或端侧混调。",
-            colors.graphite,
-            colors.surface1,
-        )
     }
 
     SettingsSection(
         "档位映射",
-        "留空 = 官方默认/跟随默认模型。Anthropic 兼容网关会写入 ANTHROPIC_DEFAULT_*_MODEL。",
+        "留空 = 跟随默认模型。",
     ) {
         ModelTier.entries.forEachIndexed { index, tier ->
             SettingsRow(
@@ -885,8 +847,6 @@ private fun TierPage(
                 ClaudeDivider()
             }
         }
-        Hint("OpenAI 兼容由内置代理按档位转发。")
-        Hint("小模型留空时，Haiku 映射同时用于后台 small fast 任务。")
     }
 }
 
@@ -1023,7 +983,7 @@ private fun EnginePage(
         engineState.selfTest?.let { CodeCard(it, label = "SELFTEST", maxHeight = 240.dp) }
     }
 
-    SettingsSection("Root 与权限", "免 root 使用 PRoot；有 root 时改用 chroot。") {
+    SettingsSection("Root 与权限", null) {
         SettingsRow(
             title = "Root 授权",
             subtitle = when {
@@ -1046,9 +1006,7 @@ private fun EnginePage(
         )
         rootReport?.let { CodeCard(it, label = "ROOT PROBE", maxHeight = 200.dp) }
         Note(
-            "Root 模式会把 /system、/data、/sdcard 挂载进容器；只在需要修改系统时使用。" +
-                "Android 10+ 普通应用不能执行自身目录里的文件，本应用使用 targetSdk 28 + PRoot，" +
-                "因此大多数设备无需 root。",
+            "Root 模式会把 /system、/data、/sdcard 挂载进容器；只在需要修改系统时使用。",
             colors.error,
             colors.error,
         )
@@ -1068,7 +1026,6 @@ private fun LabsPage(
     scope: kotlinx.coroutines.CoroutineScope,
     container: AppContainer,
 ) {
-    val colors = MaterialTheme.appColors
     SettingsPageHeader(
         title = "功能与实验",
         intro = "对应 Claude Code 的实验特性；部分在 headless 模式下受限。",
@@ -1076,7 +1033,7 @@ private fun LabsPage(
     SettingsSection("实验开关", "写入对应的 CLAUDE_CODE_* 环境变量。") {
         LabSwitch(
             title = "Agent teams（实验）",
-            subtitle = "多代理协作。注意：headless -p 下队友无法真正启动，开关仅写入环境变量，效果因版本而异。",
+            subtitle = "多代理协作；headless 下队友无法真正启动，仅写入环境变量。",
             checked = settings.agentTeams,
             onChange = { on -> scope.launch { container.settings.edit { it.copy(agentTeams = on) } } },
         )
@@ -1108,13 +1065,6 @@ private fun LabsPage(
             checked = settings.extendedThinking,
             onChange = { on -> scope.launch { container.settings.edit { it.copy(extendedThinking = on) } } },
         )
-        // Be honest about the single-process headless launcher: teammates cannot spawn.
-        Note(
-            "Agent teams 依赖交互式会话：本 App 每个 turn 都以 headless -p 启动 CLI，" +
-                "队友进程无法真正拉起。这个开关只是实验性标记，不代表队友已可用。",
-            colors.accentInk,
-            colors.orange,
-        )
     }
 
     SettingsSection("推理强度", "AUTO 时不传该参数，沿用官方默认。") {
@@ -1141,24 +1091,13 @@ private fun LabsPage(
             placeholder = "留空 = 继承主模型，例如 claude-haiku-4-5",
             onChange = { v -> scope.launch { container.settings.edit { it.copy(subagentModel = v) } } },
         )
-        Hint("写入 CLAUDE_CODE_SUBAGENT_MODEL；仅用于子代理 / 队友，不是主模型。")
         ClaudeField(
             label = "Auto 权限分类器模型（autoModeModel）",
             value = settings.autoModeModel,
             placeholder = "留空 = 使用官方默认分类器",
             onChange = { v -> scope.launch { container.settings.edit { it.copy(autoModeModel = v) } } },
         )
-        Hint(
-            "写入 CLAUDE_CODE_AUTO_MODE_MODEL；仅供官方 auto 权限模式审查分类器使用，不是对话主模型。" +
-                "网关需要支持该分类器模型，否则 auto 模式可能退回只读。"
-        )
-        Note(
-            "以上开关与模型会写入对应的 CLAUDE_CODE_* 环境变量（如 " +
-                "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS、CLAUDE_CODE_DISABLE_*）；" +
-                "「高级 → 额外环境变量」里写同名 KEY 会覆盖这里的设置。",
-            colors.stone,
-            colors.surface1,
-        )
+        Hint("仅供 auto 权限分类器使用，不是对话主模型；网关需支持该模型。")
     }
 }
 
@@ -1206,7 +1145,6 @@ private fun AppearancePage(
                 )
             },
         )
-        Hint("当前：${themeLabel(settings.themeMode)}。")
     }
 }
 
@@ -1287,14 +1225,13 @@ private fun AdvancedPage(
             onChange = { v -> scope.launch { container.settings.edit { it.copy(extraSystemPrompt = v) } } },
         )
     }
-    SettingsSection("环境变量", "每行 KEY=VALUE，写入 CLI 进程环境。") {
+    SettingsSection("环境变量", null) {
         val lines = settings.extraEnv.lines().count { it.isNotBlank() }
         SettingsRow(
             title = "额外环境变量",
             subtitle = if (lines == 0) "未设置" else "已设置 $lines 条 · 点击编辑",
             onClick = onOpenEnv,
         )
-        Hint("「功能与实验」里的开关会写入对应的 CLAUDE_CODE_* 环境变量；在这里写同名 KEY 可覆盖它们。")
     }
     SettingsSection("运行限制", "0 = 使用 Claude Code 默认值。") {
         ClaudeField(
@@ -1444,11 +1381,10 @@ private fun PermissionsPage(
             }
         }
     }
-    SettingsSection("关于「自动」", "官方 Auto 权限会用分类器审查每次敏感操作。") {
+    SettingsSection("关于「自动」", null) {
         Note(
-            "OpenAI 兼容代理与多数第三方网关没有分类器，CLI 会退回只读或拒绝敏感操作。" +
-                "可在「功能与实验 → Auto 权限分类器模型」指定模型；遇到工具被拒时请改用" +
-                "「自动改文件」或「完全放行」。",
+            "OpenAI 兼容代理与多数第三方网关没有分类器；可在「功能与实验 → Auto 权限分类器模型」指定，" +
+                "或改用「自动改文件」「完全放行」。",
             colors.graphite,
             colors.surface1,
         )
@@ -1480,7 +1416,7 @@ private fun EnvPage(
         title = "环境变量",
         intro = "每行 KEY=VALUE，写入 CLI 进程环境；修改即时保存，下一轮对话生效。",
     )
-    SettingsSection("额外环境变量", "示例：CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1") {
+    SettingsSection("额外环境变量", null) {
         ClaudeField(
             label = "KEY=VALUE（每行一条）",
             value = settings.extraEnv,
@@ -1492,8 +1428,7 @@ private fun EnvPage(
     }
     SettingsSection("优先级", null) {
         Note(
-            "这里写的同名 KEY 会覆盖「功能与实验」自动写入的 CLAUDE_CODE_* 变量。" +
-                "排障时可临时关闭某个实验开关，而不必改动上面的选项。",
+            "这里写的同名 KEY 会覆盖「功能与实验」自动写入的 CLAUDE_CODE_* 变量。",
             colors.stone,
             colors.surface1,
         )
