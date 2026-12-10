@@ -3,6 +3,10 @@ name: Build & Release APK
 on:
   push:
     branches: [main]
+    tags:
+      # Dev previews are cut from feature branches. They share this workflow so
+      # signing and the Flutter packaging checks stay identical to stable builds.
+      - 'v*-dev*'
     paths:
       - 'app/**'
       - 'flutter/**'
@@ -32,6 +36,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       version_code: ${{ steps.version.outputs.version_code }}
+      variant: ${{ steps.version.outputs.variant }}
+      apk_task: ${{ steps.version.outputs.apk_task }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -97,11 +103,23 @@ jobs:
       - name: Resolve version
         id: version
         run: |
-          version="0.1.${GITHUB_RUN_NUMBER}"
-          # versionCode 必须单调递增；基线 5 之后从 1000 起，避开本地调试版本
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            # Tagged dev preview: the tag is the version, e.g. v0.2.0-dev.1.
+            version="${GITHUB_REF_NAME#v}"
+            variant="dev"
+            apk_task="assembleDev"
+          else
+            version="0.1.${GITHUB_RUN_NUMBER}"
+            variant="release"
+            apk_task="assembleRelease"
+          fi
+          # versionCode 必须单调递增；基线 5 之后从 1000 起，避开本地调试版本。
+          # dev 是独立包名，versionCode 与稳定版互不影响。
           version_code="$((1000 + GITHUB_RUN_NUMBER))"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "version_code=${version_code}" >> "$GITHUB_OUTPUT"
+          echo "variant=${variant}" >> "$GITHUB_OUTPUT"
+          echo "apk_task=${apk_task}" >> "$GITHUB_OUTPUT"
 
       - name: Decode release keystore (optional)
         env:
@@ -128,9 +146,9 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest -Pandroid.newDsl=false
 
-      - name: Assemble release APK
+      - name: Assemble APK
         run: |
-          ./gradlew --no-daemon assembleRelease \
+          ./gradlew --no-daemon ${{ steps.version.outputs.apk_task }} \
             -PversionName="${{ steps.version.outputs.version }}" \
             -PversionCode="${{ steps.version.outputs.version_code }}" \
             -Pandroid.newDsl=false
@@ -139,14 +157,23 @@ jobs:
       # it into the APK so a packaging regression cannot silently ship an empty shell.
       - name: Verify Flutter frontend is packaged
         run: |
-          apk="app/build/outputs/apk/release/app-release.apk"
+          if [ "${{ steps.version.outputs.variant }}" = "dev" ]; then
+            apk="app/build/outputs/apk/dev/app-dev.apk"
+          else
+            apk="app/build/outputs/apk/release/app-release.apk"
+          fi
+          test -f "$apk"
           unzip -l "$apk" | grep -q 'lib/arm64-v8a/libapp.so'
           unzip -l "$apk" | grep -q 'assets/flutter_assets/AssetManifest.bin'
 
       - name: Rename & checksum
         run: |
           version="${{ steps.version.outputs.version }}"
-          apk="app/build/outputs/apk/release/app-release.apk"
+          if [ "${{ steps.version.outputs.variant }}" = "dev" ]; then
+            apk="app/build/outputs/apk/dev/app-dev.apk"
+          else
+            apk="app/build/outputs/apk/release/app-release.apk"
+          fi
           test -f "$apk"
           mkdir -p dist
           cp "$apk" "dist/claudroid-${version}.apk"
@@ -161,7 +188,7 @@ jobs:
           retention-days: 7
 
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.ref_type == 'tag' && contains(github.ref_name, '-dev'))
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -188,6 +215,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.build.outputs.version }}
+          VARIANT: ${{ needs.build.outputs.variant }}
         run: |
           apk="$(find release -maxdepth 1 -name '*.apk' -print -quit)"
           sha="$(find release -maxdepth 1 -name '*.sha256' -print -quit)"
@@ -196,7 +224,20 @@ jobs:
             ls -l release
             exit 1
           fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if [ "$VARIANT" = "dev" ]; then
+            # Preview releases never become "latest": the updater only sees the
+            # stable channel, and the tag was pushed by the developer already.
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release edit "$TAG" --title "$TAG（Dev）" --notes-file release-notes.md --prerelease
+              gh release upload "$TAG" "$apk" "$sha" --clobber
+            else
+              gh release create "$TAG" "$apk" "$sha" \
+                --title "$TAG（Dev）" \
+                --notes-file release-notes.md \
+                --verify-tag \
+                --prerelease
+            fi
+          elif gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "$TAG" --notes-file release-notes.md --latest
             gh release upload "$TAG" "$apk" "$sha" --clobber
           else

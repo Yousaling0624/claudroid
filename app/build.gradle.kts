@@ -139,6 +139,16 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("env") ?: signingConfigs.getByName("debug")
         }
+        // Compose rewrite previews ship under app.claudroid.dev so they can be
+        // installed next to the stable app. Tagged CI builds sign with the release
+        // key; local builds fall back to the debug key like release does.
+        create("dev") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".dev"
+            // The Flutter module only publishes debug/profile/release variants.
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.findByName("env") ?: signingConfigs.getByName("debug")
+        }
     }
 
     compileOptions {

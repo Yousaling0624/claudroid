@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown under the launcher icon so the preview is distinguishable from the
+         stable app when both are installed. -->
+    <string name="app_name">Claudroid Dev</string>
+</resources>
