@@ -37,6 +37,18 @@ class _RemoteHostDetailPageState extends State<RemoteHostDetailPage> {
 
   bool _busy(String action) => _busyAction == action;
 
+  @override
+  void initState() {
+    super.initState();
+    // The list is built from the cached host record, and a host-side tunnel
+    // change is not pushed to a phone that is not running a turn. Ask the
+    // daemon once on open so the public address matches its current config.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _busyAction != null) return;
+      _controller.refreshHostTunnel(widget.hostId);
+    });
+  }
+
   Future<void> _run(
     String action,
     Future<String?> Function() body,
@@ -221,19 +233,24 @@ class _RemoteHostDetailPageState extends State<RemoteHostDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final host = _host;
     return SettingsScaffold(
-      title: host?.displayName ?? '远程主机',
+      title: _host?.displayName ?? '远程主机',
       listenable: _controller,
-      builder: (context) => host == null
-          ? [const SettingsNote(text: '这台主机已被删除。', isError: true)]
-          : [
-              _statusSection(context, host),
-              _executionSection(context, host),
-              _tunnelSection(context, host),
-              _accessSection(context, host),
-              _maintenanceSection(context, host),
-            ],
+      // Read the host inside the builder: SettingsScaffold rebuilds this list on
+      // controller changes, and a host captured in the outer build would keep
+      // showing the status from when the page was opened.
+      builder: (context) {
+        final host = _host;
+        return host == null
+            ? [const SettingsNote(text: '这台主机已被删除。', isError: true)]
+            : [
+                _statusSection(context, host),
+                _executionSection(context, host),
+                _tunnelSection(context, host),
+                _accessSection(context, host),
+                _maintenanceSection(context, host),
+              ];
+      },
     );
   }
 
@@ -351,9 +368,11 @@ class _RemoteHostDetailPageState extends State<RemoteHostDetailPage> {
     final url = tunnel.url ?? '';
     return SettingsSection(
       title: '隧道',
-      description: tunnel.mode == 'external'
-          ? '隧道由主机上的部署服务（systemd）维护，升级守护进程不会改变公网地址。'
-          : '临时隧道的公网地址每次重启都会变化；长期使用请在主机上配置固定隧道。',
+      description: switch (tunnel.mode) {
+        'external' => '隧道由主机上的部署服务（systemd）维护，升级守护进程不会改变公网地址。',
+        'named' => '固定隧道的公网地址由主机上的 bridge 配置（tunnel.hostname）决定。',
+        _ => '临时隧道的公网地址每次重启都会变化；长期使用请在主机上配置固定隧道。',
+      },
       items: [
         SettingsInfoRow(label: '状态', value: tunnel.stateLabel),
         SettingsInfoRow(label: '模式', value: tunnel.modeLabel),

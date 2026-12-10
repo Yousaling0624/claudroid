@@ -419,6 +419,23 @@ class SettingsController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// Refreshes the daemon-reported tunnel status when a host page opens.
+  ///
+  /// The stored host keeps the tunnel snapshot from pairing or the last health
+  /// check. A host-side change (a new `tunnel.hostname` for a named tunnel) is
+  /// otherwise invisible until the next turn or an explicit connection test,
+  /// so the page would keep showing the old public address. Failures stay
+  /// silent: an offline host keeps its last known status instead of flashing
+  /// an error just because the page was opened.
+  Future<void> refreshHostTunnel(String id) async {
+    try {
+      await bridge.tunnelHost(id);
+      await refreshHosts();
+    } catch (_) {
+      // Offline or pairing expired; the cached status remains visible.
+    }
+  }
+
   /// Re-reads the host list after the page mutates it. The global `hosts` event
   /// also arrives, but awaiting this gives the page a fresh snapshot even when
   /// the event is delayed behind a reconnect.
