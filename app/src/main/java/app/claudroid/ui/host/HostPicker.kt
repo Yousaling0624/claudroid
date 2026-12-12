@@ -77,6 +77,7 @@ fun HostPickerPanel(
     currentHostId: String?,
     onSelect: (String?) -> Unit,
     onDismiss: () -> Unit,
+    onManageHosts: (() -> Unit)? = null,
 ) {
     val colors = ClaudroidTheme.colors
     val spacing = ClaudroidTheme.spacing
@@ -125,7 +126,23 @@ fun HostPickerPanel(
                 )
             }
         }
-        PickerCancel(onDismiss)
+        // Pairing lives in Settings, so the switcher keeps a deep link instead of
+        // duplicating the form. Two half-width actions keep the panel height unchanged.
+        Row(Modifier.fillMaxWidth()) {
+            if (onManageHosts != null) {
+                PickerFooterAction(
+                    label = "管理主机",
+                    onClick = onManageHosts,
+                    modifier = Modifier.weight(1f),
+                    accent = true,
+                )
+            }
+            PickerFooterAction(
+                label = "取消",
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -354,25 +371,36 @@ private data class PickerPlacement(
 
 @Composable
 internal fun PickerCancel(onDismiss: () -> Unit) {
+    PickerFooterAction(label = "取消", onClick = onDismiss)
+}
+
+/** A footer action inside an anchored picker; [accent] marks the one non-dismiss action. */
+@Composable
+internal fun PickerFooterAction(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false,
+) {
     val colors = ClaudroidTheme.colors
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
     val spacing = ClaudroidTheme.spacing
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.xs, vertical = spacing.xxs)
             .height(sizes.pickerActionHeight)
             .clip(shapes.fullShape)
             .pressFeedback(shape = shapes.fullShape)
-            .quietClickable(onClick = onDismiss),
+            .quietClickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "取消",
+            label,
             style = MaterialTheme.typography.bodyMedium,
-            color = colors.textSecondary,
+            color = if (accent) colors.accent else colors.textSecondary,
         )
     }
 }

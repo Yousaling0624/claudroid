@@ -34,6 +34,7 @@ import app.claudroid.ui.components.rememberGlassState
 import app.claudroid.ui.glass.LocalRootGlassBackdrop
 import app.claudroid.ui.glass.claudroidBackground
 import app.claudroid.ui.home.HomeScreen
+import app.claudroid.ui.settings.SettingsDestination
 import app.claudroid.ui.settings.SettingsScreen
 import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalReduceMotion
@@ -102,9 +103,18 @@ private fun AppRoot(container: AppContainer) {
     // Bumped by every "new chat" action so HomeScreen drops its draft even though the
     // route string does not change.
     var homeEpoch by rememberSaveable { mutableIntStateOf(0) }
+    // Which page a fresh settings screen opens on. Normal entries clear it; the host
+    // picker's "管理主机" deep-links straight to the remote-host list.
+    var settingsDestination by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun push(next: String) {
         if (stack.last() != next) stack = stack + next
+    }
+
+    fun openSettings(destination: SettingsDestination? = null) {
+        settingsDestination = destination?.name
+        if (route != "settings") stack = stack + "settings"
+        scope.launch { drawerState.close() }
     }
 
     fun pop() {
@@ -171,14 +181,12 @@ private fun AppRoot(container: AppContainer) {
                         drawerOpen = drawerState.targetValue == DrawerValue.Open,
                         onOpenSession = { id -> openChat(id) },
                         onNewChat = { startNewChat() },
-                        onSettings = {
-                            if (route != "settings") stack = stack + "settings"
-                            scope.launch { drawerState.close() }
-                        },
+                        onSettings = { openSettings() },
                         onWorkspace = {
                             if (route != "workspace") stack = stack + "workspace"
                             scope.launch { drawerState.close() }
                         },
+                        onManageHosts = { openSettings(SettingsDestination.HOSTS) },
                         onClose = { scope.launch { drawerState.close() } },
                         onDeletedCurrent = { startNewChat() },
                         onSelectHost = { id ->
@@ -202,6 +210,10 @@ private fun AppRoot(container: AppContainer) {
                             container = container,
                             onBack = { pop() },
                             onOpenWorkspace = { push("workspace") },
+                            initialDestination = settingsDestination?.let {
+                                SettingsDestination.fromKey(it)
+                            },
+                            onOpenSession = { id -> openChat(id) },
                         )
                         current == "workspace" -> WorkspaceScreen(
                             container = container,
@@ -220,7 +232,7 @@ private fun AppRoot(container: AppContainer) {
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
                                 onNewChat = { startNewChat() },
                                 onOpenWorkspace = { push("workspace") },
-                                onOpenSettings = { push("settings") },
+                                onOpenSettings = { openSettings() },
                             )
                         }
                         else -> HomeScreen(
@@ -228,8 +240,9 @@ private fun AppRoot(container: AppContainer) {
                             resetKey = homeEpoch,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             onNewChat = { startNewChat() },
-                            onOpenSettings = { push("settings") },
+                            onOpenSettings = { openSettings() },
                             onOpenWorkspace = { push("workspace") },
+                            onManageHosts = { openSettings(SettingsDestination.HOSTS) },
                             onSend = ::sendFromHome,
                         )
                     }

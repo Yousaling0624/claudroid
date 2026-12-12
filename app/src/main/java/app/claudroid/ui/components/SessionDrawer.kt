@@ -95,6 +95,7 @@ fun AppDrawer(
     onNewChat: () -> Unit,
     onSettings: () -> Unit,
     onWorkspace: () -> Unit,
+    onManageHosts: () -> Unit,
     onClose: () -> Unit,
     onDeletedCurrent: () -> Unit,
     onSelectHost: (String?) -> Unit,
@@ -117,6 +118,7 @@ fun AppDrawer(
         onNewChat = onNewChat,
         onSettings = onSettings,
         onWorkspace = onWorkspace,
+        onManageHosts = onManageHosts,
         onClose = onClose,
         onSelectHost = onSelectHost,
         onDelete = { session ->
@@ -155,6 +157,7 @@ private fun DrawerBody(
     onNewChat: () -> Unit,
     onSettings: () -> Unit,
     onWorkspace: () -> Unit,
+    onManageHosts: () -> Unit,
     onClose: () -> Unit,
     onSelectHost: (String?) -> Unit,
     onDelete: (ChatSession) -> Unit,
@@ -387,6 +390,10 @@ private fun DrawerBody(
                     onSelectHost(id)
                 },
                 onDismiss = { footerMenuAnchor = null },
+                onManageHosts = {
+                    footerMenuAnchor = null
+                    onManageHosts()
+                },
             )
         }
     }
@@ -781,6 +788,7 @@ private fun SessionDrawerPreview() {
                 onNewChat = {},
                 onSettings = {},
                 onWorkspace = {},
+                onManageHosts = {},
                 onClose = {},
                 onSelectHost = {},
                 onDelete = {},

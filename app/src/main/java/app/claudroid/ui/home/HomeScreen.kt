@@ -96,6 +96,7 @@ fun HomeScreen(
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenWorkspace: () -> Unit,
+    onManageHosts: () -> Unit,
     onSend: (String, String?, String?) -> Unit,
 ) {
     val settings by container.settings.flow.collectAsState(initial = AppSettings())
@@ -330,6 +331,10 @@ fun HomeScreen(
                         }
                     },
                     onDismiss = { hostPickerOpen = false },
+                    onManageHosts = {
+                        hostPickerOpen = false
+                        onManageHosts()
+                    },
                 )
             }
             if (cwdPickerOpen && selectedHost != null) {

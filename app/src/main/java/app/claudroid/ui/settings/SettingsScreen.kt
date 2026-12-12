@@ -84,6 +84,9 @@ import app.claudroid.ui.settings.components.SettingsNoteTone
 import app.claudroid.ui.settings.components.SettingsOption
 import app.claudroid.ui.settings.components.SettingsScaffold
 import app.claudroid.ui.settings.components.SettingsSection
+import app.claudroid.ui.settings.remote.RemoteFilesPage
+import app.claudroid.ui.settings.remote.RemoteHostDetailPage
+import app.claudroid.ui.settings.remote.RemoteHostsPage
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalReduceMotion
@@ -102,9 +105,9 @@ private enum class SubPage(val parent: SettingsDestination) {
 }
 
 /**
- * Destinations with a page body in this phase. HOSTS/HOST/FILES/BACKUP already parse
- * their keys and are routed once their pages land; until then an unknown route falls
- * back to the root instead of showing an empty screen.
+ * Destinations with a page body in this phase. BACKUP already parses its key and is
+ * routed once its page lands; until then an unknown route falls back to the root
+ * instead of showing an empty screen.
  */
 private val ImplementedDestinations = setOf(
     SettingsDestination.ROOT,
@@ -116,10 +119,24 @@ private val ImplementedDestinations = setOf(
     SettingsDestination.WORKSPACE,
     SettingsDestination.ADVANCED,
     SettingsDestination.ABOUT,
+    SettingsDestination.HOSTS,
+    SettingsDestination.HOST,
+    SettingsDestination.FILES,
 )
 
 private fun SettingsDestination.routed(): SettingsDestination =
     if (this in ImplementedDestinations) this else SettingsDestination.ROOT
+
+/**
+ * Host detail and files cannot render without the host they belong to. A restored
+ * route with no saved host (or a deep link straight to HOST) shows the host list
+ * instead of a page stuck on "reading host".
+ */
+private fun SettingsDestination.resolved(hostId: String?): SettingsDestination = when {
+    (this == SettingsDestination.HOST || this == SettingsDestination.FILES) && hostId == null ->
+        SettingsDestination.HOSTS
+    else -> routed()
+}
 
 private val RootEntries = listOf(
     SettingsDestination.API,
@@ -128,6 +145,7 @@ private val RootEntries = listOf(
     SettingsDestination.LABS,
     SettingsDestination.APPEARANCE,
     SettingsDestination.WORKSPACE,
+    SettingsDestination.HOSTS,
     SettingsDestination.ADVANCED,
     SettingsDestination.ABOUT,
 )
@@ -179,6 +197,7 @@ private fun destinationSummary(
     SettingsDestination.LABS -> "Effort、子代理模型与实验开关"
     SettingsDestination.APPEARANCE -> "主题、模糊与系统动效"
     SettingsDestination.WORKSPACE -> "/work 预览、存储与清理"
+    SettingsDestination.HOSTS -> "配对二维码、隧道与远程文件"
     SettingsDestination.ADVANCED -> "自动更新、系统提示词、环境变量、轮数"
     SettingsDestination.ABOUT -> "版本、发布、引擎日志与自检"
     else -> ""
@@ -206,6 +225,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenWorkspace: () -> Unit,
     initialDestination: SettingsDestination? = null,
+    onOpenSession: (String) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val appContext = LocalContext.current.applicationContext
@@ -222,12 +242,18 @@ fun SettingsScreen(
     // the settings screen; returning from a third-level page lands back on its row.
     val scrollStates = remember { mutableMapOf<String, ScrollState>() }
 
+    // A host detail or file page belongs to one host; the id is saved so rotation keeps
+    // the same host, and the files page remembers where it was opened from so back
+    // lands on the page the user came from instead of guessing.
+    var remoteHostId by rememberSaveable { mutableStateOf<String?>(null) }
+    var remoteFilesParent by rememberSaveable { mutableStateOf(SettingsDestination.HOSTS.name) }
+
     // Saved as destination names so rotation (or process restore) keeps the open detail
     // or sub-page; unknown names fall back to the root in SettingsDestination.fromKey.
     var pageName by rememberSaveable {
-        mutableStateOf((initialDestination ?: SettingsDestination.ROOT).routed().name)
+        mutableStateOf((initialDestination ?: SettingsDestination.ROOT).resolved(remoteHostId).name)
     }
-    val page = SettingsDestination.fromKey(pageName).routed()
+    val page = SettingsDestination.fromKey(pageName).resolved(remoteHostId)
     var subPageName by rememberSaveable { mutableStateOf<String?>(null) }
     val subPage = subPageName?.let { runCatching { SubPage.valueOf(it) }.getOrNull() }
     val currentPage = subPage?.parent ?: page
@@ -313,7 +339,20 @@ fun SettingsScreen(
 
     fun openPage(target: SettingsDestination) {
         subPageName = null
-        pageName = target.routed().name
+        pageName = target.resolved(remoteHostId).name
+    }
+
+    fun openHost(hostId: String) {
+        subPageName = null
+        remoteHostId = hostId
+        pageName = SettingsDestination.HOST.name
+    }
+
+    fun openRemoteFiles(hostId: String, parent: SettingsDestination) {
+        subPageName = null
+        remoteHostId = hostId
+        remoteFilesParent = parent.name
+        pageName = SettingsDestination.FILES.name
     }
 
     fun openSub(target: SubPage) {
@@ -323,6 +362,11 @@ fun SettingsScreen(
     fun goBack() {
         when {
             subPage != null -> subPageName = null
+            // Files belong to a host; return to the page they were opened from.
+            currentPage == SettingsDestination.FILES ->
+                pageName = SettingsDestination.fromKey(remoteFilesParent).name
+            currentPage == SettingsDestination.HOST ->
+                pageName = SettingsDestination.HOSTS.name
             currentPage != SettingsDestination.ROOT -> pageName = SettingsDestination.ROOT.name
             else -> onBack()
         }
@@ -348,7 +392,7 @@ fun SettingsScreen(
     // One handler covers sub-page -> detail -> root; root back is left to MainActivity's
     // route handler. Sheets/dialogs register their own handler later and therefore win.
     BackHandler(enabled = subPage != null || currentPage != SettingsDestination.ROOT) {
-        if (subPage != null) subPageName = null else pageName = SettingsDestination.ROOT.name
+        goBack()
     }
 
     val destination = subPage?.let { "sub:${it.name}" } ?: currentPage.name
@@ -375,7 +419,7 @@ fun SettingsScreen(
                 ?.removePrefix("sub:")
                 ?.let { runCatching { SubPage.valueOf(it) }.getOrNull() }
             val targetPage = targetSub?.parent
-                ?: SettingsDestination.fromKey(key).routed()
+                ?: SettingsDestination.fromKey(key).resolved(remoteHostId)
             // A single scroll container per page, keyed so each page keeps its own
             // scroll position and the activity line never fights the route transition.
             val scrollState = remember(key) {
@@ -504,6 +548,57 @@ fun SettingsScreen(
                         onOpenWorkspace = onOpenWorkspace,
                         onUninstall = { showUninstall = true },
                     )
+
+                    SettingsDestination.HOSTS -> RemoteHostsPage(
+                        container = container,
+                        onBack = { goBack() },
+                        onOpenHost = ::openHost,
+                        onOpenFiles = { id -> openRemoteFiles(id, SettingsDestination.HOSTS) },
+                    )
+
+                    SettingsDestination.HOST -> {
+                        val hostId = remoteHostId
+                        if (hostId == null) {
+                            RemoteHostsPage(
+                                container = container,
+                                onBack = { goBack() },
+                                onOpenHost = ::openHost,
+                                onOpenFiles = { id ->
+                                    openRemoteFiles(id, SettingsDestination.HOSTS)
+                                },
+                            )
+                        } else {
+                            RemoteHostDetailPage(
+                                container = container,
+                                hostId = hostId,
+                                onBack = { goBack() },
+                                onOpenFiles = { id ->
+                                    openRemoteFiles(id, SettingsDestination.HOST)
+                                },
+                                onOpenSession = onOpenSession,
+                            )
+                        }
+                    }
+
+                    SettingsDestination.FILES -> {
+                        val hostId = remoteHostId
+                        if (hostId == null) {
+                            RemoteHostsPage(
+                                container = container,
+                                onBack = { goBack() },
+                                onOpenHost = ::openHost,
+                                onOpenFiles = { id ->
+                                    openRemoteFiles(id, SettingsDestination.HOSTS)
+                                },
+                            )
+                        } else {
+                            RemoteFilesPage(
+                                container = container,
+                                hostId = hostId,
+                                onBack = { goBack() },
+                            )
+                        }
+                    }
 
                     SettingsDestination.ADVANCED -> AdvancedPage(
                         settings = settings,
