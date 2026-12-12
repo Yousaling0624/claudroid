@@ -307,7 +307,12 @@ fun HomeScreen(
                         SlashAction.ATTACH -> filePicker.launch(arrayOf("*/*"))
                         SlashAction.WORKSPACE -> onOpenWorkspace()
                         SlashAction.SETTINGS -> onOpenSettings()
-                        SlashAction.STOP, SlashAction.RETRY -> Unit
+                        SlashAction.STOP,
+                        SlashAction.RETRY,
+                        SlashAction.PLAN,
+                        SlashAction.PERMISSIONS,
+                        SlashAction.HELP,
+                        -> Unit
                     }
                 },
                 frostedState = pageGlass,

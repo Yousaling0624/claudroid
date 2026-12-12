@@ -217,6 +217,17 @@ data class ClaudroidSizes(
     val composerFocusBorder: Dp = 1.5.dp,
     val composerFootnoteGap: Dp = 5.dp,
     val slashPaletteMaxHeight: Dp = 300.dp,
+    /** Inline remote-permission cards: the round glyph tile and the question list cap. */
+    val permissionIconTile: Dp = 34.dp,
+    val permissionIconGlyph: Dp = 17.dp,
+    /** The question list scrolls inside the card instead of pushing the composer away. */
+    val permissionQuestionsMaxHeight: Dp = 320.dp,
+    /** Radio / checkbox indicator on a question option. */
+    val permissionOptionIndicator: Dp = 16.dp,
+    val permissionOptionIndicatorInner: Dp = 6.dp,
+    /** The checkbox is a rounded square; 5dp is the smallest radius that still reads as one. */
+    val permissionOptionRadius: Dp = 5.dp,
+    val permissionBusyIndicator: Dp = 15.dp,
     val queueCancel: Dp = 28.dp,
     val welcomeHalo: Dp = 62.dp,
     val welcomeMark: Dp = 24.dp,

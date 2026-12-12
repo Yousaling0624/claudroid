@@ -163,6 +163,13 @@ class ChatController(private val container: AppContainer, val sessionId: String)
     }
 
     private val _session = MutableStateFlow<ChatSession?>(null)
+
+    /**
+     * The loaded session, including its remote host binding. Read-only for the UI:
+     * the chat screen uses [ChatSession.hostId] to hide local-only slash commands.
+     */
+    val session: StateFlow<ChatSession?> = _session.asStateFlow()
+
     var claudeSessionId: String? = null
         private set
 

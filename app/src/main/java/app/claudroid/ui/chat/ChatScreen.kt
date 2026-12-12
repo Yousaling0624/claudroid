@@ -65,6 +65,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,6 +99,8 @@ import androidx.compose.ui.unit.sp
 import app.claudroid.AppContainer
 import app.claudroid.core.Attachments
 import app.claudroid.core.WebSource
+import app.claudroid.chat.AskUserQuestionInput
+import app.claudroid.chat.PendingPermissionFormat
 import app.claudroid.chat.ToolPresentation
 import app.claudroid.chat.chatStatusLine
 import app.claudroid.chat.workLabel
@@ -105,8 +108,8 @@ import app.claudroid.core.WebSources
 import app.claudroid.data.AppSettings
 import app.claudroid.data.Block
 import app.claudroid.data.ChatMessage
+import app.claudroid.data.PermissionMode
 import app.claudroid.data.Role
-import app.claudroid.ui.components.BaseSlashCommands
 import app.claudroid.ui.components.ClaudeComposer
 import app.claudroid.ui.components.ClaudeMark
 import app.claudroid.ui.components.FloatingMenu
@@ -116,11 +119,10 @@ import app.claudroid.ui.components.FloatingTopBarHeight
 import app.claudroid.ui.components.ModelDropdownMenu
 import app.claudroid.ui.components.OrganicHalo
 import app.claudroid.ui.components.Motion
-import app.claudroid.ui.components.RetrySlashCommand
 import app.claudroid.ui.components.RotatingChevron
 import app.claudroid.ui.components.SlashAction
-import app.claudroid.ui.components.StopSlashCommand
 import app.claudroid.ui.components.TitleMenuWidth
+import app.claudroid.ui.components.chatSlashCommands
 import app.claudroid.data.chatModelLabel
 import app.claudroid.data.composerModelLabel
 import app.claudroid.ui.components.glassSource
@@ -132,6 +134,7 @@ import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.md.MarkdownText
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
+import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalReduceMotion
 import app.claudroid.ui.theme.Radii
 import app.claudroid.ui.theme.appColors
@@ -169,12 +172,18 @@ fun ChatScreen(
     val title by controller.title.collectAsState()
     val titleBusy by controller.titleBusy.collectAsState()
     val titleNotice by controller.titleNotice.collectAsState()
+    val pendingPermissions by controller.pendingPermissions.collectAsState()
+    val session by controller.session.collectAsState()
     val settings by container.settings.flow.collectAsState(initial = AppSettings())
+    val remoteHostId = session?.hostId
 
     var input by rememberSaveable(sessionId) { mutableStateOf("") }
     var editingId by rememberSaveable(sessionId) { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var showModelMenu by remember { mutableStateOf(false) }
+    var confirmClear by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var showPermissionMode by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var showSlashHelp by rememberSaveable(sessionId) { mutableStateOf(false) }
     val composerFocus = remember { FocusRequester() }
 
     // Editing an earlier message puts its text back in the composer; focusing here
@@ -185,6 +194,10 @@ fun ChatScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    fun toast(message: String) {
+        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
 
     // Short, transient feedback for the manual "重新生成标题" action; auto-summary
     // is silent by design, so only explicit failures/progress surface here.
@@ -250,12 +263,12 @@ fun ChatScreen(
     val model = chatModelLabel(settings)
     val statusLine = chatStatusLine(running = running, rawStatus = status, model = model)
     val lastAssistantId = messages.lastOrNull { it.role == Role.ASSISTANT }?.id
-    val slashCommands = remember(running, lastAssistantId) {
-        buildList {
-            addAll(BaseSlashCommands)
-            if (running) add(StopSlashCommand)
-            else if (lastAssistantId != null) add(RetrySlashCommand)
-        }
+    val slashCommands = remember(running, lastAssistantId, remoteHostId) {
+        chatSlashCommands(
+            isRemote = remoteHostId != null,
+            running = running,
+            lastAssistantId = lastAssistantId,
+        )
     }
 
     val pageGlass = rememberPageGlass()
@@ -360,6 +373,69 @@ fun ChatScreen(
             )
         }
 
+        val firstPermission = pendingPermissions.firstOrNull()
+        if (firstPermission != null) {
+            val askInput = remember(firstPermission.requestId, firstPermission.inputJson) {
+                if (firstPermission.toolName == PendingPermissionFormat.ASK_USER_QUESTION) {
+                    AskUserQuestionInput.tryParse(firstPermission.inputJson)
+                } else {
+                    null
+                }
+            }
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+            ) {
+                // The question list scrolls inside its card; capping it against the
+                // available height keeps the composer reachable when the keyboard is up.
+                val questionMaxHeight = minOf(
+                    ClaudroidTheme.sizes.permissionQuestionsMaxHeight,
+                    maxHeight * 0.45f,
+                )
+                Column(Modifier.fillMaxWidth()) {
+                    key(firstPermission.requestId) {
+                        if (firstPermission.toolName == PendingPermissionFormat.ASK_USER_QUESTION) {
+                            QuestionCard(
+                                permission = firstPermission,
+                                input = askInput,
+                                onSubmit = { answers ->
+                                    controller.respondPermission(
+                                        firstPermission.requestId,
+                                        allow = true,
+                                        answers = answers,
+                                    )
+                                },
+                                onSkip = {
+                                    controller.respondPermission(firstPermission.requestId, allow = false)
+                                },
+                                questionsMaxHeight = questionMaxHeight,
+                            )
+                        } else {
+                            PermissionCard(
+                                permission = firstPermission,
+                                onRespond = { allow, always ->
+                                    controller.respondPermission(
+                                        firstPermission.requestId,
+                                        allow = allow,
+                                        always = always,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    if (pendingPermissions.size > 1) {
+                        Text(
+                            "还有 ${pendingPermissions.size - 1} 个请求在等待处理",
+                            style = AppType.caption,
+                            color = MaterialTheme.appColors.stone,
+                            modifier = Modifier.padding(start = 4.dp, top = 5.dp),
+                        )
+                    }
+                }
+            }
+        }
+
         ClaudeComposer(
             value = input,
             onValueChange = { input = it },
@@ -412,6 +488,18 @@ fun ChatScreen(
                         editingId = null
                         controller.regenerate(id)
                     }
+                    SlashAction.PLAN -> {
+                        if (settings.permissionMode == PermissionMode.PLAN) {
+                            toast("当前已经是只读规划模式")
+                        } else {
+                            scope.launch {
+                                container.settings.edit { it.copy(permissionMode = PermissionMode.PLAN) }
+                            }
+                            toast("已切换到只读规划；用 /permissions 更换模式")
+                        }
+                    }
+                    SlashAction.PERMISSIONS -> showPermissionMode = true
+                    SlashAction.HELP -> showSlashHelp = true
                 }
             },
             frostedState = pageGlass,
@@ -439,9 +527,7 @@ fun ChatScreen(
                 ) {
                     FloatingMenuItem("清空对话上下文", AppIcons.Trash) {
                         menuOpen = false
-                        editingId = null
-                        input = ""
-                        controller.clear()
+                        confirmClear = true
                     }
                     FloatingMenuItem(
                         text = if (titleBusy) "正在生成标题…" else "重新生成标题",
@@ -473,6 +559,40 @@ fun ChatScreen(
                 )
             },
         )
+
+        if (confirmClear) {
+            ClearConversationDialog(
+                onConfirm = {
+                    confirmClear = false
+                    editingId = null
+                    input = ""
+                    controller.clear()
+                },
+                onDismiss = { confirmClear = false },
+                frostedState = pageGlass,
+            )
+        }
+        if (showPermissionMode) {
+            PermissionModeDialog(
+                current = settings.permissionMode,
+                onSelect = { mode ->
+                    showPermissionMode = false
+                    scope.launch {
+                        container.settings.edit { it.copy(permissionMode = mode) }
+                    }
+                    toast("已切换到「${mode.label}」")
+                },
+                onDismiss = { showPermissionMode = false },
+                frostedState = pageGlass,
+            )
+        }
+        if (showSlashHelp) {
+            SlashHelpDialog(
+                commands = slashCommands,
+                onDismiss = { showSlashHelp = false },
+                frostedState = pageGlass,
+            )
+        }
     }
 }
 

@@ -47,6 +47,9 @@ enum class SlashAction {
     SETTINGS,
     STOP,
     RETRY,
+    PLAN,
+    PERMISSIONS,
+    HELP,
 }
 
 data class SlashCommand(
@@ -73,6 +76,47 @@ val StopSlashCommand = SlashCommand(
 val RetrySlashCommand = SlashCommand(
     SlashAction.RETRY, "retry", "重新回答", "用上一条提问重试", AppIcons.Regenerate,
 )
+
+/**
+ * Commands that only the transcript offers. The landing page has no conversation to
+ * plan or answer yet, so keeping them out of [BaseSlashCommands] avoids showing
+ * no-op rows there.
+ */
+val ChatSlashCommands: List<SlashCommand> = listOf(
+    SlashCommand(SlashAction.PLAN, "plan", "只读规划", "切换到 PLAN 模式，只出计划不改文件", AppIcons.Checklist),
+    SlashCommand(SlashAction.PERMISSIONS, "permissions", "权限模式", "选择 CLI 的工具权限", AppIcons.Shield),
+    SlashCommand(SlashAction.HELP, "help", "命令帮助", "查看当前可用的斜杠命令", AppIcons.Info),
+)
+
+/**
+ * The transcript palette: shared commands minus the ones that only affect the local
+ * engine, plus the chat-only additions and the current stop / retry slot.
+ */
+fun chatSlashCommands(
+    isRemote: Boolean,
+    running: Boolean,
+    lastAssistantId: String?,
+): List<SlashCommand> = buildList {
+    addAll(
+        BaseSlashCommands.filter { command ->
+            // Remote turns use the host's own model and workspace; changing the
+            // phone-side defaults would silently do nothing.
+            !isRemote || (
+                command.action != SlashAction.MODEL &&
+                    command.action != SlashAction.WORKSPACE
+            )
+        },
+    )
+    addAll(
+        ChatSlashCommands.filter { command ->
+            // Remote turns read the host's permission mode, so the two commands that
+            // edit the phone-side setting would silently do nothing there.
+            !isRemote || command.action == SlashAction.HELP
+        },
+    )
+    if (running) add(StopSlashCommand)
+    else if (lastAssistantId != null) add(RetrySlashCommand)
+}
 
 /**
  * The query shown after the leading slash, or null when the palette should be closed.
