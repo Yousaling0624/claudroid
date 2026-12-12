@@ -75,6 +75,7 @@ import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.rememberPageGlass
+import app.claudroid.ui.settings.backup.BackupPage
 import app.claudroid.ui.settings.components.SettingsCard
 import app.claudroid.ui.settings.components.SettingsDropdown
 import app.claudroid.ui.settings.components.SettingsInput
@@ -105,9 +106,8 @@ private enum class SubPage(val parent: SettingsDestination) {
 }
 
 /**
- * Destinations with a page body in this phase. BACKUP already parses its key and is
- * routed once its page lands; until then an unknown route falls back to the root
- * instead of showing an empty screen.
+ * Destinations with a page body. Everything else parses its key but falls back to the
+ * root until its page lands, so a saved route can never show an empty screen.
  */
 private val ImplementedDestinations = setOf(
     SettingsDestination.ROOT,
@@ -122,6 +122,7 @@ private val ImplementedDestinations = setOf(
     SettingsDestination.HOSTS,
     SettingsDestination.HOST,
     SettingsDestination.FILES,
+    SettingsDestination.BACKUP,
 )
 
 private fun SettingsDestination.routed(): SettingsDestination =
@@ -147,6 +148,7 @@ private val RootEntries = listOf(
     SettingsDestination.WORKSPACE,
     SettingsDestination.HOSTS,
     SettingsDestination.ADVANCED,
+    SettingsDestination.BACKUP,
     SettingsDestination.ABOUT,
 )
 
@@ -199,6 +201,7 @@ private fun destinationSummary(
     SettingsDestination.WORKSPACE -> "/work 预览、存储与清理"
     SettingsDestination.HOSTS -> "配对二维码、隧道与远程文件"
     SettingsDestination.ADVANCED -> "自动更新、系统提示词、环境变量、轮数"
+    SettingsDestination.BACKUP -> "本地导出、WebDAV / S3 / GitHub 与自动备份"
     SettingsDestination.ABOUT -> "版本、发布、引擎日志与自检"
     else -> ""
 }
@@ -599,6 +602,13 @@ fun SettingsScreen(
                             )
                         }
                     }
+
+                    SettingsDestination.BACKUP -> BackupPage(
+                        container = container,
+                        onBack = { goBack() },
+                        scrollState = scrollState,
+                        backLabel = pageBackLabel,
+                    )
 
                     SettingsDestination.ADVANCED -> AdvancedPage(
                         settings = settings,
