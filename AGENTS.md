@@ -194,7 +194,8 @@
   （`Color(0x…)`、`.dp`、`.sp`、数字圆角），令牌文件与 `tools/design-literals-allowlist.txt`
   的存量清单除外；提交前跑 `python3 tools/check-design-literals.py`。
 - 玻璃节点必须由外层普通 `Box` 管尺寸/偏移，内层只用 `fill` 类修饰符再接 `glassSurface`：
-  `glassSurface` 会吞掉同一修饰符链上的 `size` / `offset` / `onSizeChanged`（真实事故）。
+  几何由外层决定、玻璃只填充已定尺寸的节点；`glassSurface` 必须保留调用方的修饰符链
+  （2026-12 曾因丢链使胶囊/按钮塌缩，`GlassSurfaceSizingTest` 守护）。
 - 注释解释「为什么」；不引入新的运行时依赖 / UI 框架，确有必要先征求用户同意。
 - 设置持久化 key 修改必须向后兼容（如 `root_enabled` -> `engine_mode`），读取失败安全回退。
 - 流式 UI 自动滚底；用户上翻后不强行拉回；错误提示给下一步操作，不只给报错码。

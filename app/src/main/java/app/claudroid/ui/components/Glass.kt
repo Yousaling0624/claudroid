@@ -29,8 +29,11 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import app.claudroid.ui.theme.AppColors
 import app.claudroid.ui.theme.appColors
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -69,6 +72,21 @@ fun rememberGlassState(): GlassState {
 
 /** Marks the scrolling content that the floating glass surfaces sample. */
 fun Modifier.glassSource(state: GlassState): Modifier = layerBackdrop(state)
+
+/**
+ * Backdrop for a pane that covers more than the captured page, such as the drawer
+ * sheet. The page layer stops at its source node (on a chat screen, above the
+ * composer); where it has no pixels the pane would show only its thin tint and the
+ * live content behind reads through sharply. The canvas base fills the whole pane,
+ * the page stays on top, so the sheet is one opaque frosted surface from top to
+ * bottom.
+ */
+@Composable
+fun rememberPaneBackdrop(page: GlassState): Backdrop {
+    val canvas = MaterialTheme.appColors.canvas
+    val base = rememberCanvasBackdrop { drawRect(canvas) }
+    return rememberCombinedBackdrop(base, page)
+}
 
 /**
  * Liquid glass on top of Backdrop (AndroidLiquidGlass).

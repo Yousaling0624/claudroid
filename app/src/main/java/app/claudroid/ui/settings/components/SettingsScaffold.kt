@@ -147,8 +147,7 @@ private fun SettingsBackButton(
     val colors = ClaudroidTheme.colors
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
-    // Same rule as the dropdown: glassSurface can swallow sizing in its own chain,
-    // so the plain outer Box owns the 44dp geometry and the glass only fills it.
+    // The plain outer Box owns the 44dp geometry and the glass only fills it.
     Box(Modifier.size(sizes.chromeButton)) {
         Box(
             Modifier

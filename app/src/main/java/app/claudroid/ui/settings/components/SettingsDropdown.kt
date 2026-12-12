@@ -360,11 +360,9 @@ internal fun SettingsDropdownOverlay(
                 .pointerInput(Unit) { detectTapGestures { onDismiss() } },
         )
 
-        // glassSurface can swallow layout modifiers that precede it in the same
-        // modifier chain (single-axis width/height/offset and onSizeChanged stop
-        // applying), which on device collapsed the menu to the top edge and kept
-        // menuSize at zero. Keep the geometry on a plain outer Box; the inner
-        // surface only fills it and carries the material.
+        // Keep the anchor geometry on a plain outer Box; the inner surface only
+        // fills it and carries the material, so the menu's position never depends
+        // on its content height.
         Box(
             Modifier
                 .offset { IntOffset(left.roundToInt(), top.roundToInt()) }

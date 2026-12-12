@@ -306,7 +306,7 @@ fun ClaudeComposer(
                 .heightIn(min = sizes.composerMinHeight),
             verticalAlignment = Alignment.Bottom,
         ) {
-            // Same glass-sizing rule as the top bar: exact size on a wrapper, glass fills.
+            // Fixed 40dp target on the wrapper; the glass fills it.
             Box(Modifier.size(sizes.composerAction)) {
                 Box(
                     Modifier

@@ -69,9 +69,10 @@
 
 ## 3. 玻璃分层（真实事故规则）
 
-`glassSurface` 会在自己的绘制链上接管节点，**吞掉同一修饰符链上的 `size` / `offset` /
-`onSizeChanged`**。曾经因为把 `width(...)` 写在 `glassSurface` 前面，下拉菜单在真机上
-塌到屏幕顶部，`menuSize` 始终为 0。因此：
+`glassSurface` 必须把材质**追加在调用方的修饰符链之后**，不能丢弃链上的 `size` / `offset` /
+`onSizeChanged`。2026-12 之前它曾整条丢链：写在 `glassSurface` 前面的 `width(...)` 失效，
+下拉菜单在真机上塌到屏幕顶部、`menuSize` 恒为 0；胶囊和圆形按钮也缩成文字大小
+（`GlassSurfaceSizingTest` 守护）。因此几何一律交给外层：
 
 ```kotlin
 // ✅ 外层普通 Box 管几何，内层只 fill，再上材质
@@ -83,7 +84,7 @@ Box(Modifier.offset { ... }.width(menuWidth).heightIn(max = menuMax)) {
     ) { ... }
 }
 
-// ❌ glassSurface 前面的 size/offset 会失效
+// ❌ 几何写进玻璃内层：锚定与测量没有独立的外层节点可挂
 Column(Modifier.width(menuWidth).glassSurface(...)) { ... }
 ```
 

@@ -327,11 +327,9 @@ internal fun AnchoredPickerPanel(
                 .pointerInput(Unit) { detectTapGestures { onDismiss() } }
         )
 
-        // Placement, width and the measured size live on a plain wrapper Box. The
-        // backdrop-backed glass node does not honour layout modifiers placed before
-        // it in the same chain (offset/width/heightIn were dropped and the panel fell
-        // back to a full-width, top-aligned card), so the glass only fills a wrapper
-        // that already has its final geometry.
+        // Placement, width and the measured size live on a plain wrapper Box; the
+        // glass only fills a wrapper that already has its final geometry, so the
+        // panel's anchor never depends on its content height.
         Box(
             Modifier
                 .offset {

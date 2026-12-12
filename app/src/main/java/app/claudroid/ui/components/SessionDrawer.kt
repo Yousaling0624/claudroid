@@ -197,8 +197,9 @@ private fun DrawerBody(
     val currentHost = remoteState.hosts.firstOrNull { sameHost(it.id, currentHostId) }
     val drawerShape = RoundedCornerShape(topEnd = shapes.large, bottomEnd = shapes.large)
 
-    // The face is sized by a plain wrapper: glass drops `.fillMaxWidth(0.88f)` when it
-    // shares the chain, which made the drawer cover the whole screen.
+    // The wrapper owns the sheet width; the glass fills it. The face samples the
+    // pane backdrop MainActivity provides (canvas + page), so the composer band the
+    // page layer does not cover stays opaque instead of showing the live input bar.
     Box(
         Modifier
             .fillMaxHeight()
@@ -216,8 +217,7 @@ private fun DrawerBody(
                 .navigationBarsPadding()
         ) {
             // Header: a chrome capsule so the brand stays legible over the blurred page.
-            // Height lives on a wrapper Box: a wrap-content glass row drops an explicit
-            // `.height()`, so the capsule would otherwise shrink to the text line.
+            // The wrapper fixes the capsule's height; the glass fills it.
             Box(
                 Modifier
                     .fillMaxWidth()

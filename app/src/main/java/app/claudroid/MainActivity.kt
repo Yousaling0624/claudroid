@@ -31,6 +31,8 @@ import app.claudroid.ui.chat.ChatScreen
 import app.claudroid.ui.components.AppDrawer
 import app.claudroid.ui.components.pageTransition
 import app.claudroid.ui.components.rememberGlassState
+import app.claudroid.ui.components.rememberPaneBackdrop
+import app.claudroid.ui.glass.LocalPaneBackdrop
 import app.claudroid.ui.glass.LocalRootGlassBackdrop
 import app.claudroid.ui.glass.claudroidBackground
 import app.claudroid.ui.home.HomeScreen
@@ -93,6 +95,12 @@ private fun AppRoot(container: AppContainer) {
     // LocalRootGlassBackdrop and mount it only on their content node; the floating
     // chrome samples that node instead of sitting inside its own source.
     val pageGlass = rememberGlassState()
+    // The drawer sheet covers the whole window, but a page layer only covers its
+    // content node: ChatScreen's source stops above the composer. The sheet's thin
+    // tint (Panel is 0.11 in dark) then let the sharp composer read through at the
+    // bottom, so the footer capsules sat on the live input bar — two UIs in one band.
+    // The pane backdrop puts an opaque canvas base under the captured page.
+    val drawerGlass = rememberPaneBackdrop(pageGlass)
     val reduceMotion = LocalReduceMotion.current
 
     // Hand-off for "send from the landing page": create the session here, then let
@@ -168,31 +176,36 @@ private fun AppRoot(container: AppContainer) {
                 drawerState = drawerState,
                 gesturesEnabled = route != "settings",
                 drawerContent = {
-                    AppDrawer(
-                        container = container,
-                        // Keep the active conversation highlighted while settings/workspace
-                        // is pushed on top of it; otherwise the drawer selection fades out
-                        // during the close animation and reads as a stray press feedback.
-                        currentSessionId = stack.asReversed()
-                            .firstOrNull { it.startsWith("chat:") }
-                            ?.removePrefix("chat:"),
-                        // The sheet keeps its content composed while closed; pass the
-                        // target so a footer picker cannot survive into the next open.
-                        drawerOpen = drawerState.targetValue == DrawerValue.Open,
-                        onOpenSession = { id -> openChat(id) },
-                        onNewChat = { startNewChat() },
-                        onSettings = { openSettings() },
-                        onWorkspace = {
-                            if (route != "workspace") stack = stack + "workspace"
-                            scope.launch { drawerState.close() }
-                        },
-                        onManageHosts = { openSettings(SettingsDestination.HOSTS) },
-                        onClose = { scope.launch { drawerState.close() } },
-                        onDeletedCurrent = { startNewChat() },
-                        onSelectHost = { id ->
-                            scope.launch { container.remote.setDefault(id) }
-                        },
-                    )
+                    // The sheet samples a pane backdrop (canvas + page) instead of just
+                    // the page layer, so its blur stays opaque over the composer and
+                    // host bar, which the page layer does not cover.
+                    CompositionLocalProvider(LocalPaneBackdrop provides drawerGlass) {
+                        AppDrawer(
+                            container = container,
+                            // Keep the active conversation highlighted while settings/workspace
+                            // is pushed on top of it; otherwise the drawer selection fades out
+                            // during the close animation and reads as a stray press feedback.
+                            currentSessionId = stack.asReversed()
+                                .firstOrNull { it.startsWith("chat:") }
+                                ?.removePrefix("chat:"),
+                            // The sheet keeps its content composed while closed; pass the
+                            // target so a footer picker cannot survive into the next open.
+                            drawerOpen = drawerState.targetValue == DrawerValue.Open,
+                            onOpenSession = { id -> openChat(id) },
+                            onNewChat = { startNewChat() },
+                            onSettings = { openSettings() },
+                            onWorkspace = {
+                                if (route != "workspace") stack = stack + "workspace"
+                                scope.launch { drawerState.close() }
+                            },
+                            onManageHosts = { openSettings(SettingsDestination.HOSTS) },
+                            onClose = { scope.launch { drawerState.close() } },
+                            onDeletedCurrent = { startNewChat() },
+                            onSelectHost = { id ->
+                                scope.launch { container.remote.setDefault(id) }
+                            },
+                        )
+                    }
                 },
             ) {
                 AnimatedContent(

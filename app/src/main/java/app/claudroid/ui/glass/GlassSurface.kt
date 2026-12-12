@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.DpOffset
 import app.claudroid.ui.theme.ClaudroidColors
 import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalGlassEnabled
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -51,6 +52,16 @@ enum class GlassSurfaceStyle { Chrome, Panel, Popup }
 val LocalRootGlassBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 /**
+ * Optional backdrop for a pane that is larger than the page layer, such as the
+ * session drawer sheet. The page layer only covers the node that records it: on a
+ * chat screen it stops above the composer, so a sheet sampling it by itself leaves
+ * the bottom of the pane transparent and the live input bar reads through the thin
+ * tint. A provider here can combine the page layer with an opaque base so the pane
+ * covers the whole window.
+ */
+val LocalPaneBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/**
  * The single entry point for new glass surfaces.
  *
  * Reads the root backdrop and [LocalGlassEnabled] from composition. Below Android 12
@@ -70,20 +81,29 @@ fun Modifier.glassSurface(
 ): Modifier {
     val colors = ClaudroidTheme.colors
     val tokens = glassTokens(style, colors.dark)
-    val backdrop = if (LocalGlassEnabled.current) LocalRootGlassBackdrop.current else null
+    val backdrop = if (LocalGlassEnabled.current) {
+        LocalPaneBackdrop.current ?: LocalRootGlassBackdrop.current
+    } else {
+        null
+    }
 
     val material = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier.glassBackdrop(backdrop, colors, tokens, shape)
     } else {
         Modifier.glassFallback(colors, tokens, shape)
     }
-    return material
+    // The material is built on the companion, so it must be appended to the caller's
+    // chain. Returning `material` alone silently dropped every `.size()`, `.fillMaxSize()`
+    // and `pressFeedback` placed before the glass: pills collapsed to their text, round
+    // buttons to their glyph, and the bar's slots no longer lined up. Keep this `.then`.
+    return this
+        .then(material)
         .clip(shape)
         .border(tokens.borderWidth, colors.glassBorder.copy(alpha = tokens.borderAlpha), shape)
 }
 
 private fun Modifier.glassBackdrop(
-    backdrop: LayerBackdrop,
+    backdrop: Backdrop,
     colors: ClaudroidColors,
     tokens: GlassStyleTokens,
     shape: Shape,
@@ -152,6 +172,8 @@ private fun Modifier.glassFallback(
     tokens: GlassStyleTokens,
     shape: Shape,
 ): Modifier {
+    // Start from `this`, not the companion: the dark tokens disable the cast shadow,
+    // and returning a bare `Modifier` there dropped the caller's sizing chain too.
     val lift = if (tokens.shadowAlpha > 0f) {
         shadow(
             elevation = tokens.fallbackShadowElevation,
@@ -161,7 +183,7 @@ private fun Modifier.glassFallback(
             spotColor = colors.shadow.copy(alpha = tokens.shadowAlpha),
         )
     } else {
-        Modifier
+        this
     }
     return lift.background(
         Brush.verticalGradient(

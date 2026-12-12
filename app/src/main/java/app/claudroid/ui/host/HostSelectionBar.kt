@@ -116,10 +116,8 @@ private fun TargetPill(
     val sizes = ClaudroidTheme.sizes
     val spacing = ClaudroidTheme.spacing
 
-    // Size on a wrapper instead of the glass row: the backdrop modifier measures a
-    // wrap-content glass node from its content, so a bare `.height()` on the row is
-    // ignored and the capsule collapses to the text line. The wrapper fixes the
-    // bounds the picker anchors to and gives the glass its full 32dp.
+    // The wrapper fixes the pill's 32dp height and publishes the bounds the picker
+    // anchors to; the glass fills it.
     Box(
         Modifier
             .height(sizes.hostPillHeight)

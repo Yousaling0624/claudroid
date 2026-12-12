@@ -26,8 +26,8 @@
   `tools/design-literals-allowlist.txt`，新代码不得加入。提交前跑
   `python3 tools/check-design-literals.py`。
 - 玻璃分层：根 `rememberLayerBackdrop()` + `glassSource` 给页面取样；chrome / 弹层是它的
-  sibling。`glassSurface` 会吞掉同一修饰符链上的 `size` / `offset` / `onSizeChanged`，
-  所以外层必须用普通 `Box` 管几何，内层只 `fill` 再接材质。
+  sibling。几何由外层普通 `Box` 决定、内层只 `fill` 再接材质；`glassSurface` 必须保留调用方
+  修饰符链（2026-12 曾因丢链使胶囊/按钮塌缩，`GlassSurfaceSizingTest` 守护）。
 - 设置持久化 key 修改必须向后兼容（如 `root_enabled` → `engine_mode`），读取失败安全回退。
 - 会话 JSON 读取失败不能让列表崩掉；崩溃遗留的 `streaming` / `running` 状态在打开会话时修复。
 - 纯逻辑（协议翻译、路径/参数拼装、解析、设置迁移）必须补 `app/src/test/**` 单测。

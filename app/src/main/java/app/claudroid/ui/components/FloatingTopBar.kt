@@ -184,9 +184,8 @@ private fun TopBarButton(
     val colors = ClaudroidTheme.colors
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
-    // Geometry on a wrapper Box: the backdrop glass ignores an exact `.size()` placed
-    // before it, so the round control would shrink to its 18dp glyph. The wrapper owns
-    // the 44dp target; the glass fills it.
+    // The wrapper owns the 44dp touch target; the glass fills it, so the round
+    // silhouette and its hit area cannot drift apart.
     Box(Modifier.size(sizes.chromeButton)) {
         Box(
             Modifier
@@ -346,9 +345,8 @@ private fun ModelPill(
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
     val spacing = ClaudroidTheme.spacing
-    // Height sits on a wrapper Box: a wrap-content glass row drops an explicit
-    // `.height()`, so the pill would otherwise shrink to the text line and never
-    // line up with the 44dp round buttons beside it.
+    // The wrapper fixes the pill's height and max width; the glass fills it so the
+    // pill lines up with the 44dp round buttons beside it.
     Box(
         Modifier
             .height(sizes.chromeButton)
