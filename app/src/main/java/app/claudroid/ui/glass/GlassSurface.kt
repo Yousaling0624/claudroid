@@ -66,8 +66,14 @@ val LocalPaneBackdrop = staticCompositionLocalOf<Backdrop?> { null }
  *
  * Reads the root backdrop and [LocalGlassEnabled] from composition. Below Android 12
  * (no RenderEffect) or when glass is disabled, the material becomes a translucent
- * solid with the same silhouette and 1dp border; it never falls back to an
+ * solid with the same silhouette, 1dp border and top sheen; it never falls back to an
  * unblurred copy of the page.
+ *
+ * [forceFallback] exists for surfaces that are drawn in another window, such as the
+ * M3 `DropdownMenu` popup: the page layer was recorded in the activity window and its
+ * coordinates are meaningless in the popup, so sampling it would put the page at the
+ * wrong offset (or sample nothing). Those callers take the static material instead,
+ * which still carries the same rim and light.
  *
  * The dark material deliberately has no cast shadow: the previous shadow colour was
  * `ink`, which is near-white in the dark palette, and read as a halo around every
@@ -78,10 +84,11 @@ val LocalPaneBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 fun Modifier.glassSurface(
     style: GlassSurfaceStyle,
     shape: Shape = ClaudroidTheme.shapes.mediumShape,
+    forceFallback: Boolean = false,
 ): Modifier {
     val colors = ClaudroidTheme.colors
     val tokens = glassTokens(style, colors.dark)
-    val backdrop = if (LocalGlassEnabled.current) {
+    val backdrop = if (!forceFallback && LocalGlassEnabled.current) {
         LocalPaneBackdrop.current ?: LocalRootGlassBackdrop.current
     } else {
         null
@@ -164,8 +171,9 @@ private fun Modifier.glassBackdrop(
 
 /**
  * Translucent solid used when the page cannot be sampled or glass is disabled.
- * It keeps the same border and silhouette, and is opaque enough that text stays
- * readable over unblurred content.
+ * It keeps the same border, silhouette and top sheen, and is opaque enough that text
+ * stays readable over unblurred content. Without the sheen the fallback reads as a
+ * flat sticker — most visible on a menu, which is mostly surface and very little rim.
  */
 private fun Modifier.glassFallback(
     colors: ClaudroidColors,
@@ -185,13 +193,24 @@ private fun Modifier.glassFallback(
     } else {
         this
     }
-    return lift.background(
-        Brush.verticalGradient(
-            colors = listOf(
-                colors.surface.copy(alpha = tokens.fallbackTopAlpha),
-                colors.surfaceRaised.copy(alpha = tokens.fallbackBottomAlpha),
+    return lift
+        .background(
+            Brush.verticalGradient(
+                colors = listOf(
+                    colors.surface.copy(alpha = tokens.fallbackTopAlpha),
+                    colors.surfaceRaised.copy(alpha = tokens.fallbackBottomAlpha),
+                ),
             ),
-        ),
-        shape = shape,
-    )
+            shape = shape,
+        )
+        // Same light as the sampled path: only the top catches the highlight, and it
+        // fades out by `sheenHeightFraction`. Brush stops use fractions of the node
+        // height, so the fallback needs no measured size.
+        .background(
+            Brush.verticalGradient(
+                0f to colors.glassHighlight.copy(alpha = tokens.sheenAlpha),
+                tokens.sheenHeightFraction to Color.Transparent,
+            ),
+            shape = shape,
+        )
 }

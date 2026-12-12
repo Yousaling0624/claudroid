@@ -3,7 +3,6 @@ package app.claudroid.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
@@ -209,9 +209,14 @@ private fun TopBarButton(
 }
 
 /**
- * Shared dropdown chrome for the title and model menus: paper surface, medium corners,
- * no tonal wash and a soft ambient shadow. The default M3 menu surface reads too cool
- * and too square next to the floating capsules.
+ * Shared dropdown chrome for the title and model menus: the Popup glass material,
+ * medium corners and no tonal wash. The default M3 menu surface reads too cool and too
+ * square next to the floating capsules, and a solid surface with a 70%-white border
+ * (the old dark look) read as a hard white frame.
+ *
+ * The menu is a separate popup window, so it cannot sample the activity's page layer;
+ * [glassSurface] is forced to its static material, which keeps the same 1dp rim, top
+ * sheen and translucency as the in-window Popup menus.
  */
 @Composable
 fun FloatingMenu(
@@ -221,22 +226,20 @@ fun FloatingMenu(
     offset: DpOffset,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = ClaudroidTheme.colors
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        modifier = Modifier.width(width),
+        modifier = Modifier
+            .width(width)
+            .glassSurface(GlassSurfaceStyle.Popup, shapes.mediumShape, forceFallback = true),
         offset = offset,
         shape = shapes.mediumShape,
-        containerColor = colors.surface,
+        containerColor = Color.Transparent,
         tonalElevation = sizes.flatElevation,
-        shadowElevation = sizes.menuShadowElevation,
-        border = BorderStroke(
-            sizes.hairline,
-            colors.glassBorder.copy(alpha = 0.7f),
-        ),
+        shadowElevation = sizes.flatElevation,
+        border = null,
         content = content,
     )
 }
