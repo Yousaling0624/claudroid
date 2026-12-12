@@ -163,7 +163,12 @@ android {
     }
 
     testOptions {
-        unitTests.isReturnDefaultValues = true
+        unitTests {
+            isReturnDefaultValues = true
+            // Robolectric renders the Compose screenshot test against the real
+            // resources/manifest instead of the stubbed android.jar.
+            isIncludeAndroidResources = true
+        }
     }
 
     packaging {
@@ -251,4 +256,8 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
+    // JVM screenshot tests: Robolectric renders Compose, Roborazzi writes the PNG.
+    // Both stay testImplementation; the app runtime is unchanged.
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.81.0")
 }

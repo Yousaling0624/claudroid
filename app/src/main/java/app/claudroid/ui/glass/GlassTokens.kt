@@ -31,9 +31,11 @@ internal data class GlassStyleTokens(
     val highlightBlurRadius: Dp,
     val highlightAlpha: Float,
     val shadowRadius: Dp,
+    val shadowOffsetX: Dp = 0.dp,
     val shadowOffsetY: Dp,
     val shadowAlpha: Float,
     val innerShadowRadius: Dp,
+    val innerShadowOffsetX: Dp = 0.dp,
     val innerShadowOffsetY: Dp,
     val innerShadowAlpha: Float,
     /** Body alpha when there is no backdrop, glass is disabled, or API < 31. */

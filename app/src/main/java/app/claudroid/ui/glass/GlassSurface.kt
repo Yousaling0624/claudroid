@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.dp
 import app.claudroid.ui.theme.ClaudroidColors
 import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalGlassEnabled
@@ -114,7 +113,7 @@ private fun Modifier.glassBackdrop(
     shadow = {
         Shadow(
             radius = tokens.shadowRadius,
-            offset = DpOffset(0.dp, tokens.shadowOffsetY),
+            offset = DpOffset(tokens.shadowOffsetX, tokens.shadowOffsetY),
             color = colors.shadow,
             alpha = tokens.shadowAlpha,
         )
@@ -122,7 +121,7 @@ private fun Modifier.glassBackdrop(
     innerShadow = {
         InnerShadow(
             radius = tokens.innerShadowRadius,
-            offset = DpOffset(0.dp, tokens.innerShadowOffsetY),
+            offset = DpOffset(tokens.innerShadowOffsetX, tokens.innerShadowOffsetY),
             color = colors.shadow,
             alpha = tokens.innerShadowAlpha,
         )

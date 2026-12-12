@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.ClaudroidTheme
@@ -51,10 +52,13 @@ private val PreviewDialogWidth = 320.dp
 @Composable
 fun GlassPreviewHost(
     enabled: Boolean = true,
+    themeMode: Int = 0,
+    width: Dp? = PreviewWidth,
+    height: Dp? = PreviewHeight,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    ClaudroidTheme(themeMode = 0, glassEnabled = enabled) {
+    ClaudroidTheme(themeMode = themeMode, glassEnabled = enabled) {
         val colors = ClaudroidTheme.colors
         val backdrop = rememberLayerBackdrop {
             drawRect(
@@ -67,7 +71,13 @@ fun GlassPreviewHost(
         CompositionLocalProvider(LocalRootGlassBackdrop provides backdrop) {
             Box(
                 modifier
-                    .size(width = PreviewWidth, height = PreviewHeight)
+                    .then(
+                        if (width != null && height != null) {
+                            Modifier.size(width, height)
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                    )
                     .claudroidBackground()
             ) {
                 Box(Modifier.matchParentSize().layerBackdrop(backdrop)) {

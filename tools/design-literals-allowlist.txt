@@ -1,0 +1,23 @@
+# 设计字面量 burn-down 清单
+#
+# 每行一个仓库相对路径（/ 分隔），# 开头为注释。这里只能放尚未迁移的存量文件；
+# 新文件与已迁移的首页 / 抽屉 / 设置 / 远程主机 / 备份不得加入。
+#
+# 生成方式：python3 tools/check-design-literals.py（先看输出中的未允许文件）。
+# 迁移一个文件后从本清单删除，并跑扫描器确认通过。
+
+app/src/main/java/app/claudroid/ui/chat/ChatScreen.kt
+app/src/main/java/app/claudroid/ui/components/Brand.kt
+app/src/main/java/app/claudroid/ui/components/ClaudeControls.kt
+app/src/main/java/app/claudroid/ui/components/Glass.kt
+app/src/main/java/app/claudroid/ui/components/GlassSelect.kt
+app/src/main/java/app/claudroid/ui/components/ModelSheets.kt
+app/src/main/java/app/claudroid/ui/components/Motion.kt
+app/src/main/java/app/claudroid/ui/components/OrganicHalo.kt
+app/src/main/java/app/claudroid/ui/components/PressFeedback.kt
+app/src/main/java/app/claudroid/ui/components/SettingsChrome.kt
+app/src/main/java/app/claudroid/ui/components/SlashPalette.kt
+app/src/main/java/app/claudroid/ui/glass/GlassPreviews.kt
+app/src/main/java/app/claudroid/ui/md/Markdown.kt
+app/src/main/java/app/claudroid/ui/workspace/WorkspaceScreen.kt
+app/src/main/java/app/claudroid/ui/workspace/WorkspaceTerminal.kt

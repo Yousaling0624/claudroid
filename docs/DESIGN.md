@@ -1,5 +1,8 @@
 # Claudroid 设计系统（Compose 前端）
 
+> **新增 UI 先读 [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md)**（令牌、玻璃分层、公共组件、硬规则）；
+> 本文保留设计语言、图标与历史细节。
+>
 > **当前文档。** `compose-rewrite` 分支恢复了 Compose 前端；`flutter/` 仍作为 add-to-app 模块
 > 参与 Gradle 构建，但应用界面由 `app/src/main/java/app/claudroid/ui/` 承载。Flutter 时期的
 > 视觉规范保留在 [`DESIGN_FLUTTER.md`](DESIGN_FLUTTER.md)，仅用于维护 `flutter/` 模块。

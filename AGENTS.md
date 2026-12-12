@@ -21,6 +21,7 @@
 | 引擎 / PRoot / chroot / jail / CLI | `docs/subsystems/engine.md` | `docs/ARCHITECTURE.md` §2–9、§11 |
 | OpenAI 兼容 / 协议翻译 | `docs/subsystems/proxy.md` | `docs/ARCHITECTURE.md` §10；`OpenAiMappingTest` |
 | Kotlin 数据 / 会话 / 平台通道 | `docs/subsystems/app.md` | `docs/BRIDGE_CONTRACT.md`、`docs/BACKUP.md` |
+| 新增 UI / 视觉改动 | `docs/DESIGN_SYSTEM.md` | `docs/DESIGN.md`、`app/src/main/java/app/claudroid/ui/theme/` |
 | Flutter UI / 交互 | `docs/subsystems/flutter.md` | `docs/DESIGN_FLUTTER.md`、`docs/BRIDGE_CONTRACT.md` |
 | bridge / 远程主机 | `docs/subsystems/bridge.md` | `docs/REMOTE_HOST.md`、`docs/BRIDGE_CONTRACT.md` |
 | 构建 / CI / 发布 | `docs/subsystems/release.md` | `.github/workflows/` |
@@ -111,6 +112,7 @@
 | 改动范围 | 命令 | 在哪跑 |
 | --- | --- | --- |
 | Android / Kotlin | `~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false` | WSL，委托 Windows |
+| UI 设计字面量 | `python3 tools/check-design-literals.py` | WSL（纯 Python） |
 | Flutter | `FLUTTER_PROJECT=$PWD/flutter ~/bot/win-flutter.sh analyze` / `test` | WSL → Windows |
 | bridge | `cd bridge && npm ci && npm test && npm run build` | WSL（Node 22） |
 | 发版脚本 | `bash -n .github/scripts/release-notes.sh` | WSL |
@@ -188,6 +190,11 @@
 > 写/审代码前先读 `docs/code-standards.md`；下面是摘要，冲突时以本文为准。
 
 - Kotlin official style；Flutter 只用 `prism_ui`，不 import Material；视觉细则见 `docs/DESIGN_FLUTTER.md`。
+- 新增 UI / 视觉改动前先读 `docs/DESIGN_SYSTEM.md`；Compose UI 代码禁止设计字面量
+  （`Color(0x…)`、`.dp`、`.sp`、数字圆角），令牌文件与 `tools/design-literals-allowlist.txt`
+  的存量清单除外；提交前跑 `python3 tools/check-design-literals.py`。
+- 玻璃节点必须由外层普通 `Box` 管尺寸/偏移，内层只用 `fill` 类修饰符再接 `glassSurface`：
+  `glassSurface` 会吞掉同一修饰符链上的 `size` / `offset` / `onSizeChanged`（真实事故）。
 - 注释解释「为什么」；不引入新的运行时依赖 / UI 框架，确有必要先征求用户同意。
 - 设置持久化 key 修改必须向后兼容（如 `root_enabled` -> `engine_mode`），读取失败安全回退。
 - 流式 UI 自动滚底；用户上翻后不强行拉回；错误提示给下一步操作，不只给报错码。

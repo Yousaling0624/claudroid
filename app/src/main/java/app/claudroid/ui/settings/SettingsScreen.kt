@@ -73,6 +73,7 @@ import app.claudroid.ui.components.WarmSwitch
 import app.claudroid.ui.components.pageTransition
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
+import app.claudroid.ui.gallery.DesignGalleryScreen
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.settings.backup.BackupPage
@@ -273,6 +274,9 @@ fun SettingsScreen(
     var usage by remember { mutableStateOf<EngineManager.StorageUsage?>(null) }
     var turnBusy by remember { mutableStateOf(container.engine.busy) }
     var showUninstall by remember { mutableStateOf(false) }
+    // Debug-only design gallery. It is an overlay rather than a route so a release
+    // build has no saved destination that can point at it.
+    var showGallery by rememberSaveable { mutableStateOf(false) }
     var release by remember { mutableStateOf<AppRelease?>(null) }
     var releaseError by remember { mutableStateOf<String?>(null) }
     var checkingRelease by remember { mutableStateOf(true) }
@@ -636,6 +640,11 @@ fun SettingsScreen(
                         onSelfTest = { container.engine.selfTest() },
                         onTestingChange = { testingEngine = it },
                         onOpenLogs = { openSub(SubPage.ENGINE_LOGS) },
+                        onOpenGallery = if (BuildConfig.DEBUG) {
+                            { showGallery = true }
+                        } else {
+                            null
+                        },
                     )
 
                     else -> RootPage(
@@ -731,12 +740,16 @@ fun SettingsScreen(
                 )
             }
         }
+
+        if (showGallery) {
+            DesignGalleryScreen(onBack = { showGallery = false })
+        }
     }
 }
 
 // ---------------------------------------------------------------- root
 @Composable
-private fun RootPage(
+internal fun RootPage(
     settings: AppSettings,
     engineState: EngineManager.State,
     scrollState: ScrollState,
@@ -1605,6 +1618,7 @@ private fun AboutPage(
     onSelfTest: suspend () -> String,
     onTestingChange: (Boolean) -> Unit,
     onOpenLogs: () -> Unit,
+    onOpenGallery: (() -> Unit)? = null,
 ) {
     val sizes = ClaudroidTheme.sizes
     // The self-test output belongs to this page: leaving 关于 discards it instead of
@@ -1691,6 +1705,21 @@ private fun AboutPage(
                     label = "SELFTEST",
                     maxHeight = sizes.settingsSelfTestMaxHeight,
                 )
+            }
+        }
+
+        // Debug builds only: the shell passes null in release, so the row never exists
+        // for users (and no saved route can point at the gallery).
+        if (onOpenGallery != null) {
+            SettingsSection("开发", "仅调试构建可见的设计参考。") {
+                SettingsCard {
+                    SettingsItem(
+                        title = "设计画廊",
+                        subtitle = "颜色、圆角、间距、设置组件与玻璃材质样例",
+                        icon = AppIcons.Palette,
+                        onClick = onOpenGallery,
+                    )
+                }
             }
         }
     }
