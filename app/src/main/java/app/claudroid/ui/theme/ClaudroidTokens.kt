@@ -225,6 +225,38 @@ data class ClaudroidSizes(
     val engineDotGap: Dp = 9.dp,
     /** Keeps the landing greeting in the optical centre above the composer overlay. */
     val homeContentBottomInset: Dp = 156.dp,
+    // ------------------------------------------------------------ settings pages
+    //
+    // The settings shell is shared by eight pages and, later, the remote-host and
+    // backup pages. These live here instead of in the page files so the 76dp top
+    // inset and the 44dp back button cannot drift between pages.
+    //
+    /** Content starts below the floating 44dp back capsule plus its breathing room. */
+    val settingsContentTopInset: Dp = 76.dp,
+    val settingsContentBottomInset: Dp = 40.dp,
+    /** Page edge inset; the cards carry their own inner padding. */
+    val settingsPageHorizontal: Dp = 18.dp,
+    /** One leading glyph tile on a settings row. */
+    val settingsIconTile: Dp = 38.dp,
+    val settingsIconGlyph: Dp = 19.dp,
+    /** Info and action rows; taller than a field so a two-line subtitle breathes. */
+    val settingsRowMinHeight: Dp = 60.dp,
+    /** Input and dropdown triggers share this exact height. */
+    val settingsFieldMinHeight: Dp = 52.dp,
+    val settingsFieldMultilineMinHeight: Dp = 112.dp,
+    val settingsFieldHorizontal: Dp = 14.dp,
+    val settingsFieldLabelGap: Dp = 6.dp,
+    val settingsChevron: Dp = 15.dp,
+    val settingsCheckIcon: Dp = 16.dp,
+    /** Trailing values (versions, model ids) never squeeze the row title flat. */
+    val settingsValueMaxWidth: Dp = 190.dp,
+    val settingsMenuRowMinHeight: Dp = 48.dp,
+    /** A dropdown never covers more than this share of the usable viewport. */
+    val settingsMenuMaxHeightFraction: Float = 0.6f,
+    /** The round star badge in the root "current configuration" card. */
+    val settingsConfigBadge: Dp = 44.dp,
+    val settingsConfigMark: Dp = 22.dp,
+    val settingsProgressTrack: Dp = 3.dp,
     /** Hairline borders that are not the glass rim itself. */
     val hairline: Dp = 1.dp,
     val flatElevation: Dp = 0.dp,

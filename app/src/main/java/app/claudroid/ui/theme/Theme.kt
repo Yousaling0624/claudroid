@@ -263,6 +263,12 @@ object SettingsType {
     val intro = base(13.5f, 20f, family = SansFamily)
     /** Row and option titles: heavier than M3 titleMedium, still compact. */
     val rowTitle = base(15.5f, 21f, family = SansFamily, weight = FontWeight.SemiBold, letterSpacing = -0.1f)
+    /** Field label above an input or a dropdown trigger. */
+    val fieldLabel = base(12f, 16f, family = SansFamily, weight = FontWeight.Medium)
+    /** Row subtitles, helper copy and validation messages. */
+    val rowSubtitle = base(12.5f, 17f, family = SansFamily)
+    /** The current value inside a field, dropdown trigger or trailing slot. */
+    val value = base(14f, 20f, family = SansFamily)
     /** Root hero headline. */
     val hero = base(19f, 25f, family = SansFamily, weight = FontWeight.SemiBold, letterSpacing = -0.25f)
 }
