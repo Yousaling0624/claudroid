@@ -22,11 +22,8 @@ import app.claudroid.core.Logx
 import app.claudroid.core.WorkspaceEntry
 import app.claudroid.core.WorkspaceFiles
 import app.claudroid.data.AppSettings
-import app.claudroid.data.Block
-import app.claudroid.data.ChatMessage
-import app.claudroid.data.ChatSession
-import app.claudroid.data.Role
 import app.claudroid.remote.ClaudeSessionDetail
+import app.claudroid.remote.ClaudeSessionImport
 import app.claudroid.remote.ClaudeSessionList
 import app.claudroid.remote.RemoteJson
 import app.claudroid.data.Providers
@@ -70,7 +67,6 @@ import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.UUID
 import java.util.Locale
 
 /**
@@ -1448,50 +1444,13 @@ class BridgePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
     private suspend fun hostsImportClaudeSession(call: MethodCall): Map<String, Any?> {
         val hostId = call.require("id")
         val detail: ClaudeSessionDetail = container.remote.claudeSession(hostId, call.require("sessionId"))
-        val messages = detail.messages.mapNotNull { message ->
-            val blocks = message.blocks.mapNotNull { block ->
-                when (block.kind) {
-                    "text" -> block.text?.takeIf { it.isNotBlank() }?.let { Block.Text(it) }
-                    "thinking" -> block.text?.takeIf { it.isNotBlank() }?.let { Block.Thinking(it) }
-                    "tool" -> Block.Tool(
-                        id = block.id ?: UUID.randomUUID().toString(),
-                        name = block.name ?: "tool",
-                        input = block.input.orEmpty(),
-                        output = block.output,
-                        isError = block.isError,
-                        running = false,
-                    )
-                    else -> null
-                }
-            }
-            if (blocks.isEmpty()) {
-                null
-            } else {
-                ChatMessage(
-                    role = if (message.role == "user") Role.USER else Role.ASSISTANT,
-                    ts = message.ts.takeIf { it > 0 } ?: System.currentTimeMillis(),
-                    blocks = blocks,
-                )
-            }
-        }
-        if (messages.isEmpty()) throw IllegalStateException("这个会话没有可导入的消息。")
         // Importing the same CLI session again refreshes that session instead of
         // adding another copy to the drawer: the (hostId, claudeSessionId) pair is
         // the binding to the transcript on the host.
         val existing = container.sessions.sessions.value.firstOrNull {
             it.hostId == hostId && it.claudeSessionId == detail.id
         }
-        val fallbackTitle = existing?.title?.takeIf { it.isNotBlank() } ?: "Claude 会话"
-        val session = ChatSession(
-            id = existing?.id ?: UUID.randomUUID().toString(),
-            title = detail.title.ifBlank { fallbackTitle },
-            createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-            model = detail.model,
-            hostId = hostId,
-            remoteCwd = detail.cwd.ifBlank { null },
-            claudeSessionId = detail.id,
-            messages = messages,
-        )
+        val session = ClaudeSessionImport.build(hostId, detail, existing, System.currentTimeMillis())
         container.sessions.upsert(session)
         // A controller already open in this process would keep the previous snapshot
         // in memory; reload it so the refreshed transcript is visible immediately.
