@@ -138,7 +138,7 @@ flutter.sdk=C\:\\dev-toolchain\\flutter
 # 3. 构建；Flutter 模块是必需的
 #    本机 WSL 开发机：
 ~/bot/bin/wsl-gradle.sh assembleDebug -Pandroid.newDsl=false
-#    Windows / 原生 Linux（JDK 17 + SDK 已就绪）：
+#    Windows / 原生 Linux（JDK 25 + SDK 已就绪）：
 # ./gradlew assembleDebug -Pandroid.newDsl=false
 ```
 

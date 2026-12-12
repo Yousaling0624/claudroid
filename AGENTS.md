@@ -33,10 +33,10 @@
 ### 构建 / 运行环境
 
 - 开发机：WSL2（Linux 6.18，仓库 `~/project/claudroid`）+ Windows 11；Windows 工具链为
-  JDK 17 `C:\dev-toolchain\jdk`、Android SDK `C:\dev-toolchain\sdk`（platform 37.0 /
+  JDK 25 LTS `C:\dev-toolchain\jdk`、Android SDK `C:\dev-toolchain\sdk`（platform 37.0 /
   build-tools 36.0.0）、Flutter 3.47.9 `C:\dev-toolchain\flutter`。
 - WSL 只有 Java 25，**不直接跑 Gradle**；统一用 `~/bot/bin/wsl-gradle.sh`（`wslpath` +
-  `gradlew.bat`，使用 Windows JDK 17 + SDK）。Flutter 用 `~/bot/win-flutter.sh`，
+  `gradlew.bat`，使用 Windows JDK 25 + SDK）。Flutter 用 `~/bot/win-flutter.sh`，
   `FLUTTER_PROJECT=<checkout>/flutter` 指定 checkout。
 - `adb` 在 WSL：`/usr/bin/adb`（Android tools 37.0.0p1）；没有 `jq` / `shellcheck`，脚本不要依赖。
 

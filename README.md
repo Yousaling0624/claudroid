@@ -111,7 +111,7 @@ Android 10 起，`targetSdk ≥ 29` 的应用**不允许 exec() 自己数据目�
 
 ### 构建
 
-需要 JDK 17、Android SDK（platform 37.0 + build-tools 36.0.0）、Python 3，以及 **Flutter SDK**
+需要 JDK 25、Android SDK（platform 37.0 + build-tools 36.0.0）、Python 3，以及 **Flutter SDK**
 （界面唯一实现是 `flutter/`，Gradle 构建必须能找到它）。
 
 ```bash
@@ -119,10 +119,10 @@ python3 tools/fetch-proot.py --all     # 下载并打包 PRoot 运行时
 cd flutter && flutter pub get          # 生成 flutter/.android/（Windows 侧；WSL 见下）
 cd ..
 
-# 本机 WSL 开发机（Windows JDK 17 / SDK / Flutter）：
+# 本机 WSL 开发机（Windows JDK 25 / SDK / Flutter）：
 ~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false
 
-# Windows / 原生 Linux（JDK 17 + SDK 已就绪）：
+# Windows / 原生 Linux（JDK 25 + SDK 已就绪）：
 # ./gradlew testDebugUnitTest assembleDebug -Pandroid.newDsl=false
 
 adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -163,7 +163,7 @@ Windows 可用仓库脚本一键装工具链，再执行 `tools/build-apk.sh`（
 并在 `local.properties` 写 `flutter.sdk`，或导出 `FLUTTER_ROOT`）：
 
 ```bash
-bash tools/setup-toolchain.sh     # JDK17 / cmdline-tools / SDK / Gradle → C:\dev-toolchain
+bash tools/setup-toolchain.sh     # JDK25 / cmdline-tools / SDK / Gradle → C:\dev-toolchain
 cd flutter && flutter pub get
 cd .. && bash tools/build-apk.sh
 ```

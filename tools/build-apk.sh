@@ -16,7 +16,7 @@ if ! grep -qs '^flutter\.sdk=' local.properties && [ -z "${FLUTTER_ROOT:-}" ]; t
   exit 1
 fi
 
-# WSL: delegate to the Windows JDK 17 / SDK helper instead of Linux Java 25.
+# WSL: delegate to the Windows JDK 25 / SDK helper instead of Linux Java.
 if grep -qiE '(microsoft|wsl)' /proc/version 2>/dev/null \
    && [ -x "$HOME/bot/bin/wsl-gradle.sh" ]; then
   exec "$HOME/bot/bin/wsl-gradle.sh" "${@:-assembleDebug}" -Pandroid.newDsl=false

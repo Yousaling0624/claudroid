@@ -7,17 +7,17 @@ log(){ echo "[$(date +%H:%M:%S)] $*"; }
 
 # 0. verify urls
 for u in \
-  "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse" \
+  "https://api.adoptium.net/v3/binary/latest/25/ga/windows/x64/jdk/hotspot/normal/eclipse" \
   "https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip" \
   "https://services.gradle.org/distributions/gradle-9.8.2-bin.zip" ; do
   code=$(curl -sSL -m 30 -o /dev/null -w "%{http_code}" "$u" 2>/dev/null)
   log "HEAD $code  $u"
 done
 
-# 1. JDK 17
+# 1. JDK 25 LTS
 if [ ! -x "$ROOT/jdk/bin/java.exe" ]; then
-  log "downloading JDK 17 (Temurin)"
-  curl -sSL --retry 3 -o jdk.zip "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse" || { log "JDK download failed"; exit 1; }
+  log "downloading JDK 25 LTS (Temurin)"
+  curl -sSL --retry 3 -o jdk.zip "https://api.adoptium.net/v3/binary/latest/25/ga/windows/x64/jdk/hotspot/normal/eclipse" || { log "JDK download failed"; exit 1; }
   rm -rf jdk_tmp && mkdir -p jdk_tmp
   unzip -q jdk.zip -d jdk_tmp || { log "JDK unzip failed"; exit 1; }
   mv jdk_tmp/* jdk 2>/dev/null || mv "$(ls -d jdk_tmp/* | head -1)" jdk

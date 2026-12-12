@@ -55,6 +55,8 @@ class SessionGroupingTest {
                 session("three-days", 3),
                 session("old", 10),
             ),
+            now = at(0),
+            zone = zone,
         )
 
         assertEquals(listOf("今天", "昨天", "过去 7 天", "更早"), groups.map { it.title })

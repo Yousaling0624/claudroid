@@ -28,8 +28,12 @@ data class SessionGroup(val bucket: SessionBucket, val sessions: List<ChatSessio
  */
 internal data class DrawerGroup(val title: String, val sessions: List<ChatSession>)
 
-internal fun drawerGroups(sessions: List<ChatSession>): List<DrawerGroup> =
-    groupSessions(sessions).map { group -> DrawerGroup(group.bucket.label, group.sessions) }
+internal fun drawerGroups(
+    sessions: List<ChatSession>,
+    now: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<DrawerGroup> =
+    groupSessions(sessions, now, zone).map { group -> DrawerGroup(group.bucket.label, group.sessions) }
 
 fun groupSessions(
     sessions: List<ChatSession>,
