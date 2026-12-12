@@ -92,7 +92,7 @@ private val LightAppColors = AppColors(
 )
 
 private val DarkAppColors = AppColors(
-    canvas = Color(0xFF1F1E1D),
+    canvas = Color(0xFF1C1B1A),
     paper = Color(0xFF2C2C2A),
     surface1 = Color(0xFF2C2C2A),
     surface2 = Color(0xFF3A3936),
@@ -326,7 +326,11 @@ fun rememberReduceMotion(): Boolean {
 }
 
 @Composable
-fun ClaudroidTheme(themeMode: Int = 0, content: @Composable () -> Unit) {
+fun ClaudroidTheme(
+    themeMode: Int = 0,
+    glassEnabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     val dark = when (themeMode) {
         1 -> false
         2 -> true
@@ -334,6 +338,9 @@ fun ClaudroidTheme(themeMode: Int = 0, content: @Composable () -> Unit) {
     }
     val colors = if (dark) Dark else Light
     val appColors = if (dark) DarkAppColors else LightAppColors
+    val claudroidColors = if (dark) DarkClaudroidColors else LightClaudroidColors
+    val shapes = remember { ClaudroidShapes() }
+    val spacing = remember { ClaudroidSpacing() }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -346,6 +353,10 @@ fun ClaudroidTheme(themeMode: Int = 0, content: @Composable () -> Unit) {
     }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalAppColors provides appColors,
+        LocalClaudroidColors provides claudroidColors,
+        LocalClaudroidShapes provides shapes,
+        LocalClaudroidSpacing provides spacing,
+        LocalGlassEnabled provides glassEnabled,
         LocalReduceMotion provides rememberReduceMotion(),
     ) {
         MaterialTheme(colorScheme = colors, typography = AppTypography, shapes = AppShapes, content = content)

@@ -1,0 +1,94 @@
+package app.claudroid.ui.theme
+
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.glassTokens
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Locks the hand-off boundaries that are easy to drift while the old `AppColors`
+ * and the new `ClaudroidColors` coexist: the brand accent, the warm dark canvas,
+ * and the dark-glass fixes (no shadow glow, a 8–12% border, a gentler lens).
+ */
+class ClaudroidTokensTest {
+
+    @Test
+    fun accentStaysTerracottaInBothThemes() {
+        assertEquals(Color(0xFFD97757), LightClaudroidColors.accent)
+        assertEquals(Color(0xFFD97757), DarkClaudroidColors.accent)
+    }
+
+    @Test
+    fun surfacesStillMapPaperAndSurface1() {
+        assertEquals(Color(0xFFFBF9F4), LightClaudroidColors.surface)
+        assertEquals(Color(0xFFF0EAE0), LightClaudroidColors.surfaceRaised)
+        assertEquals(Color(0xFF2C2C2A), DarkClaudroidColors.surface)
+        assertEquals(Color(0xFF2C2C2A), DarkClaudroidColors.surfaceRaised)
+    }
+
+    @Test
+    fun darkCanvasIsWarmNearBlackNotPureBlack() {
+        val background = DarkClaudroidColors.background
+        assertEquals(Color(0xFF1C1B1A), background)
+        assertTrue("red must dominate blue in a warm charcoal", background.red > background.blue)
+        assertTrue("must not collapse to pure black", background.red > 0.02f)
+    }
+
+    @Test
+    fun shapeScaleHasOnlyFourSteps() {
+        val shapes = ClaudroidShapes()
+        assertEquals(12.dp, shapes.small)
+        assertEquals(20.dp, shapes.medium)
+        assertEquals(28.dp, shapes.large)
+        assertEquals(CircleShape, shapes.fullShape)
+        assertNotEquals(shapes.smallShape, shapes.mediumShape)
+        assertNotEquals(shapes.mediumShape, shapes.largeShape)
+    }
+
+    @Test
+    fun spacingScaleIsTheQuietSixStepRhythm() {
+        val spacing = ClaudroidSpacing()
+        assertEquals(
+            listOf(4.dp, 8.dp, 12.dp, 16.dp, 24.dp, 32.dp),
+            listOf(spacing.xxs, spacing.xs, spacing.sm, spacing.md, spacing.lg, spacing.xl),
+        )
+    }
+
+    @Test
+    fun backgroundGradientIsPresentButSubtle() {
+        listOf(LightClaudroidColors, DarkClaudroidColors).forEach { colors ->
+            assertNotEquals(colors.backgroundGradientTop, colors.backgroundGradientBottom)
+            assertTrue(
+                "light comes from above: the top end must be the lighter one",
+                colors.backgroundGradientTop.red > colors.backgroundGradientBottom.red,
+            )
+            val delta = kotlin.math.abs(
+                colors.backgroundGradientTop.red - colors.backgroundGradientBottom.red
+            )
+            assertTrue("gradient must stay a wash, not a band (delta=$delta)", delta < 0.05f)
+        }
+    }
+
+    @Test
+    fun darkGlassDropsGlowAndSoftensLens() {
+        GlassSurfaceStyle.values().forEach { style ->
+            val light = glassTokens(style, dark = false)
+            val dark = glassTokens(style, dark = true)
+
+            assertEquals("dark glass must not cast a glow shadow", 0f, dark.shadowAlpha, 0f)
+            assertEquals("dark glass must not draw a perimeter halo", 0f, dark.highlightAlpha, 0f)
+            assertEquals(0.dp, dark.fallbackShadowElevation)
+            assertTrue("dark lens height must not exceed light", dark.lensHeight <= light.lensHeight)
+            assertTrue("dark lens amount must not exceed light", dark.lensAmount <= light.lensAmount)
+            assertTrue(
+                "1dp border must sit in the 8–12% range, was ${dark.borderAlpha}",
+                dark.borderAlpha >= 0.08f && dark.borderAlpha <= 0.12f,
+            )
+        }
+    }
+}

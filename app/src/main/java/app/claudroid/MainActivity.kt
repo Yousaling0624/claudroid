@@ -10,14 +10,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,6 +33,8 @@ import app.claudroid.ui.components.AppDrawer
 import app.claudroid.ui.components.glassSource
 import app.claudroid.ui.components.pageTransition
 import app.claudroid.ui.components.rememberGlassState
+import app.claudroid.ui.glass.LocalRootGlassBackdrop
+import app.claudroid.ui.glass.claudroidBackground
 import app.claudroid.ui.home.HomeScreen
 import app.claudroid.ui.settings.SettingsScreen
 import app.claudroid.ui.theme.ClaudroidTheme
@@ -146,82 +147,84 @@ private fun AppRoot(container: AppContainer) {
     // closes the sheet first instead of popping the page behind it.
     BackHandler(enabled = drawerOpening) { scope.launch { drawerState.close() } }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            gesturesEnabled = route != "settings",
-            drawerContent = {
-                AppDrawer(
-                    container = container,
-                    frostedState = pageGlass,
-                    // Keep the active conversation highlighted while settings/workspace
-                    // is pushed on top of it; otherwise the drawer selection fades out
-                    // during the close animation and reads as a stray press feedback.
-                    currentSessionId = stack.asReversed()
-                        .firstOrNull { it.startsWith("chat:") }
-                        ?.removePrefix("chat:"),
-                    onOpenSession = { id -> openChat(id) },
-                    onNewChat = { startNewChat() },
-                    onSettings = {
-                        if (route != "settings") stack = stack + "settings"
-                        scope.launch { drawerState.close() }
-                    },
-                    onWorkspace = {
-                        if (route != "workspace") stack = stack + "workspace"
-                        scope.launch { drawerState.close() }
-                    },
-                    onClose = { scope.launch { drawerState.close() } },
-                    onDeletedCurrent = { startNewChat() },
-                )
-            },
-        ) {
-            AnimatedContent(
-                targetState = route,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .glassSource(pageGlass),
-                transitionSpec = {
-                    fun level(value: String) = if (value == "home") 0 else 1
-                    val forward = targetState != "home" && level(targetState) >= level(initialState)
-                    pageTransition(forward = forward, reduceMotion = reduceMotion)
+    CompositionLocalProvider(LocalRootGlassBackdrop provides pageGlass) {
+        Box(Modifier.fillMaxSize().claudroidBackground()) {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                gesturesEnabled = route != "settings",
+                drawerContent = {
+                    AppDrawer(
+                        container = container,
+                        frostedState = pageGlass,
+                        // Keep the active conversation highlighted while settings/workspace
+                        // is pushed on top of it; otherwise the drawer selection fades out
+                        // during the close animation and reads as a stray press feedback.
+                        currentSessionId = stack.asReversed()
+                            .firstOrNull { it.startsWith("chat:") }
+                            ?.removePrefix("chat:"),
+                        onOpenSession = { id -> openChat(id) },
+                        onNewChat = { startNewChat() },
+                        onSettings = {
+                            if (route != "settings") stack = stack + "settings"
+                            scope.launch { drawerState.close() }
+                        },
+                        onWorkspace = {
+                            if (route != "workspace") stack = stack + "workspace"
+                            scope.launch { drawerState.close() }
+                        },
+                        onClose = { scope.launch { drawerState.close() } },
+                        onDeletedCurrent = { startNewChat() },
+                    )
                 },
-                label = "route",
-            ) { current ->
-                when {
-                    current == "settings" -> SettingsScreen(
-                        container = container,
-                        onBack = { pop() },
-                        onOpenWorkspace = { push("workspace") },
-                    )
-                    current == "workspace" -> WorkspaceScreen(
-                        container = container,
-                        onBack = { pop() },
-                    )
-                    current.startsWith("chat:") -> {
-                        val sessionId = current.removePrefix("chat:")
-                        ChatScreen(
+            ) {
+                AnimatedContent(
+                    targetState = route,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .glassSource(pageGlass),
+                    transitionSpec = {
+                        fun level(value: String) = if (value == "home") 0 else 1
+                        val forward = targetState != "home" && level(targetState) >= level(initialState)
+                        pageTransition(forward = forward, reduceMotion = reduceMotion)
+                    },
+                    label = "route",
+                ) { current ->
+                    when {
+                        current == "settings" -> SettingsScreen(
                             container = container,
-                            sessionId = sessionId,
-                            initialPrompt = pendingPrompt.takeIf { pendingSessionId == sessionId },
-                            onInitialPromptConsumed = {
-                                pendingSessionId = null
-                                pendingPrompt = null
-                            },
+                            onBack = { pop() },
+                            onOpenWorkspace = { push("workspace") },
+                        )
+                        current == "workspace" -> WorkspaceScreen(
+                            container = container,
+                            onBack = { pop() },
+                        )
+                        current.startsWith("chat:") -> {
+                            val sessionId = current.removePrefix("chat:")
+                            ChatScreen(
+                                container = container,
+                                sessionId = sessionId,
+                                initialPrompt = pendingPrompt.takeIf { pendingSessionId == sessionId },
+                                onInitialPromptConsumed = {
+                                    pendingSessionId = null
+                                    pendingPrompt = null
+                                },
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onNewChat = { startNewChat() },
+                                onOpenWorkspace = { push("workspace") },
+                                onOpenSettings = { push("settings") },
+                            )
+                        }
+                        else -> HomeScreen(
+                            container = container,
+                            resetKey = homeEpoch,
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             onNewChat = { startNewChat() },
-                            onOpenWorkspace = { push("workspace") },
                             onOpenSettings = { push("settings") },
+                            onOpenWorkspace = { push("workspace") },
+                            onSend = { sendFromHome(it) },
                         )
                     }
-                    else -> HomeScreen(
-                        container = container,
-                        resetKey = homeEpoch,
-                        onOpenDrawer = { scope.launch { drawerState.open() } },
-                        onNewChat = { startNewChat() },
-                        onOpenSettings = { push("settings") },
-                        onOpenWorkspace = { push("workspace") },
-                        onSend = { sendFromHome(it) },
-                    )
                 }
             }
         }

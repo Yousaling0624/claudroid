@@ -1,0 +1,176 @@
+package app.claudroid.ui.glass
+
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import app.claudroid.ui.theme.ClaudroidColors
+import app.claudroid.ui.theme.ClaudroidTheme
+import app.claudroid.ui.theme.LocalGlassEnabled
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
+import kotlin.math.min
+
+/**
+ * The three weights of the glass material.
+ *
+ * The old `components.GlassStyle` stays untouched for the pages that still mount
+ * their own backdrop; new code picks one of these semantic roles instead:
+ *
+ * - [Chrome] — floating controls: round buttons, pills, chips. Thinnest body and
+ *   the strongest lens, because it is glanced at and never contains long text.
+ * - [Panel] — large panes: cards, drawer faces, sheets. More tint for readability
+ *   and a gentler lens so the interior does not warp.
+ * - [Popup] — menus and dialog faces. The most opaque and the least refractive;
+ *   these are read carefully and often sit over busy content.
+ */
+enum class GlassSurfaceStyle { Chrome, Panel, Popup }
+
+/**
+ * The page layer captured at the app root. `MainActivity` provides the same
+ * `LayerBackdrop` that the legacy chrome samples, so a new glass surface no longer
+ * captures its own layer per screen.
+ *
+ * Null means "no sampled page" (isolated previews, dialogs in another window, tests);
+ * [glassSurface] then degrades to the translucent-solid material.
+ */
+val LocalRootGlassBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+/**
+ * The single entry point for new glass surfaces.
+ *
+ * Reads the root backdrop and [LocalGlassEnabled] from composition. Below Android 12
+ * (no RenderEffect) or when glass is disabled, the material becomes a translucent
+ * solid with the same silhouette and 1dp border; it never falls back to an
+ * unblurred copy of the page.
+ *
+ * The dark material deliberately has no cast shadow: the previous shadow colour was
+ * `ink`, which is near-white in the dark palette, and read as a halo around every
+ * pane. Dark depth now comes from the warm tint, the 1dp white border and the faint
+ * top sheen only.
+ */
+@Composable
+fun Modifier.glassSurface(
+    style: GlassSurfaceStyle,
+    shape: Shape = ClaudroidTheme.shapes.mediumShape,
+): Modifier {
+    val colors = ClaudroidTheme.colors
+    val tokens = glassTokens(style, colors.dark)
+    val backdrop = if (LocalGlassEnabled.current) LocalRootGlassBackdrop.current else null
+
+    val material = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Modifier.glassBackdrop(backdrop, colors, tokens, shape)
+    } else {
+        Modifier.glassFallback(colors, tokens, shape)
+    }
+    return material
+        .clip(shape)
+        .border(tokens.borderWidth, colors.glassBorder.copy(alpha = tokens.borderAlpha), shape)
+}
+
+private fun Modifier.glassBackdrop(
+    backdrop: LayerBackdrop,
+    colors: ClaudroidColors,
+    tokens: GlassStyleTokens,
+    shape: Shape,
+): Modifier = drawBackdrop(
+    backdrop = backdrop,
+    shape = { shape },
+    effects = {
+        if (tokens.vibrancy) vibrancy()
+        blur(radius = tokens.blurRadius.toPx())
+        // Refraction is a RuntimeShader effect (API 33+); Backdrop skips it on older
+        // versions. Scale by the shortest side so a 46dp pill still bends its edge
+        // while a tall sheet does not become a fisheye.
+        val shortest = min(size.width, size.height)
+        lens(
+            refractionHeight = min(tokens.lensHeight.toPx(), shortest * tokens.lensHeightFraction),
+            refractionAmount = min(tokens.lensAmount.toPx(), shortest * tokens.lensAmountFraction),
+            chromaticAberration = tokens.lensChromaticAberration,
+        )
+    },
+    highlight = {
+        Highlight(
+            width = tokens.highlightWidth,
+            blurRadius = tokens.highlightBlurRadius,
+            alpha = tokens.highlightAlpha,
+        )
+    },
+    shadow = {
+        Shadow(
+            radius = tokens.shadowRadius,
+            offset = DpOffset(0.dp, tokens.shadowOffsetY),
+            color = colors.shadow,
+            alpha = tokens.shadowAlpha,
+        )
+    },
+    innerShadow = {
+        InnerShadow(
+            radius = tokens.innerShadowRadius,
+            offset = DpOffset(0.dp, tokens.innerShadowOffsetY),
+            color = colors.shadow,
+            alpha = tokens.innerShadowAlpha,
+        )
+    },
+    onDrawSurface = {
+        drawRect(colors.glassTint.copy(alpha = tokens.tintAlpha))
+        // Only the top of the pane catches light; the bottom stays clear so the
+        // backdrop reads through the glass instead of under another grey fill.
+        drawRect(
+            Brush.verticalGradient(
+                colors = listOf(
+                    colors.glassHighlight.copy(alpha = tokens.sheenAlpha),
+                    Color.Transparent,
+                ),
+                endY = size.height * tokens.sheenHeightFraction,
+            )
+        )
+    },
+)
+
+/**
+ * Translucent solid used when the page cannot be sampled or glass is disabled.
+ * It keeps the same border and silhouette, and is opaque enough that text stays
+ * readable over unblurred content.
+ */
+private fun Modifier.glassFallback(
+    colors: ClaudroidColors,
+    tokens: GlassStyleTokens,
+    shape: Shape,
+): Modifier {
+    val lift = if (tokens.shadowAlpha > 0f) {
+        shadow(
+            elevation = tokens.fallbackShadowElevation,
+            shape = shape,
+            clip = false,
+            ambientColor = colors.shadow.copy(alpha = tokens.shadowAlpha * 0.6f),
+            spotColor = colors.shadow.copy(alpha = tokens.shadowAlpha),
+        )
+    } else {
+        Modifier
+    }
+    return lift.background(
+        Brush.verticalGradient(
+            colors = listOf(
+                colors.surface.copy(alpha = tokens.fallbackTopAlpha),
+                colors.surfaceRaised.copy(alpha = tokens.fallbackBottomAlpha),
+            ),
+        ),
+        shape = shape,
+    )
+}
