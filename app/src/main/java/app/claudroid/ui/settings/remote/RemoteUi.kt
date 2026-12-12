@@ -158,10 +158,19 @@ internal fun RemoteSheet(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val sheetMaxHeight = maxHeight * sizes.pickerMaxHeightFraction
+        // Dark mode's textPrimary is the palette's warm white; using it as a scrim
+        // would lift the page to gray instead of dimming it. Background is the dark
+        // neutral that belongs to the palette, same as GlassScrim and the pickers.
         Box(
             Modifier
                 .fillMaxSize()
-                .background(colors.textPrimary.copy(alpha = if (colors.dark) 0.46f else 0.22f))
+                .background(
+                    if (colors.dark) {
+                        colors.background.copy(alpha = 0.46f)
+                    } else {
+                        colors.textPrimary.copy(alpha = 0.22f)
+                    }
+                )
                 .pointerInput(Unit) { detectTapGestures { onDismiss() } },
         )
         Box(
