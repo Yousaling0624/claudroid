@@ -463,6 +463,21 @@ fun PrimaryButton(
             )
             .clip(shape)
             .background(fill)
+            // The top sheen must be painted on the full capsule, not on the inner
+            // padded content: an inner `matchParentSize` box stopped 14dp below the
+            // top edge and left a hard band where the highlight began. A second
+            // background sits in the same draw layer as the fill and spans the node.
+            .then(
+                if (enabled) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = if (colors.dark) 0.10f else 0.18f),
+                            0.55f to Color.Transparent,
+                            1f to Color.Transparent,
+                        )
+                    )
+                } else Modifier
+            )
             .then(
                 if (enabled) {
                     Modifier.border(
@@ -492,21 +507,6 @@ fun PrimaryButton(
             .padding(horizontal = 22.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (enabled) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            *arrayOf(
-                                0f to Color.White.copy(alpha = if (colors.dark) 0.10f else 0.18f),
-                                0.55f to Color.Transparent,
-                                1f to Color.Transparent,
-                            )
-                        )
-                    )
-            )
-        }
         Text(
             text,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
