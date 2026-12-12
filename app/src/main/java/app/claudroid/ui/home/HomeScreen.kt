@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +48,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import app.claudroid.AppContainer
 import app.claudroid.core.Attachments
 import app.claudroid.data.AppSettings
+import app.claudroid.data.Block
+import app.claudroid.data.ChatMessage
+import app.claudroid.data.ChatSession
+import app.claudroid.data.Role
 import app.claudroid.data.composerModelLabel
 import app.claudroid.engine.EngineManager
 import app.claudroid.remote.RemoteHostProfile
@@ -64,6 +69,7 @@ import app.claudroid.ui.components.glassSource
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.components.rememberAiSuggestions
+import app.claudroid.ui.components.sessionTimeLabel
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.host.HostPickerPanel
@@ -72,6 +78,7 @@ import app.claudroid.ui.host.RemoteCwdPickerPanel
 import app.claudroid.ui.host.normalizeHostId
 import app.claudroid.ui.host.remoteCwdLabel
 import app.claudroid.ui.host.sameHost
+import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
 import app.claudroid.ui.theme.ClaudroidTheme
 import kotlinx.coroutines.Dispatchers
@@ -97,11 +104,18 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenWorkspace: () -> Unit,
     onManageHosts: () -> Unit,
+    onOpenSession: (String) -> Unit,
     onSend: (String, String?, String?) -> Unit,
 ) {
     val settings by container.settings.flow.collectAsState(initial = AppSettings())
     val engineState by container.engine.state.collectAsState()
     val remoteState by container.remote.state.collectAsState()
+    val sessions by container.sessions.sessions.collectAsState()
+    // A landing-page resume card only makes sense for a conversation with real
+    // blocks; drafts and aborted empty sessions stay in the drawer.
+    val recentSession = remember(sessions) {
+        sessions.filter { it.hasContent }.maxByOrNull { it.updatedAt }
+    }
     val suggestions = rememberAiSuggestions(settings, resetKey)
     var input by rememberSaveable { mutableStateOf("") }
     var attachmentError by remember { mutableStateOf<String?>(null) }
@@ -233,6 +247,13 @@ fun HomeScreen(
                         style = AppType.homeSubtitle,
                         color = ClaudroidTheme.colors.textSecondary,
                     )
+                    recentSession?.let { session ->
+                        Spacer(Modifier.height(spacing.md))
+                        RecentSessionCard(
+                            session = session,
+                            onClick = { onOpenSession(session.id) },
+                        )
+                    }
                 }
             }
         },
@@ -442,6 +463,72 @@ private fun SuggestionChip(text: String, onClick: () -> Unit) {
     }
 }
 
+/**
+ * The landing page's quiet "continue" affordance: the newest conversation with
+ * content. Solid paper + hairline, like the drawer rows, so it reads as content
+ * rather than chrome.
+ */
+@Composable
+private fun RecentSessionCard(session: ChatSession, onClick: () -> Unit) {
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
+    val preview = session.preview.trim()
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .pressFeedback(shape = shapes.mediumShape)
+            .clip(shapes.mediumShape)
+            .background(colors.surface)
+            .border(sizes.hairline, colors.glassBorder, shapes.mediumShape)
+            .quietClickable(onClick = onClick)
+            .padding(horizontal = spacing.sm, vertical = spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            AppIcons.Sparkle,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(sizes.menuItemIcon),
+        )
+        Spacer(Modifier.width(spacing.xs))
+        Column(Modifier.weight(1f)) {
+            Text(
+                session.title.ifBlank { "上次对话" },
+                style = AppType.menuItem,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (preview.isNotEmpty()) {
+                Text(
+                    preview,
+                    style = AppType.caption,
+                    color = colors.textTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.width(spacing.xs))
+        Text(
+            sessionTimeLabel(session.updatedAt),
+            style = AppType.caption,
+            color = colors.textTertiary,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(spacing.xxs))
+        Icon(
+            AppIcons.ChevronRight,
+            contentDescription = null,
+            tint = colors.textTertiary,
+            modifier = Modifier.size(sizes.settingsChevron),
+        )
+    }
+}
+
 /** A quiet, tappable status row instead of a loud error card. */
 @Composable
 private fun EngineHint(state: EngineManager.State, onOpenSettings: () -> Unit) {
@@ -551,6 +638,21 @@ private fun HomePreview() {
                             "今天想让 Claude 在这台手机上做什么？",
                             style = AppType.homeSubtitle,
                             color = ClaudroidTheme.colors.textSecondary,
+                        )
+                        Spacer(Modifier.height(spacing.md))
+                        RecentSessionCard(
+                            session = ChatSession(
+                                title = "迁移设置页并补齐预览",
+                                messages = listOf(
+                                    ChatMessage(
+                                        role = Role.ASSISTANT,
+                                        blocks = listOf(
+                                            Block.Text("把剩下的设置页迁移到新的设计系统，并补齐浅色与深色预览。"),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                            onClick = {},
                         )
                     }
                 }

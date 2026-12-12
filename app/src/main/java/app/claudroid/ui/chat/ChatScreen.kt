@@ -1,6 +1,8 @@
 package app.claudroid.ui.chat
 
+import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -55,6 +57,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -78,13 +81,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -100,6 +106,7 @@ import app.claudroid.AppContainer
 import app.claudroid.core.Attachments
 import app.claudroid.core.WebSource
 import app.claudroid.chat.AskUserQuestionInput
+import app.claudroid.chat.ChatTextFormat
 import app.claudroid.chat.PendingPermissionFormat
 import app.claudroid.chat.ToolPresentation
 import app.claudroid.chat.chatStatusLine
@@ -110,6 +117,7 @@ import app.claudroid.data.Block
 import app.claudroid.data.ChatMessage
 import app.claudroid.data.PermissionMode
 import app.claudroid.data.Role
+import app.claudroid.remote.RemotePhase
 import app.claudroid.ui.components.ClaudeComposer
 import app.claudroid.ui.components.ClaudeMark
 import app.claudroid.ui.components.FloatingMenu
@@ -175,16 +183,21 @@ fun ChatScreen(
     val pendingPermissions by controller.pendingPermissions.collectAsState()
     val session by controller.session.collectAsState()
     val settings by container.settings.flow.collectAsState(initial = AppSettings())
+    val remoteState by container.remote.state.collectAsState()
     val remoteHostId = session?.hostId
 
     var input by rememberSaveable(sessionId) { mutableStateOf("") }
     var editingId by rememberSaveable(sessionId) { mutableStateOf<String?>(null) }
+    var searching by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(sessionId) { mutableStateOf("") }
     var menuOpen by remember { mutableStateOf(false) }
     var showModelMenu by remember { mutableStateOf(false) }
     var confirmClear by rememberSaveable(sessionId) { mutableStateOf(false) }
     var showPermissionMode by rememberSaveable(sessionId) { mutableStateOf(false) }
     var showSlashHelp by rememberSaveable(sessionId) { mutableStateOf(false) }
     val composerFocus = remember { FocusRequester() }
+    val searchFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
 
     // Editing an earlier message puts its text back in the composer; focusing here
     // also raises the keyboard, matching the expectation of a tap on "编辑".
@@ -194,6 +207,8 @@ fun ChatScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    val haptic = LocalHapticFeedback.current
 
     fun toast(message: String) {
         android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
@@ -247,7 +262,7 @@ fun ChatScreen(
         }
     }
     LaunchedEffect(messages.size, lastContentLength) {
-        if (messages.isNotEmpty() && followBottom) {
+        if (!searching && messages.isNotEmpty() && followBottom) {
             // Wait for the new text to be measured; scrolling against the previous
             // layout leaves a one-frame gap that reads as jitter.
             withFrameNanos { }
@@ -258,6 +273,63 @@ fun ChatScreen(
     fun jumpToBottom() {
         followBottom = true
         scope.launch { listState.animateToBottom() }
+    }
+
+    // Search results only apply while the bar is open; a blank query keeps the full
+    // transcript visible so opening search does not hide everything before typing.
+    val visibleMessages = remember(messages, searchQuery, searching) {
+        if (searching) ChatTextFormat.searchMessages(messages, searchQuery) else messages
+    }
+
+    val hostIssue = when (remoteHostId?.let { remoteState.runtime[it]?.phase }) {
+        RemotePhase.ERROR -> "与主机的连接已断开，正在重连…"
+        RemotePhase.OFFLINE -> "主机离线，请检查隧道或网络"
+        else -> null
+    }
+
+    fun openSearch() {
+        menuOpen = false
+        searching = true
+    }
+
+    fun closeSearch() {
+        searching = false
+        searchQuery = ""
+        focusManager.clearFocus()
+        // Leaving search returns to the live transcript, so restore the bottom-following
+        // view the user left instead of stranding them at the top of the full history.
+        followBottom = true
+        scope.launch {
+            withFrameNanos { }
+            if (messages.isNotEmpty()) listState.scrollToBottom()
+        }
+    }
+
+    fun copyConversation() {
+        val text = ChatTextFormat.conversationToText(messages)
+        if (text.isEmpty()) {
+            toast("还没有可复制的内容")
+            return
+        }
+        clipboard.setText(AnnotatedString(text))
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        toast("对话已复制")
+    }
+
+    // Search sits inside the chat page: back must close the bar before the route pops.
+    BackHandler(enabled = searching) { closeSearch() }
+
+    LaunchedEffect(searching, searchQuery) {
+        if (!searching) return@LaunchedEffect
+        // The filter changes the list under the field; move to the first match and
+        // raise the keyboard when the bar appears.
+        withFrameNanos { }
+        if (listState.layoutInfo.totalItemsCount > 0) listState.scrollToItem(0)
+        runCatching { searchFocus.requestFocus() }
+    }
+
+    LaunchedEffect(messages.isEmpty()) {
+        if (messages.isEmpty() && searching) closeSearch()
     }
 
     val model = chatModelLabel(settings)
@@ -273,6 +345,7 @@ fun ChatScreen(
 
     val pageGlass = rememberPageGlass()
     val reduceMotion = LocalReduceMotion.current
+    val spacing = ClaudroidTheme.spacing
     val headerHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
         FloatingTopBarHeight
 
@@ -305,72 +378,115 @@ fun ChatScreen(
                 // glass surface, and a glass child must not live inside its source.
                 .glassSource(pageGlass)
         ) {
-            if (messages.isEmpty()) {
-                EmptyChat(
-                    settings = settings,
-                    modifier = Modifier.fillMaxSize().padding(top = headerHeight),
-                    onPick = { input = it },
-                )
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = listEntrance.value
-                            translationY = (1f - listEntrance.value) * 12.dp.toPx()
-                        },
-                    contentPadding = PaddingValues(
-                        start = 20.dp,
-                        end = 20.dp,
-                        top = headerHeight + 10.dp,
-                        bottom = 24.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(32.dp),
-                ) {
-                    items(messages, key = { it.id }) { message ->
-                        Box(
-                            Modifier.animateItem(
-                                fadeInSpec = tween(240),
-                                fadeOutSpec = tween(140),
-                                placementSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMediumLow,
+            Column(Modifier.fillMaxSize()) {
+                if (searching && messages.isNotEmpty()) {
+                    ChatSearchBar(
+                        query = searchQuery,
+                        matchCount = visibleMessages.size,
+                        totalCount = messages.size,
+                        onQueryChange = { searchQuery = it },
+                        onClose = { closeSearch() },
+                        focusRequester = searchFocus,
+                        modifier = Modifier.padding(top = headerHeight),
+                    )
+                }
+                if (hostIssue != null) {
+                    RemoteHostBanner(
+                        message = hostIssue,
+                        modifier = Modifier.padding(
+                            top = if (searching) spacing.xxs else headerHeight,
+                        ),
+                    )
+                }
+                if (messages.isEmpty()) {
+                    EmptyChat(
+                        settings = settings,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(top = if (hostIssue != null) spacing.xs else headerHeight),
+                        onPick = { input = it },
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        if (visibleMessages.isEmpty()) {
+                            NoSearchMatches(
+                                query = searchQuery,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        alpha = listEntrance.value
+                                        translationY = (1f - listEntrance.value) * 12.dp.toPx()
+                                    },
+                                contentPadding = PaddingValues(
+                                    start = 20.dp,
+                                    end = 20.dp,
+                                    // The search bar/banner already sit below the floating bar;
+                                    // the transcript only needs its own breathing room then.
+                                    top = if (searching || hostIssue != null) {
+                                        spacing.xs
+                                    } else {
+                                        headerHeight + 10.dp
+                                    },
+                                    bottom = 24.dp,
                                 ),
-                            )
-                        ) {
-                            MessageRow(
-                                message = message,
-                                model = model,
-                                statusLine = statusLine,
-                                canEdit = !running && message.role == Role.USER,
-                                canRegenerate = !running && message.id == lastAssistantId,
-                                onEdit = {
-                                    input = message.blocks
-                                        .filterIsInstance<Block.Text>()
-                                        .joinToString("\n") { it.text }
-                                    editingId = message.id
-                                },
-                                onRegenerate = {
-                                    followBottom = true
-                                    // The editing banner targets an older message; keep
-                                    // the draft but stop pretending it is an edit.
-                                    editingId = null
-                                    controller.regenerate(message.id)
-                                },
-                            )
+                                verticalArrangement = Arrangement.spacedBy(32.dp),
+                            ) {
+                                items(visibleMessages, key = { it.id }) { message ->
+                                    Box(
+                                        Modifier.animateItem(
+                                            fadeInSpec = tween(240),
+                                            fadeOutSpec = tween(140),
+                                            placementSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
+                                        )
+                                    ) {
+                                        MessageRow(
+                                            message = message,
+                                            model = model,
+                                            statusLine = statusLine,
+                                            canEdit = !running && message.role == Role.USER,
+                                            canRegenerate = !running && message.id == lastAssistantId,
+                                            onEdit = {
+                                                input = message.blocks
+                                                    .filterIsInstance<Block.Text>()
+                                                    .joinToString("\n") { it.text }
+                                                editingId = message.id
+                                            },
+                                            onRegenerate = {
+                                                followBottom = true
+                                                // The editing banner targets an older message; keep
+                                                // the draft but stop pretending it is an edit.
+                                                editingId = null
+                                                controller.regenerate(message.id)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
+
+                        BackToBottomButton(
+                            visible = !searching && messages.isNotEmpty() && !followBottom,
+                            onClick = { jumpToBottom() },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 16.dp, bottom = 10.dp),
+                        )
                     }
                 }
             }
-
-            BackToBottomButton(
-                visible = messages.isNotEmpty() && !followBottom,
-                onClick = { jumpToBottom() },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 10.dp),
-            )
         }
 
         val firstPermission = pendingPermissions.firstOrNull()
@@ -525,6 +641,22 @@ fun ChatScreen(
                     width = TitleMenuWidth,
                     offset = offset,
                 ) {
+                    FloatingMenuItem(
+                        text = if (searching) "退出搜索" else "搜索当前对话",
+                        icon = if (searching) AppIcons.Close else AppIcons.Search,
+                        enabled = messages.isNotEmpty(),
+                    ) {
+                        menuOpen = false
+                        if (searching) closeSearch() else openSearch()
+                    }
+                    FloatingMenuItem(
+                        text = "复制整段对话",
+                        icon = AppIcons.Copy,
+                        enabled = messages.isNotEmpty(),
+                    ) {
+                        menuOpen = false
+                        copyConversation()
+                    }
                     FloatingMenuItem("清空对话上下文", AppIcons.Trash) {
                         menuOpen = false
                         confirmClear = true
@@ -625,6 +757,169 @@ private fun BackToBottomButton(
                 modifier = Modifier.size(19.dp),
             )
         }
+    }
+}
+
+/**
+ * Inline search strip for the current transcript. It is a content-layer surface
+ * (solid paper + hairline), not glass: the floating bar above it is the chrome.
+ */
+@Composable
+private fun ChatSearchBar(
+    query: String,
+    matchCount: Int,
+    totalCount: Int,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
+    val pageInset = spacing.md + spacing.xxs
+    val countLabel = if (query.trim().isEmpty()) "$totalCount 条" else "$matchCount / $totalCount 条"
+
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(start = pageInset, end = spacing.xs, top = spacing.xxs, bottom = spacing.xxs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .weight(1f)
+                .height(sizes.drawerSearchHeight)
+                .clip(shapes.fullShape)
+                .background(colors.surface)
+                .border(sizes.hairline, colors.glassBorder, shapes.fullShape)
+                .padding(horizontal = spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                AppIcons.Search,
+                contentDescription = null,
+                tint = colors.textTertiary,
+                modifier = Modifier.size(sizes.drawerSearchIcon),
+            )
+            Spacer(Modifier.width(spacing.xs))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text(
+                        "搜索当前对话",
+                        style = AppType.hint,
+                        color = colors.textTertiary,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = AppType.hint.copy(color = colors.textPrimary),
+                    cursorBrush = SolidColor(colors.accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                )
+            }
+        }
+        Spacer(Modifier.width(spacing.xs))
+        Text(
+            countLabel,
+            style = AppType.caption,
+            color = colors.textTertiary,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(spacing.xxs))
+        Box(
+            Modifier
+                .size(sizes.chromeButton)
+                .clip(shapes.fullShape)
+                .quietClickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                AppIcons.Close,
+                contentDescription = "退出搜索",
+                tint = colors.textSecondary,
+                modifier = Modifier.size(sizes.drawerRowIcon),
+            )
+        }
+    }
+}
+
+/** Solid warning strip pinned to the top of the transcript, never over the composer. */
+@Composable
+private fun RemoteHostBanner(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
+    val pageInset = spacing.md + spacing.xxs
+
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = pageInset, vertical = spacing.xxs)
+            .clip(shapes.smallShape)
+            .background(colors.surfaceRaised)
+            .border(
+                sizes.hairline,
+                colors.danger.copy(alpha = 0.28f),
+                shapes.smallShape,
+            )
+            .padding(horizontal = spacing.sm, vertical = spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(sizes.engineDot)
+                .clip(shapes.fullShape)
+                .background(colors.danger)
+        )
+        Spacer(Modifier.width(sizes.engineDotGap))
+        Text(
+            message,
+            style = AppType.hint,
+            color = colors.danger,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun NoSearchMatches(query: String, modifier: Modifier = Modifier) {
+    val colors = ClaudroidTheme.colors
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
+    Column(
+        modifier,
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            AppIcons.Search,
+            contentDescription = null,
+            tint = colors.textTertiary,
+            modifier = Modifier.size(sizes.drawerMoreButton),
+        )
+        Spacer(Modifier.height(spacing.sm))
+        Text(
+            "没有匹配的消息",
+            style = AppType.assistantHeadingSmall,
+            color = colors.textPrimary,
+        )
+        Spacer(Modifier.height(spacing.xxs + spacing.xxs))
+        Text(
+            if (query.trim().isEmpty()) "输入关键词开始搜索。" else "试试别的关键词",
+            style = AppType.hint,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -825,9 +1120,7 @@ private fun AssistantMessage(
     // A text block that was entirely a source list is not a real answer: the thinking
     // pill and activity lines must stay visible for such a turn.
     val hasOutput = remember(visibleTexts) { visibleTexts.any { it?.isNotBlank() == true } }
-    val copyText = remember(visibleTexts) {
-        visibleTexts.filterNotNull().filter { it.isNotBlank() }.joinToString("\n\n").trim()
-    }
+    val copyText = remember(message.blocks) { ChatTextFormat.replyPlainText(message) }
 
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -950,6 +1243,7 @@ private fun AssistantMessage(
                     }
                     if (copyText.isNotBlank()) {
                         CopyAction(copyText)
+                        ShareAction(copyText)
                     }
                 }
             }
@@ -1003,6 +1297,30 @@ private fun CopyAction(text: String) {
             clipboard.setText(AnnotatedString(text))
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             copied = true
+        },
+    )
+}
+
+@Composable
+private fun ShareAction(text: String) {
+    val context = LocalContext.current
+    MessageAction(
+        icon = AppIcons.Share,
+        label = "分享",
+        onClick = {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            try {
+                context.startActivity(Intent.createChooser(send, "分享回复"))
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(
+                    context,
+                    "分享失败：${e.message ?: "未知错误"}，请重试",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
         },
     )
 }

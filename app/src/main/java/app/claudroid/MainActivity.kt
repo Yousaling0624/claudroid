@@ -243,6 +243,7 @@ private fun AppRoot(container: AppContainer) {
                             onOpenSettings = { openSettings() },
                             onOpenWorkspace = { push("workspace") },
                             onManageHosts = { openSettings(SettingsDestination.HOSTS) },
+                            onOpenSession = { id -> openChat(id) },
                             onSend = ::sendFromHome,
                         )
                     }
