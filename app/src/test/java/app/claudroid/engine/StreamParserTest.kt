@@ -133,6 +133,44 @@ class StreamParserTest {
     }
 
     @Test
+    fun `subagent frames stay out of the lead transcript`() {
+        // Shape captured from Claude Code 2.1.330 --include-partial-messages:
+        // the lead calls Agent; the subagent's prompt, tool call and result carry
+        // the lead's tool_use id in parent_tool_use_id; the lead's own tool_result
+        // that closes the Agent card keeps parent_tool_use_id null.
+        val events = parseAll(
+            listOf(
+                """{"type":"assistant","message":{"content":[{"id":"call_lead","input":{"description":"Reply SUBAGENT_OK","prompt":"Reply with exactly SUBAGENT_OK; do not use any tools.","subagent_type":"general-purpose","run_in_background":false},"name":"Agent","type":"tool_use"}]},"parent_tool_use_id":null,"session_id":"s1"}""",
+                """{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Reply with exactly SUBAGENT_OK; do not use any tools."}]},"parent_tool_use_id":"call_lead","session_id":"s1"}""",
+                """{"type":"assistant","message":{"content":[{"id":"call_sub","input":{"message":"SUBAGENT_OK"},"name":"SubagentHandback","type":"tool_use"}]},"parent_tool_use_id":"call_lead","session_id":"s1"}""",
+                """{"type":"user","message":{"role":"user","content":[{"tool_use_id":"call_sub","type":"tool_result","content":[{"type":"text","text":"{\"success\":true}"}]}]},"parent_tool_use_id":"call_lead","session_id":"s1"}""",
+                """{"type":"user","message":{"role":"user","content":[{"tool_use_id":"call_lead","type":"tool_result","content":[{"type":"text","text":"SUBAGENT_OK"}]}]},"parent_tool_use_id":null,"session_id":"s1"}"""
+            )
+        )
+
+        val uses = events.filterIsInstance<EngineEvent.ToolUse>()
+        assertEquals(listOf("call_lead"), uses.map { it.id })
+        assertEquals("Agent", uses.single().name)
+        val results = events.filterIsInstance<EngineEvent.ToolResult>()
+        assertEquals(listOf("call_lead"), results.map { it.id })
+        assertTrue(events.filterIsInstance<EngineEvent.TextDelta>().isEmpty())
+    }
+
+    @Test
+    fun `stream deltas from a subagent do not leak into the lead text`() {
+        val events = parseAll(
+            listOf(
+                """{"type":"stream_event","parent_tool_use_id":"call_lead","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"internal progress"}}}""",
+                """{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"lead answer"}}}"""
+            )
+        )
+        assertEquals(
+            "lead answer",
+            events.filterIsInstance<EngineEvent.TextDelta>().joinToString("") { it.text },
+        )
+    }
+
+    @Test
     fun `non json output is surfaced as a log line`() {
         val events = parseAll(listOf("""[claude-code:unrecognized_model] {"model":"mock-model"}"""))
         assertTrue(events.single() is EngineEvent.Log)

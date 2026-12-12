@@ -32,6 +32,8 @@ class ToolPresentationTest {
     @Test
     fun `agents todo and mcp are distinct families`() {
         assertEquals("调用代理", ToolPresentation.verb("Task"))
+        // Claude Code 2.1.330 emits the subagent tool as `Agent`.
+        assertEquals("调用代理", ToolPresentation.verb("Agent"))
         assertEquals("调用代理", ToolPresentation.verb("mcp__team__spawn_agent"))
         assertEquals("整理清单", ToolPresentation.verb("TodoWrite"))
         assertEquals("连接服务", ToolPresentation.verb("mcp__server__list_tools"))

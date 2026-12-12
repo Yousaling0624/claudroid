@@ -72,6 +72,10 @@ class ChatController(private val container: AppContainer, val sessionId: String)
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
+    /** Follow-ups the user submitted while the current turn was still running. */
+    private val _queued = MutableStateFlow<List<PendingMessage>>(emptyList())
+    val queued: StateFlow<List<PendingMessage>> = _queued.asStateFlow()
+
     private val _status = MutableStateFlow("")
     val status: StateFlow<String> = _status.asStateFlow()
 
@@ -170,6 +174,13 @@ class ChatController(private val container: AppContainer, val sessionId: String)
 
     /** A Stop pressed while `prepareTurn` was still resolving the backend. */
     @Volatile private var stopRequested = false
+
+    /**
+     * Serialises queue changes with the worker's idle handshake. `send` can arrive
+     * from the platform channel while the turn coroutine drains on `Dispatchers.Default`.
+     */
+    private val queueLock = Any()
+    private val pending = PendingMessages()
 
     /** Bumped by [clear] so events from a cancelled turn cannot repopulate the chat. */
     @Volatile private var generation = 0
@@ -323,8 +334,17 @@ class ChatController(private val container: AppContainer, val sessionId: String)
     }
 
     fun stop() {
-        if (!_running.value) return
-        stopRequested = true
+        val dropped = synchronized(queueLock) {
+            if (!_running.value) return
+            stopRequested = true
+            val count = pending.count()
+            pending.clear()
+            publishQueueLocked()
+            count
+        }
+        if (dropped > 0) {
+            scope.launch { appendError("已停止；$dropped 条排队消息未发送。") }
+        }
         setStatus("正在停止…")
         cancelActiveTurn()
     }
@@ -350,37 +370,60 @@ class ChatController(private val container: AppContainer, val sessionId: String)
      */
     fun dismiss() {
         dismissed = true
+        synchronized(queueLock) {
+            stopRequested = true
+            pending.clear()
+            publishQueueLocked()
+        }
         // The engine is app-wide: deleting an idle conversation must not cancel a turn
         // that belongs to another controller.
-        if (_running.value) {
-            stopRequested = true
-            cancelActiveTurn()
-        }
+        if (_running.value) cancelActiveTurn()
         job?.cancel()
         clearPermissions()
         loaded = true
         container.forgetChat(sessionId)
     }
 
+    /**
+     * Accepts a user message at any time. While a turn is running the message waits
+     * in [pending]; the worker starts it as soon as the current CLI process exits,
+     * because one session cannot be resumed by two processes at once. A forked or
+     * restored session can carry visible turns without a CLI session id; the queue
+     * replays the history the reader sees on the first send so the model has context.
+     */
     fun send(raw: String): Boolean {
         val text = raw.trim()
         if (text.isEmpty()) return false
-        val history = _messages.value
-        // A forked or restored session can carry visible turns without a CLI session
-        // id (the bundled CLI only resumes the transcript it recorded itself). Replay
-        // the history the reader sees on the first send, or the model would answer the
-        // new message with no context at all.
-        val replay = claudeSessionId == null && history.isNotEmpty()
-        return launchTurn { prepared ->
-            executeTurn(
-                prepared = prepared,
-                baseMessages = history,
-                userText = text,
-                prompt = if (replay) ConversationPrompt.build(history, text) else text,
-                resetCliSession = false,
-                userMessageId = null,
-            )
+
+        var full = false
+        synchronized(queueLock) {
+            if (pending.add(text) == null) {
+                full = true
+            } else {
+                publishQueueLocked()
+                if (!_running.value) {
+                    stopRequested = false
+                    launchWorkerLocked(first = null)
+                }
+            }
         }
+        if (full) {
+            notifyError("排队消息已达上限（${PendingMessages.DEFAULT_CAPACITY} 条），请等本轮结束后再发送。")
+            return false
+        }
+        return true
+    }
+
+    /** Removes one follow-up the user no longer wants to send. */
+    fun cancelQueued(id: String) {
+        synchronized(queueLock) {
+            pending.remove(id)
+            publishQueueLocked()
+        }
+    }
+
+    private fun publishQueueLocked() {
+        _queued.value = pending.snapshot()
     }
 
     /**
@@ -482,32 +525,134 @@ class ChatController(private val container: AppContainer, val sessionId: String)
      * precheck must not delete messages when the user was editing or regenerating.
      */
     private fun launchTurn(block: suspend (PreparedTurn) -> Unit): Boolean {
-        if (!_running.compareAndSet(false, true)) return false
+        synchronized(queueLock) {
+            if (_running.value) return false
+            stopRequested = false
+            launchWorkerLocked(first = block)
+        }
+        return true
+    }
+
+    /** Claims the running slot; callers hold [queueLock]. */
+    private fun launchWorkerLocked(first: (suspend (PreparedTurn) -> Unit)?) {
         setRunning(true)
         container.turnStarted()
-        stopRequested = false
-        job = scope.launch {
-            try {
-                val prepared = prepareTurn() ?: return@launch
+        job = scope.launch { worker(first) }
+    }
+
+    /**
+     * Drains the submit queue one CLI process at a time. A turn is a process, and
+     * the same session cannot be resumed concurrently, so a follow-up waits for the
+     * previous process to settle. The running slot is released only when the queue
+     * is empty and the per-turn cleanup has finished.
+     */
+    private suspend fun worker(first: (suspend (PreparedTurn) -> Unit)?) {
+        var initial = first
+        try {
+            while (true) {
+                val block: suspend (PreparedTurn) -> Unit
+                if (initial != null) {
+                    block = initial
+                    initial = null
+                } else {
+                    val queued = synchronized(queueLock) {
+                        if (stopRequested) null else pending.poll().also { publishQueueLocked() }
+                    }
+                    if (queued == null) {
+                        if (settleIdle()) {
+                            finishWorker()
+                            return
+                        }
+                        continue
+                    }
+                    block = queuedBlock(queued)
+                }
+
+                val prepared = prepareTurn()
+                if (prepared == null) {
+                    // Preparation failed (not configured, host offline, engine busy).
+                    // The reason is already in the transcript; drop follow-ups instead
+                    // of replaying the same failure for every queued message.
+                    synchronized(queueLock) {
+                        pending.clear()
+                        publishQueueLocked()
+                    }
+                    continue
+                }
                 activeBackend = prepared.backend
                 if (stopRequested) prepared.backend.cancel(CancelReason.USER)
                 block(prepared)
-            } finally {
+
+                // The next queued message starts a fresh turn and permission slate.
                 withContext(NonCancellable) {
                     activeBackend = null
                     clearPermissions()
-                    setRunning(false)
                     setStatus("")
-                    // Other sessions may still be running: only the last one settles
-                    // the foreground notification.
-                    if (container.turnFinished() == 0) {
-                        TurnService.stop(container.appContext)
-                    }
                     runCatching { persist() }
                 }
             }
+        } finally {
+            withContext(NonCancellable) { abortWorker() }
         }
-        return true
+    }
+
+    private fun queuedBlock(message: PendingMessage): suspend (PreparedTurn) -> Unit = { prepared ->
+        val history = _messages.value
+        val replay = claudeSessionId == null && history.isNotEmpty()
+        executeTurn(
+            prepared = prepared,
+            baseMessages = history,
+            userText = message.text,
+            prompt = if (replay) ConversationPrompt.build(history, message.text) else message.text,
+            resetCliSession = false,
+            userMessageId = null,
+        )
+    }
+
+    /**
+     * Atomically decides there is no more queued work and releases the running slot.
+     * `send` takes the same lock, so a message arriving during the handshake either
+     * keeps this worker alive or observes the idle slot and starts a new one.
+     */
+    private fun settleIdle(): Boolean = synchronized(queueLock) {
+        if (stopRequested) {
+            pending.clear()
+            publishQueueLocked()
+        } else if (pending.count() > 0) {
+            return false
+        }
+        setRunning(false)
+        setStatus("")
+        true
+    }
+
+    private suspend fun finishWorker() {
+        // Other sessions may still be running: only the last one settles the
+        // foreground notification.
+        if (container.turnFinished() == 0) TurnService.stop(container.appContext)
+        runCatching { persist() }
+    }
+
+    /** Cancellation safety net (`clear` / `dismiss`); the normal path already went idle. */
+    private suspend fun abortWorker() {
+        val owned = synchronized(queueLock) {
+            if (!_running.value) {
+                false
+            } else {
+                if (stopRequested) {
+                    pending.clear()
+                    publishQueueLocked()
+                }
+                setRunning(false)
+                setStatus("")
+                true
+            }
+        }
+        if (!owned) return
+        activeBackend = null
+        clearPermissions()
+        if (container.turnFinished() == 0) TurnService.stop(container.appContext)
+        runCatching { persist() }
     }
 
     private suspend fun prepareTurn(): PreparedTurn? {
@@ -733,7 +878,9 @@ class ChatController(private val container: AppContainer, val sessionId: String)
                     is EngineEvent.ToolUse -> {
                         // Human verb only: commands, paths and JSON stay out of the
                         // live status line and are revealed in the collapsed cards.
-                        setStatus(ToolPresentation.verb(ev.name) + "…")
+                        // A subagent call is the exception: it can run for minutes
+                        // with a quiet lead transcript, so name it while it works.
+                        setStatus(toolStatus(ev.name, ev.inputJson))
                         // `addTool` ignores a duplicate id; emitting then would make the
                         // Dart mirror append a second card for the same call.
                         val isNew = toolBlockExists(assistant.id, ev.id).not()
@@ -1056,8 +1203,12 @@ class ChatController(private val container: AppContainer, val sessionId: String)
     }
 
     fun clear() {
-        if (_running.value) {
+        synchronized(queueLock) {
             stopRequested = true
+            pending.clear()
+            publishQueueLocked()
+        }
+        if (_running.value) {
             cancelActiveTurn(CancelReason.OTHER)
             job?.cancel()
         }
@@ -1120,7 +1271,7 @@ class ChatController(private val container: AppContainer, val sessionId: String)
 
     private fun addTool(msg: ChatMessage, ev: EngineEvent.ToolUse): ChatMessage {
         if (msg.blocks.any { it is Block.Tool && it.id == ev.id }) return msg
-        setStatus(ToolPresentation.verb(ev.name) + "…")
+        setStatus(toolStatus(ev.name, ev.inputJson))
         return msg.copy(blocks = msg.blocks + Block.Tool(id = ev.id, name = ev.name, input = ev.inputJson))
     }
 
@@ -1138,17 +1289,35 @@ class ChatController(private val container: AppContainer, val sessionId: String)
     private fun appendError(msg: ChatMessage, message: String): ChatMessage =
         msg.copy(blocks = msg.blocks + Block.Error(message))
 
-    /** Human headline for a tool card, e.g. `Bash · magisk --install-module x.zip`. */
+    /**
+     * Human headline for a tool card, e.g. `Bash · magisk --install-module x.zip`.
+     * Kept short: the full JSON stays inside the collapsed card.
+     */
     private fun toolHeadline(name: String, inputJson: String): String {
+        val detail = toolDetail(inputJson)
+        return if (detail.isNullOrBlank()) name else "$name · ${detail.take(60)}"
+    }
+
+    /**
+     * A subagent call can run for minutes while the lead transcript is quiet, so the
+     * status line names its description instead of showing a generic "调用代理…".
+     */
+    private fun toolStatus(name: String, inputJson: String): String {
+        if (ToolPresentation.visual(name) == ToolVisual.AGENTS) {
+            val description = toolDetail(inputJson)
+            return if (description.isNullOrBlank()) "子代理执行中…"
+            else "子代理执行中：${description.take(40)}"
+        }
+        return ToolPresentation.verb(name) + "…"
+    }
+
+    private fun toolDetail(inputJson: String): String? {
         val obj = runCatching {
             kotlinx.serialization.json.Json.parseToJsonElement(inputJson).jsonObject
-        }.getOrNull()
-        val detail = obj?.let {
-            (it["command"] ?: it["file_path"] ?: it["path"] ?: it["pattern"] ?: it["query"]
-                ?: it["url"] ?: it["description"])
-                ?.jsonPrimitive?.content
-        }
-        return if (detail.isNullOrBlank()) name else "$name · ${detail.take(60)}"
+        }.getOrNull() ?: return null
+        return (obj["description"] ?: obj["command"] ?: obj["file_path"] ?: obj["path"]
+            ?: obj["pattern"] ?: obj["query"] ?: obj["url"])
+            ?.jsonPrimitive?.content
     }
 
     private companion object {

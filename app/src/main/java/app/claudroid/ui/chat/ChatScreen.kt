@@ -164,6 +164,7 @@ fun ChatScreen(
 
     val messages by controller.messages.collectAsState()
     val running by controller.running.collectAsState()
+    val queued by controller.queued.collectAsState()
     val status by controller.status.collectAsState()
     val title by controller.title.collectAsState()
     val titleBusy by controller.titleBusy.collectAsState()
@@ -362,8 +363,14 @@ fun ChatScreen(
         ClaudeComposer(
             value = input,
             onValueChange = { input = it },
-            placeholder = if (editingId != null) "修改这条消息…" else "输入回答…",
+            placeholder = when {
+                editingId != null -> "修改这条消息…"
+                running -> "输入消息，发送后排队…"
+                else -> "输入回答…"
+            },
             running = running,
+            queued = queued,
+            onCancelQueued = { controller.cancelQueued(it) },
             onSend = {
                 val text = input
                 val editId = editingId
@@ -376,10 +383,10 @@ fun ChatScreen(
                             editingId = null
                             followBottom = true
                         }
-                    } else {
+                    } else if (controller.send(text)) {
+                        // Keep the draft if the queue is full (send returned false).
                         input = ""
                         followBottom = true
-                        controller.send(text)
                     }
                 }
             },

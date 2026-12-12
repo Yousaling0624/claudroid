@@ -311,6 +311,8 @@ Android 12 以下由 Haze 的有限渲染器近似，文字必须仍然可读。
 - **输入胶囊**（`ui/components/Composer.kt`）：`Radii.mdShape`（20dp）长条包住附件、可增高
   输入框和发送/停止；paper 填充 + 1dp 沙色/橙色边框 + 8dp 柔和阴影。`maxLines = 7` 后内部
   滚动，不再继续撑高。编辑消息时上方出现一条 `orangeSoft` 胶囊提示，不把工具条塞回输入框内部。
+  运行中且输入为空时按钮是停止；有文字时按钮变回发送，消息进入 FIFO 并在输入框上方显示
+  「N 条消息排队中」的 surface1 胶囊（可逐条取消），当前 turn 结束后自动发送。
 - **斜杠功能卡片**（`ui/components/SlashPalette.kt`）：同窗口玻璃卡（`GlassStyle.clear`、
   paper tint 0.12），悬在输入胶囊上方，向上展开 + 淡入；行高 54dp，图标圆容器 + 14.5sp
   SemiBold 标题 + 12sp 说明 + 右侧 `/key` 等宽小字；最大高度 300dp（键盘弹出时取可用高度的

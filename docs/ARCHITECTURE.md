@@ -352,9 +352,16 @@ rootfs 本身也走 OCI：`library/debian:13`，digest 钉死在 `Registry.kt`
   取 `tool_use`，否则文本会重复两遍。
 - 若某版本没给 partial 消息（没有 `stream_event`），必须用 `assistant` 里的 text 兜底，
   否则界面空白。解析器用 `sawDelta` 标记处理。
+- Task/Agent 子代理的帧带 `parent_tool_use_id`（lead 自己的帧为 `null`）。这些文本、
+  工具调用和工具结果属于子代理卡片，不能并入 lead 的回复；`StreamParser` 直接丢弃
+  非空 `parent_tool_use_id` 的帧，lead 的 `tool_result` 仍会关闭 Agent 卡片。
 
 UI 侧不做逐 token 的整表替换：`ChatController` 用 `MutableStateFlow<List<ChatMessage>>` +
 按消息 id 的局部更新，块级合并（连续 `TextDelta` 追加到同一个 `Block.Text`）。
+
+一个 turn 运行期间用户仍可发送消息：`ChatController` 把消息放进有界 FIFO，当前 CLI
+进程退出后按 `--resume` 串行发送。同一会话不能并发 resume，所以排队发生在客户端，而不是
+再开一个进程；停止 / 清空会话会丢弃未发送的排队消息。
 
 ## 8. 真机上第一次跑不起来时怎么查
 

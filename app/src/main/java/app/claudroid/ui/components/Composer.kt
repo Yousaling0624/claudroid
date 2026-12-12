@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.claudroid.chat.PendingMessage
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
 import app.claudroid.ui.theme.LocalReduceMotion
@@ -82,6 +84,9 @@ fun ClaudeComposer(
     modifier: Modifier = Modifier,
     editing: Boolean = false,
     onCancelEdit: () -> Unit = {},
+    /** Follow-ups accepted while [running]; sent in order after the current turn. */
+    queued: List<PendingMessage> = emptyList(),
+    onCancelQueued: (String) -> Unit = {},
     focusRequester: FocusRequester? = null,
     slashCommands: List<SlashCommand> = emptyList(),
     onSlashAction: (SlashAction) -> Unit = {},
@@ -117,7 +122,12 @@ fun ClaudeComposer(
         label = "composer-border",
     )
 
-    val enabled = running || value.isNotBlank()
+    // While a turn runs, an empty field still means Stop; as soon as there is text
+    // the same button sends, and ChatController queues the message behind the
+    // current turn. That keeps long subagent runs from locking the composer.
+    val hasText = value.isNotBlank()
+    val showStop = running && !hasText
+    val enabled = showStop || hasText
     val sendColor by animateColorAsState(
         targetValue = if (enabled) colors.orange else colors.surface2,
         animationSpec = tween(Motion.MEDIUM, easing = Motion.EaseChrome),
@@ -207,6 +217,57 @@ fun ClaudeComposer(
             }
         }
 
+        AnimatedVisibility(
+            visible = queued.isNotEmpty(),
+            enter = expandVertically(tween(Motion.FAST, easing = Motion.EaseChrome)) + fadeIn(tween(Motion.FAST)),
+            exit = shrinkVertically(tween(Motion.FAST)) + fadeOut(tween(Motion.FAST)),
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "${queued.size} 条消息排队中 · 本轮结束后自动发送",
+                    style = AppType.caption.copy(fontSize = 11.sp),
+                    color = colors.stone,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+                queued.forEach { item ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .background(colors.surface1)
+                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            item.text.replace('\n', ' '),
+                            style = AppType.caption.copy(fontSize = 11.5.sp),
+                            color = colors.graphite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable { onCancelQueued(item.id) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                AppIcons.Close,
+                                contentDescription = "取消排队消息",
+                                tint = colors.stone,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Row(
             Modifier
                 .fillMaxWidth()
@@ -282,11 +343,11 @@ fun ClaudeComposer(
                         enabled = enabled,
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (running) onStop() else onSend()
+                        if (showStop) onStop() else onSend()
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (running) {
+                if (showStop) {
                     Icon(
                         AppIcons.Stop,
                         contentDescription = "停止",
@@ -305,7 +366,8 @@ fun ClaudeComposer(
         }
         Spacer(Modifier.height(5.dp))
         Text(
-            "Agent 可能修改系统文件，请确认它执行的命令。",
+            if (running && hasText) "任务执行中，发送后将排队，本轮结束后自动发送。"
+            else "Agent 可能修改系统文件，请确认它执行的命令。",
             style = AppType.caption.copy(fontSize = 10.5.sp),
             color = colors.stone,
             modifier = Modifier.fillMaxWidth(),

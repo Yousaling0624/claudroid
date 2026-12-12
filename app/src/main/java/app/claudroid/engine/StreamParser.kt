@@ -3,6 +3,7 @@ package app.claudroid.engine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -38,6 +39,17 @@ class StreamParser {
         }
         val root = runCatching { json.parseToJsonElement(line).jsonObject }.getOrNull()
             ?: return listOf(EngineEvent.Log(line))
+
+        // Frames produced on behalf of a Task/Agent subagent carry the lead tool_use
+        // id. Their text, tool calls and results belong to that subagent's card, not
+        // the lead transcript; merging them made one answer read as several
+        // interleaved ones. The lead's own tool_use/tool_result keep a null id.
+        val parentToolUseId = root["parent_tool_use_id"] as? JsonPrimitive
+        if (parentToolUseId != null && parentToolUseId !is JsonNull &&
+            parentToolUseId.content.isNotEmpty()
+        ) {
+            return emptyList()
+        }
 
         return when (root.str("type")) {
             "system" -> parseSystem(root)
