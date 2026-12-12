@@ -1,16 +1,17 @@
 package app.claudroid.ui.components
 
+import android.content.res.Configuration
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
@@ -43,219 +43,91 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.tooling.preview.Preview
 import app.claudroid.AppContainer
 import app.claudroid.data.AppSettings
+import app.claudroid.data.Block
+import app.claudroid.data.ChatMessage
 import app.claudroid.data.ChatSession
 import app.claudroid.data.EngineMode
+import app.claudroid.data.Role
 import app.claudroid.engine.EngineManager
+import app.claudroid.remote.RemoteHostProfile
+import app.claudroid.remote.RemoteHostsState
+import app.claudroid.remote.RemotePhase
+import app.claudroid.remote.RemoteRuntime
+import app.claudroid.ui.glass.GlassPreviewHost
+import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.glassSurface
+import app.claudroid.ui.host.HostPickerPanel
+import app.claudroid.ui.host.hostPhaseColor
+import app.claudroid.ui.host.normalizeHostId
+import app.claudroid.ui.host.sameHost
+import app.claudroid.ui.host.sessionsForHost
 import app.claudroid.ui.theme.AppIcons
-import app.claudroid.ui.theme.Radii
-import app.claudroid.ui.theme.appColors
+import app.claudroid.ui.theme.ClaudroidTheme
+import app.claudroid.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.launch
 
 /**
  * Claude-client style sidebar: history grouped by day, search, new chat, and the
- * engine status pinned at the bottom. It takes roughly the full phone width (88%),
- * matching the official mobile drawer rather than a tablet rail.
+ * execution target pinned at the bottom.
  *
- * The drawer is a glass pane over the captured page: the blurred page shows faintly
- * through a high paper tint so history stays readable, while the rim, edge lens and
- * shadow give the pane the same material as the floating pills. [frostedState] may
- * be null in previews, where it degrades to the translucent-paper fallback.
+ * The pane itself is Panel glass over the captured page. Everything read at length
+ * (rows, the search field, the primary action) is solid paper; only the drawer, the
+ * header and the footer capsules carry glass. The footer scopes history to the
+ * selected host, and its status capsule is the quick host switcher.
  */
 @Composable
 fun AppDrawer(
     container: AppContainer,
-    frostedState: GlassState?,
     currentSessionId: String?,
+    drawerOpen: Boolean,
     onOpenSession: (String) -> Unit,
     onNewChat: () -> Unit,
     onSettings: () -> Unit,
     onWorkspace: () -> Unit,
     onClose: () -> Unit,
     onDeletedCurrent: () -> Unit,
+    onSelectHost: (String?) -> Unit,
 ) {
     val sessions by container.sessions.sessions.collectAsState()
     val engineState by container.engine.state.collectAsState()
     val settings by container.settings.flow.collectAsState(initial = AppSettings())
-    val haptic = LocalHapticFeedback.current
-    var query by rememberSaveable { mutableStateOf("") }
+    val remoteState by container.remote.state.collectAsState()
     LaunchedEffect(Unit) { container.sessions.load() }
 
-    // Empty aborted sessions are litter, not history.
-    val groups = remember(sessions, query) {
-        val content = sessions.filter { it.hasContent }
-        groupSessions(filterSessions(content, query))
-    }
-
-    val drawerShape = RoundedCornerShape(topEnd = Radii.xl, bottomEnd = Radii.xl)
-    Box(
-        Modifier
-            .fillMaxHeight()
-            .fillMaxWidth(0.88f)
-            .glass(
-                state = frostedState,
-                shape = drawerShape,
-                // A drawer is read, not just glanced at: keep most of the paper
-                // opacity so titles and timestamps stay crisp over a busy chat page.
-                tint = MaterialTheme.appColors.paper.copy(alpha = 0.86f),
-            ),
-    ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-        ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(start = 18.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BrandLockup(starSize = 17.dp, textSize = 18.5.sp)
-                Spacer(Modifier.weight(1f))
-                GlassIconButton(
-                    icon = AppIcons.Close,
-                    label = "收起",
-                    onClick = onClose,
-                    frostedState = frostedState,
-                    iconSize = 18.dp,
-                )
-            }
-
-            val newChatShape = CircleShape
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .height(52.dp)
-                    .pressFeedback(shape = newChatShape, dragMorph = true)
-                    .glass(
-                        state = frostedState,
-                        shape = newChatShape,
-                        style = GlassStyle.clear,
-                    )
-                    .quietClickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onNewChat()
-                    }
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    AppIcons.Plus,
-                    contentDescription = null,
-                    tint = MaterialTheme.appColors.orange,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "新对话",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.appColors.ink,
-                )
-            }
-
-            DrawerSearch(query, { query = it })
-
-            if (groups.isEmpty()) {
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 36.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    ClaudeMark(size = 26.dp, color = MaterialTheme.appColors.bone)
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        if (query.isBlank()) "还没有对话" else "没有找到相关对话",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.appColors.graphite,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (query.isBlank()) "从上方「新对话」开始。" else "试试标题或消息里的关键词。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.appColors.stone,
-                    )
-                }
-            } else {
-                LazyColumn(
-                    Modifier.weight(1f),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 8.dp),
-                ) {
-                    groups.forEach { group ->
-                        item(key = "group-${group.bucket.name}") {
-                            SectionLabel(
-                                group.bucket.label,
-                                Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp),
-                            )
-                        }
-                        items(group.sessions, key = { it.id }) { session ->
-                            DrawerSessionRow(
-                                session = session,
-                                selected = session.id == currentSessionId,
-                                onClick = { onOpenSession(session.id) },
-                                onDelete = {
-                                    onOpenSessionDelete(
-                                        container = container,
-                                        session = session,
-                                        isCurrent = session.id == currentSessionId,
-                                        onDeletedCurrent = onDeletedCurrent,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // One pinned footer line: backend status as the flexible capsule, then the
-            // two round destinations. Keeping all three at 46dp makes the footer read
-            // as a single piece of chrome instead of stacked list rows.
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DrawerEnginePill(
-                    state = engineState,
-                    mode = settings.engineMode,
-                    onClick = onSettings,
-                    frostedState = frostedState,
-                    modifier = Modifier.weight(1f),
-                )
-                GlassIconButton(
-                    icon = AppIcons.Folder,
-                    label = "工作区文件",
-                    onClick = onWorkspace,
-                    frostedState = frostedState,
-                    iconSize = 18.dp,
-                )
-                GlassIconButton(
-                    icon = AppIcons.Settings,
-                    label = "设置",
-                    onClick = onSettings,
-                    frostedState = frostedState,
-                    iconSize = 18.dp,
-                )
-            }
-        }
-    }
+    DrawerBody(
+        sessions = sessions,
+        engineState = engineState,
+        engineMode = settings.engineMode,
+        remoteState = remoteState,
+        currentHostId = normalizeHostId(remoteState.defaultHostId),
+        currentSessionId = currentSessionId,
+        drawerOpen = drawerOpen,
+        onOpenSession = onOpenSession,
+        onNewChat = onNewChat,
+        onSettings = onSettings,
+        onWorkspace = onWorkspace,
+        onClose = onClose,
+        onSelectHost = onSelectHost,
+        onDelete = { session ->
+            onOpenSessionDelete(
+                container = container,
+                session = session,
+                isCurrent = session.id == currentSessionId,
+                onDeletedCurrent = onDeletedCurrent,
+            )
+        },
+    )
 }
 
 private fun onOpenSessionDelete(
@@ -271,52 +143,323 @@ private fun onOpenSessionDelete(
 }
 
 @Composable
+private fun DrawerBody(
+    sessions: List<ChatSession>,
+    engineState: EngineManager.State,
+    engineMode: EngineMode,
+    remoteState: RemoteHostsState,
+    currentHostId: String?,
+    currentSessionId: String?,
+    drawerOpen: Boolean,
+    onOpenSession: (String) -> Unit,
+    onNewChat: () -> Unit,
+    onSettings: () -> Unit,
+    onWorkspace: () -> Unit,
+    onClose: () -> Unit,
+    onSelectHost: (String?) -> Unit,
+    onDelete: (ChatSession) -> Unit,
+) {
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
+    val haptic = LocalHapticFeedback.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var footerMenuAnchor by remember { mutableStateOf<Rect?>(null) }
+
+    // The drawer content stays composed while the sheet is closed, so a picker left
+    // open on the footer would reappear the next time the drawer is opened.
+    LaunchedEffect(drawerOpen) {
+        if (!drawerOpen) footerMenuAnchor = null
+    }
+
+    // Empty aborted sessions are litter, not history. Scoping comes first: the drawer
+    // must never mix another host's conversations into the selected target.
+    val groups = remember(sessions, query, currentHostId) {
+        val scoped = sessionsForHost(sessions.filter { it.hasContent }, currentHostId)
+        drawerGroups(filterSessions(scoped, query))
+    }
+    val currentHost = remoteState.hosts.firstOrNull { sameHost(it.id, currentHostId) }
+    val drawerShape = RoundedCornerShape(topEnd = shapes.large, bottomEnd = shapes.large)
+
+    Box(
+        Modifier
+            .fillMaxHeight()
+            .fillMaxWidth(0.88f)
+            .glassSurface(GlassSurfaceStyle.Panel, drawerShape)
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            // Header: a chrome capsule so the brand stays legible over the blurred page.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.sm, vertical = spacing.xs)
+                    .height(sizes.drawerHeaderHeight)
+                    .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
+                    .padding(start = spacing.md, end = spacing.xxs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ClaudeMark(size = sizes.drawerBrandMark, color = colors.accent)
+                Spacer(Modifier.width(spacing.xs))
+                Text(
+                    "Claudroid",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.textPrimary,
+                )
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .size(sizes.chromeButton)
+                        .clip(shapes.fullShape)
+                        .pressFeedback(shape = shapes.fullShape)
+                        .quietClickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        AppIcons.Close,
+                        contentDescription = "收起",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(sizes.menuItemIcon),
+                    )
+                }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.md, vertical = spacing.xs)
+                    .height(sizes.drawerPrimaryHeight)
+                    .pressFeedback(shape = shapes.mediumShape)
+                    .clip(shapes.mediumShape)
+                    .background(colors.accent)
+                    .quietClickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onNewChat()
+                    }
+                    .padding(horizontal = spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    AppIcons.Plus,
+                    contentDescription = null,
+                    tint = colors.onAccent,
+                    modifier = Modifier.size(sizes.menuItemIcon),
+                )
+                Spacer(Modifier.width(spacing.xs))
+                Text(
+                    "新对话",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = colors.onAccent,
+                )
+            }
+
+            DrawerSearch(query, { query = it })
+
+            if (groups.isEmpty()) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing.xl),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ClaudeMark(size = sizes.drawerEmptyMark, color = colors.textTertiary)
+                    Spacer(Modifier.height(spacing.sm))
+                    Text(
+                        when {
+                            query.isNotBlank() -> "没有找到相关对话"
+                            currentHost != null -> "这台主机还没有对话"
+                            else -> "还没有对话"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                    Spacer(Modifier.height(spacing.xxs))
+                    Text(
+                        when {
+                            query.isNotBlank() -> "试试标题或消息里的关键词。"
+                            currentHost != null -> "在这台主机上开始新对话。"
+                            else -> "从上方「新对话」开始。"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textTertiary,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = spacing.xs),
+                ) {
+                    groups.forEach { group ->
+                        item(key = "group-${group.title}") {
+                            Text(
+                                group.title,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = colors.textTertiary,
+                                modifier = Modifier.padding(
+                                    start = spacing.lg,
+                                    top = spacing.sm,
+                                    bottom = spacing.xxs,
+                                ),
+                            )
+                        }
+                        items(group.sessions, key = { it.id }) { session ->
+                            DrawerSessionRow(
+                                session = session,
+                                selected = session.id == currentSessionId,
+                                onClick = { onOpenSession(session.id) },
+                                onDelete = { onDelete(session) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // One pinned footer line. All three controls share the same height so they
+            // read as a single piece of chrome; the status capsule is the flexible one.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.sm, vertical = spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (currentHost == null) {
+                    DrawerLocalPill(
+                        state = engineState,
+                        mode = engineMode,
+                        onOpen = { footerMenuAnchor = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    val phase = remoteState.runtime[currentHost.id]?.phase ?: RemotePhase.OFFLINE
+                    DrawerHostPill(
+                        name = currentHost.name.ifBlank { currentHost.baseUrl },
+                        phase = phase,
+                        onOpen = { footerMenuAnchor = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                DrawerFooterAction(
+                    icon = AppIcons.Folder,
+                    label = "工作区",
+                    onClick = onWorkspace,
+                )
+                DrawerFooterAction(
+                    icon = AppIcons.Settings,
+                    label = "设置",
+                    onClick = onSettings,
+                )
+            }
+        }
+
+        footerMenuAnchor?.let { anchor ->
+            HostPickerPanel(
+                anchor = anchor,
+                hosts = remoteState,
+                currentHostId = currentHostId,
+                onSelect = { id ->
+                    footerMenuAnchor = null
+                    onSelectHost(id)
+                },
+                onDismiss = { footerMenuAnchor = null },
+            )
+        }
+    }
+}
+
+/**
+ * The drawer shows today / yesterday / earlier. [groupSessions] owns the four-bucket
+ * split used by the transcript list, so the two older buckets are merged here instead
+ * of changing that shared pure helper for one surface.
+ */
+private data class DrawerGroup(val title: String, val sessions: List<ChatSession>)
+
+private fun drawerGroups(sessions: List<ChatSession>): List<DrawerGroup> {
+    val merged = mutableListOf<DrawerGroup>()
+    groupSessions(sessions).forEach { group ->
+        val title = when (group.bucket) {
+            SessionBucket.TODAY -> "今天"
+            SessionBucket.YESTERDAY -> "昨天"
+            else -> "更早"
+        }
+        val last = merged.lastOrNull()
+        if (last != null && last.title == title) {
+            merged[merged.lastIndex] = last.copy(sessions = last.sessions + group.sessions)
+        } else {
+            merged.add(DrawerGroup(title, group.sessions))
+        }
+    }
+    return merged
+}
+
+@Composable
 private fun DrawerSearch(value: String, onValueChange: (String) -> Unit) {
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
+
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp)
-            .height(44.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.appColors.surface1)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = spacing.md, vertical = spacing.xs)
+            .height(sizes.drawerSearchHeight)
+            .clip(shapes.fullShape)
+            .background(colors.surfaceRaised)
+            .border(sizes.hairline, colors.glassBorder, shapes.fullShape)
+            .padding(horizontal = spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             AppIcons.Search,
             contentDescription = null,
-            tint = MaterialTheme.appColors.stone,
-            modifier = Modifier.size(16.dp),
+            tint = colors.textTertiary,
+            modifier = Modifier.size(sizes.drawerSearchIcon),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(spacing.xs))
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) {
                 Text(
                     "搜索对话",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                    color = MaterialTheme.appColors.stone,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textTertiary,
                 )
             }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, color = MaterialTheme.appColors.ink),
-                cursorBrush = SolidColor(MaterialTheme.appColors.orange),
+                textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
+                cursorBrush = SolidColor(colors.accent),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         if (value.isNotEmpty()) {
-            Icon(
-                AppIcons.Close,
-                "清空搜索",
-                tint = MaterialTheme.appColors.stone,
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .clickable { onValueChange("") }
-                    .padding(5.dp),
-            )
+            Box(
+                Modifier
+                    .size(sizes.drawerMoreButton)
+                    .clip(shapes.fullShape)
+                    .quietClickable { onValueChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    AppIcons.Close,
+                    contentDescription = "清空搜索",
+                    tint = colors.textTertiary,
+                    modifier = Modifier.size(sizes.drawerRowIcon),
+                )
+            }
         }
     }
 }
@@ -329,28 +472,32 @@ private fun DrawerSessionRow(
     onClick: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
     val haptic = LocalHapticFeedback.current
+    val reduceMotion = LocalReduceMotion.current
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
+    var menu by remember { mutableStateOf(false) }
     val background by animateColorAsState(
-        targetValue = when {
-            selected -> MaterialTheme.appColors.surface1
-            pressed -> MaterialTheme.appColors.surface1.copy(alpha = 0.62f)
-            else -> Color.Transparent
+        targetValue = if (selected) {
+            colors.surfaceRaised
+        } else {
+            colors.surfaceRaised.copy(alpha = 0f)
         },
-        animationSpec = tween(Motion.FAST, easing = Motion.EaseChrome),
+        animationSpec = tween(if (reduceMotion) 0 else Motion.FAST, easing = Motion.EaseChrome),
         label = "drawer-row",
     )
-    val shape = Radii.lgShape
+
     Box {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-                .height(52.dp)
-                .pressFeedback(shape = shape)
-                .clip(shape)
+                .padding(horizontal = spacing.xs)
+                .height(sizes.drawerRowHeight)
+                .pressFeedback(shape = shapes.mediumShape)
+                .clip(shapes.mediumShape)
                 .background(background)
                 .combinedClickable(
                     interactionSource = interaction,
@@ -361,38 +508,28 @@ private fun DrawerSessionRow(
                         menu = true
                     },
                 )
-                .padding(end = 4.dp),
+                .padding(start = spacing.md, end = spacing.xxs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.width(14.dp), contentAlignment = Alignment.Center) {
-                if (selected) {
-                    Box(
-                        Modifier
-                            .width(2.dp)
-                            .height(20.dp)
-                            .background(MaterialTheme.appColors.orange, Radii.xsShape)
-                    )
-                }
-            }
             Text(
                 session.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.appColors.ink,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(spacing.xs))
             Text(
                 sessionTimeLabel(session.updatedAt),
-                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.appColors.stone,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textTertiary,
             )
             Box(
                 Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .clickable {
+                    .size(sizes.drawerMoreButton)
+                    .clip(shapes.fullShape)
+                    .quietClickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         menu = true
                     },
@@ -400,17 +537,17 @@ private fun DrawerSessionRow(
             ) {
                 Icon(
                     AppIcons.More,
-                    "对话选项",
-                    tint = MaterialTheme.appColors.stone,
-                    modifier = Modifier.size(16.dp),
+                    contentDescription = "对话选项",
+                    tint = colors.textTertiary,
+                    modifier = Modifier.size(sizes.drawerRowIcon),
                 )
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
-                text = { Text("删除对话", color = MaterialTheme.colorScheme.error) },
+                text = { Text("删除对话", color = colors.danger) },
                 leadingIcon = {
-                    Icon(AppIcons.Trash, null, tint = MaterialTheme.colorScheme.error)
+                    Icon(AppIcons.Trash, contentDescription = null, tint = colors.danger)
                 },
                 onClick = {
                     menu = false
@@ -421,56 +558,209 @@ private fun DrawerSessionRow(
     }
 }
 
-/**
- * Backend status capsule. It reads the *selected* engine mode through
- * [EngineManager.State.engineLabel] instead of inferring from `rootGranted`: after the
- * user switches to PRoot, a granted root must no longer make the footer claim that
- * root/chroot is what the next turn will use.
- *
- * Text ellipsizes on narrow drawers; the 46dp height and the horizontal padding keep
- * the touch target at the same size as the two round buttons beside it.
- */
 @Composable
-private fun DrawerEnginePill(
+private fun DrawerLocalPill(
     state: EngineManager.State,
     mode: EngineMode,
-    onClick: () -> Unit,
-    frostedState: GlassState?,
+    onOpen: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.appColors
-    val haptic = LocalHapticFeedback.current
+    val colors = ClaudroidTheme.colors
     val dotColor = when {
-        state.phase == EngineManager.Phase.Failed -> colors.error
+        state.phase == EngineManager.Phase.Failed -> colors.danger
         state.ready -> colors.success
-        state.phase == EngineManager.Phase.Working -> colors.orange
-        else -> colors.stone
+        state.phase == EngineManager.Phase.Working -> colors.accent
+        else -> colors.textTertiary
     }
+    DrawerStatusPill(
+        label = state.engineLabel(mode),
+        dotColor = dotColor,
+        onOpen = onOpen,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun DrawerHostPill(
+    name: String,
+    phase: RemotePhase,
+    onOpen: (Rect) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    DrawerStatusPill(
+        label = name,
+        dotColor = hostPhaseColor(phase),
+        onOpen = onOpen,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun DrawerStatusPill(
+    label: String,
+    dotColor: androidx.compose.ui.graphics.Color,
+    onOpen: (Rect) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
+    val haptic = LocalHapticFeedback.current
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+
     Row(
         modifier
-            .height(46.dp)
-            .pressFeedback(shape = CircleShape, dragMorph = true)
-            .glass(frostedState, CircleShape, style = GlassStyle.clear)
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .height(sizes.drawerFooterHeight)
+            .pressFeedback(shape = shapes.fullShape)
+            .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
             .quietClickable {
+                val anchor = bounds ?: return@quietClickable
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
+                onOpen(anchor)
             }
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(7.dp)
-                .clip(CircleShape)
+                .size(sizes.engineDot)
+                .clip(shapes.fullShape)
                 .background(dotColor)
         )
-        Spacer(Modifier.width(9.dp))
+        Spacer(Modifier.width(sizes.engineDotGap))
         Text(
-            state.engineLabel(mode),
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-            color = colors.graphite,
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun DrawerFooterAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val haptic = LocalHapticFeedback.current
+
+    Box(
+        Modifier
+            .size(sizes.drawerFooterHeight)
+            .pressFeedback(shape = shapes.fullShape)
+            .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
+            .quietClickable {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(sizes.menuItemIcon),
+        )
+    }
+}
+
+// ---------------------------------------------------------------- preview
+//
+// The previews feed a stateless body directly: MainActivity owns the real container,
+// and a fake one would let the drawer drift from how it composes in the app.
+
+private fun previewHosts(): RemoteHostsState {
+    val work = RemoteHostProfile(
+        id = "host-work",
+        name = "工作室 Mac",
+        baseUrl = "https://mac.claudroid.example",
+        tokenSealed = "",
+        defaultCwd = "/Users/me/project",
+        workspaceRoots = listOf("/Users/me/project"),
+    )
+    val home = RemoteHostProfile(
+        id = "host-home",
+        name = "家里的 Linux",
+        baseUrl = "https://linux.claudroid.example",
+        tokenSealed = "",
+        defaultCwd = "/srv/project",
+        workspaceRoots = listOf("/srv/project"),
+    )
+    return RemoteHostsState(
+        hosts = listOf(work, home),
+        defaultHostId = work.id,
+        runtime = mapOf(
+            work.id to RemoteRuntime(RemotePhase.ONLINE),
+            home.id to RemoteRuntime(RemotePhase.OFFLINE),
+        ),
+    )
+}
+
+private fun previewSessions(): List<ChatSession> {
+    val now = System.currentTimeMillis()
+    fun session(id: String, title: String, agoMs: Long, hostId: String?): ChatSession =
+        ChatSession(
+            id = id,
+            title = title,
+            updatedAt = now - agoMs,
+            hostId = hostId,
+            messages = listOf(
+                ChatMessage(role = Role.USER, blocks = listOf(Block.Text(title)))
+            ),
+        )
+    val minute = 60_000L
+    return listOf(
+        session("s1", "重写会话抽屉", 8 * minute, "host-work"),
+        session("s2", "检查 PRoot 启动日志", 96 * minute, "host-work"),
+        session("s3", "整理设计令牌", 26 * 60 * minute, "host-work"),
+        session("s4", "更早的主机对话", 9 * 24 * 60 * minute, "host-work"),
+        session("s5", "旧的本地对话", 10 * 24 * 60 * minute, null),
+    )
+}
+
+@Preview(
+    name = "会话抽屉 · 浅色",
+    widthDp = 360,
+    heightDp = 520,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "会话抽屉 · 深色",
+    widthDp = 360,
+    heightDp = 520,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun SessionDrawerPreview() {
+    GlassPreviewHost {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+            DrawerBody(
+                sessions = previewSessions(),
+                engineState = EngineManager.State(
+                    phase = EngineManager.Phase.Ready,
+                    installedVersion = "2.0.0",
+                    prootAvailable = true,
+                ),
+                engineMode = EngineMode.PROOT,
+                remoteState = previewHosts(),
+                currentHostId = "host-work",
+                currentSessionId = "s2",
+                drawerOpen = true,
+                onOpenSession = {},
+                onNewChat = {},
+                onSettings = {},
+                onWorkspace = {},
+                onClose = {},
+                onSelectHost = {},
+                onDelete = {},
+            )
+        }
     }
 }

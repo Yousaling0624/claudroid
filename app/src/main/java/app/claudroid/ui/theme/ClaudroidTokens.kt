@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
  * | `accent` | `orange` (`#D97757`) | `orange` |
  * | `accentSoft` | `orangeSoft` | `orangeSoft` |
  * | `danger` | `error` | `error` |
+ * | `success` | `success` — host and engine "ready" dots | `success` |
  * | `shadow` | `ink` | black |
  *
  * `surface` is the paper material that cards and composer sit on; `surfaceRaised`
@@ -58,6 +59,8 @@ data class ClaudroidColors(
     val accentSoft: Color,
     val onAccent: Color,
     val danger: Color,
+    /** Ready / online dots. Text never uses this role. */
+    val success: Color,
     val shadow: Color,
     /** Top of the page gradient; the warm, slightly lifted end of the wash. */
     val backgroundGradientTop: Color,
@@ -80,6 +83,7 @@ internal val LightClaudroidColors = ClaudroidColors(
     accentSoft = Color(0xFFF2DDD0),
     onAccent = Color(0xFFFFFBF7),
     danger = Color(0xFFA8412F),
+    success = Color(0xFF5F8F53),
     shadow = Color(0xFF2D2520),
     backgroundGradientTop = Color(0xFFF8F4ED),
     backgroundGradientBottom = Color(0xFFF4EDE2),
@@ -104,6 +108,7 @@ internal val DarkClaudroidColors = ClaudroidColors(
     accentSoft = Color(0xFF4A352A),
     onAccent = Color(0xFF2A1209),
     danger = Color(0xFFE9A08F),
+    success = Color(0xFF8FBF83),
     shadow = Color(0xFF000000),
     backgroundGradientTop = Color(0xFF22201E),
     backgroundGradientBottom = Color(0xFF1A1918),
@@ -173,6 +178,28 @@ data class ClaudroidSizes(
     /** Wide enough for a long mapped id to wrap onto a second line in the menu header. */
     val modelMenuWidth: Dp = 296.dp,
     val modelMenuMaxHeight: Dp = 420.dp,
+    /** Session drawer: header capsule, primary action, search field, history rows, footer. */
+    val drawerHeaderHeight: Dp = 56.dp,
+    val drawerBrandMark: Dp = 18.dp,
+    val drawerPrimaryHeight: Dp = 52.dp,
+    val drawerSearchHeight: Dp = 44.dp,
+    val drawerSearchIcon: Dp = 16.dp,
+    val drawerRowHeight: Dp = 52.dp,
+    val drawerRowIcon: Dp = 16.dp,
+    val drawerMoreButton: Dp = 30.dp,
+    val drawerEmptyMark: Dp = 26.dp,
+    val drawerFooterHeight: Dp = 46.dp,
+    /** Landing host bar: a 32dp glass pill with a glyph and a status dot. */
+    val hostPillHeight: Dp = 32.dp,
+    val hostPillIcon: Dp = 14.dp,
+    val hostCwdPillMaxWidth: Dp = 180.dp,
+    /** Anchored host / directory pickers. */
+    val hostPickerWidth: Dp = 300.dp,
+    val pickerAnchorGap: Dp = 6.dp,
+    val pickerRowMinHeight: Dp = 52.dp,
+    val pickerActionHeight: Dp = 44.dp,
+    val pickerDirRowHeight: Dp = 44.dp,
+    val pickerMaxHeightFraction: Float = 0.6f,
     /** Attach / send / stop buttons inside the composer. */
     val composerAction: Dp = 40.dp,
     /** Inner row height before the field grows; keeps one-line composer compact. */
@@ -197,7 +224,7 @@ data class ClaudroidSizes(
     val engineDot: Dp = 6.dp,
     val engineDotGap: Dp = 9.dp,
     /** Keeps the landing greeting in the optical centre above the composer overlay. */
-    val homeContentBottomInset: Dp = 120.dp,
+    val homeContentBottomInset: Dp = 156.dp,
     /** Hairline borders that are not the glass rim itself. */
     val hairline: Dp = 1.dp,
     val flatElevation: Dp = 0.dp,

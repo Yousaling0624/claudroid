@@ -27,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.claudroid.data.AppSettings
-import app.claudroid.data.ChatSession
 import app.claudroid.ui.chat.ChatScreen
 import app.claudroid.ui.components.AppDrawer
 import app.claudroid.ui.components.pageTransition
@@ -129,10 +128,16 @@ private fun AppRoot(container: AppContainer) {
         scope.launch { drawerState.close() }
     }
 
-    fun sendFromHome(text: String) {
+    fun sendFromHome(text: String, hostId: String?, remoteCwd: String?) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val session = ChatSession()
+        // Sessions created from the landing page stay drafts until the first turn; the
+        // draft carries the chosen host and directory so ChatController routes correctly.
+        val session = container.sessions.newSession(
+            model = null,
+            hostId = hostId,
+            remoteCwd = remoteCwd,
+        )
         pendingSessionId = session.id
         pendingPrompt = trimmed
         stack = listOf("home", "chat:${session.id}")
@@ -155,13 +160,15 @@ private fun AppRoot(container: AppContainer) {
                 drawerContent = {
                     AppDrawer(
                         container = container,
-                        frostedState = pageGlass,
                         // Keep the active conversation highlighted while settings/workspace
                         // is pushed on top of it; otherwise the drawer selection fades out
                         // during the close animation and reads as a stray press feedback.
                         currentSessionId = stack.asReversed()
                             .firstOrNull { it.startsWith("chat:") }
                             ?.removePrefix("chat:"),
+                        // The sheet keeps its content composed while closed; pass the
+                        // target so a footer picker cannot survive into the next open.
+                        drawerOpen = drawerState.targetValue == DrawerValue.Open,
                         onOpenSession = { id -> openChat(id) },
                         onNewChat = { startNewChat() },
                         onSettings = {
@@ -174,6 +181,9 @@ private fun AppRoot(container: AppContainer) {
                         },
                         onClose = { scope.launch { drawerState.close() } },
                         onDeletedCurrent = { startNewChat() },
+                        onSelectHost = { id ->
+                            scope.launch { container.remote.setDefault(id) }
+                        },
                     )
                 },
             ) {
@@ -220,7 +230,7 @@ private fun AppRoot(container: AppContainer) {
                             onNewChat = { startNewChat() },
                             onOpenSettings = { push("settings") },
                             onOpenWorkspace = { push("workspace") },
-                            onSend = { sendFromHome(it) },
+                            onSend = ::sendFromHome,
                         )
                     }
                 }

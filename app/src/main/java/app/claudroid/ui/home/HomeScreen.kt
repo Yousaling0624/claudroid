@@ -39,7 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import app.claudroid.AppContainer
@@ -47,6 +49,8 @@ import app.claudroid.core.Attachments
 import app.claudroid.data.AppSettings
 import app.claudroid.data.composerModelLabel
 import app.claudroid.engine.EngineManager
+import app.claudroid.remote.RemoteHostProfile
+import app.claudroid.remote.RemotePhase
 import app.claudroid.ui.components.BaseSlashCommands
 import app.claudroid.ui.components.ClaudeComposer
 import app.claudroid.ui.components.ClaudeMark
@@ -62,6 +66,12 @@ import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.components.rememberAiSuggestions
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.rememberPageGlass
+import app.claudroid.ui.host.HostPickerPanel
+import app.claudroid.ui.host.HostSelectionBar
+import app.claudroid.ui.host.RemoteCwdPickerPanel
+import app.claudroid.ui.host.normalizeHostId
+import app.claudroid.ui.host.remoteCwdLabel
+import app.claudroid.ui.host.sameHost
 import app.claudroid.ui.theme.AppType
 import app.claudroid.ui.theme.ClaudroidTheme
 import kotlinx.coroutines.Dispatchers
@@ -86,19 +96,47 @@ fun HomeScreen(
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenWorkspace: () -> Unit,
-    onSend: (String) -> Unit,
+    onSend: (String, String?, String?) -> Unit,
 ) {
     val settings by container.settings.flow.collectAsState(initial = AppSettings())
     val engineState by container.engine.state.collectAsState()
+    val remoteState by container.remote.state.collectAsState()
     val suggestions = rememberAiSuggestions(settings, resetKey)
     var input by rememberSaveable { mutableStateOf("") }
     var attachmentError by remember { mutableStateOf<String?>(null) }
     var showModelMenu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val pageGlass = rememberPageGlass()
     val sizes = ClaudroidTheme.sizes
     val spacing = ClaudroidTheme.spacing
+
+    // The persisted default host is the single source of truth, so a switch from the
+    // drawer, the picker or a restored process all land on the same pill. The cwd is a
+    // draft-local value: it resets whenever the host actually changes.
+    val hostId = normalizeHostId(remoteState.defaultHostId)
+    val selectedHost = remoteState.hosts.firstOrNull { sameHost(it.id, hostId) }
+    var remoteCwd by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastHostId by rememberSaveable { mutableStateOf<String?>(null) }
+    var hostPillBounds by remember { mutableStateOf<Rect?>(null) }
+    var cwdPillBounds by remember { mutableStateOf<Rect?>(null) }
+    var hostPickerOpen by remember { mutableStateOf(false) }
+    var cwdPickerOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(hostId, remoteState.hosts) {
+        if (lastHostId == hostId) return@LaunchedEffect
+        // The manager publishes an empty state before its async load finishes, which is
+        // indistinguishable from "local mode". Only trust the state once a host list or a
+        // default has arrived: clearing on the pre-load frame would throw away a cwd
+        // restored across rotation.
+        val settled = remoteState.hosts.isNotEmpty() || remoteState.defaultHostId != null
+        if (settled) {
+            lastHostId = hostId
+            remoteCwd = null
+            cwdPickerOpen = false
+        }
+    }
 
     // "新对话" from the drawer/top bar must also drop a half-typed draft.
     LaunchedEffect(resetKey) {
@@ -127,7 +165,8 @@ fun HomeScreen(
         val text = input.trim()
         if (text.isEmpty()) return
         input = ""
-        onSend(text)
+        // Local sends carry null/null; a remote cwd is only meaningful with a host.
+        onSend(text, hostId, remoteCwd.takeIf { hostId != null })
     }
 
     val headerHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
@@ -229,6 +268,25 @@ fun HomeScreen(
                 }
             }
 
+            // The execution target sits between the suggestion chips and the composer,
+            // matching the v0.1.85 landing page: host, then (remote only) the directory.
+            HostSelectionBar(
+                host = selectedHost,
+                phase = hostId?.let { remoteState.runtime[it]?.phase } ?: RemotePhase.OFFLINE,
+                cwdLabel = remoteCwdLabel(remoteCwd, selectedHost?.defaultCwd),
+                onHostBounds = { hostPillBounds = it },
+                onCwdBounds = { cwdPillBounds = it },
+                onChooseHost = {
+                    focusManager.clearFocus()
+                    hostPickerOpen = true
+                },
+                onChooseCwd = {
+                    focusManager.clearFocus()
+                    cwdPickerOpen = true
+                },
+            )
+            Spacer(Modifier.height(spacing.xxs))
+
             ClaudeComposer(
                 value = input,
                 onValueChange = {
@@ -254,12 +312,49 @@ fun HomeScreen(
                 frostedState = pageGlass,
             )
         },
+        overlay = {
+            if (hostPickerOpen) {
+                HostPickerPanel(
+                    anchor = hostPillBounds,
+                    hosts = remoteState,
+                    currentHostId = hostId,
+                    onSelect = { id ->
+                        hostPickerOpen = false
+                        if (!sameHost(id, hostId)) {
+                            // A host switch invalidates the draft's directory. Reset it
+                            // here as well as in the state effect so the pill cannot
+                            // flash the previous host's cwd.
+                            remoteCwd = null
+                            cwdPickerOpen = false
+                            scope.launch { container.remote.setDefault(id) }
+                        }
+                    },
+                    onDismiss = { hostPickerOpen = false },
+                )
+            }
+            if (cwdPickerOpen && selectedHost != null) {
+                val host = selectedHost
+                RemoteCwdPickerPanel(
+                    host = host,
+                    anchor = cwdPillBounds,
+                    initialPath = remoteCwd,
+                    loadFiles = { path -> container.remote.listFiles(host.id, path) },
+                    onSelect = { chosen ->
+                        cwdPickerOpen = false
+                        remoteCwd = chosen
+                    },
+                    onDismiss = { cwdPickerOpen = false },
+                )
+            }
+        },
     )
 }
 
 /**
  * The page shell with the required glass layering: one full-page content column is
- * the only `.glassSource`; the bottom overlay and the top bar are its siblings.
+ * the only `.glassSource`; the bottom overlay, the top bar and the anchored pickers
+ * are its siblings. [overlay] is mounted last so a host/directory picker draws above
+ * both the bar and the composer without becoming part of the sampled content.
  *
  * Stateless on purpose so the previews can compose the landing page without an
  * [AppContainer].
@@ -270,6 +365,7 @@ private fun HomeScaffold(
     topBar: @Composable BoxScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
     bottom: @Composable ColumnScope.() -> Unit,
+    overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     Box(
         Modifier
@@ -290,6 +386,7 @@ private fun HomeScaffold(
             content = bottom,
         )
         topBar()
+        overlay()
     }
 }
 
@@ -460,6 +557,23 @@ private fun HomePreview() {
                     SuggestionChip("写一份周报") {}
                     SuggestionChip("检查这台手机") {}
                 }
+                HostSelectionBar(
+                    host = RemoteHostProfile(
+                        id = "preview",
+                        name = "工作室 Mac",
+                        baseUrl = "https://mac.claudroid.example",
+                        tokenSealed = "",
+                        defaultCwd = "/Users/me/project",
+                        workspaceRoots = listOf("/Users/me/project"),
+                    ),
+                    phase = RemotePhase.ONLINE,
+                    cwdLabel = "project",
+                    onHostBounds = {},
+                    onCwdBounds = {},
+                    onChooseHost = {},
+                    onChooseCwd = {},
+                )
+                Spacer(Modifier.height(spacing.xxs))
                 ClaudeComposer(
                     value = "",
                     onValueChange = {},
