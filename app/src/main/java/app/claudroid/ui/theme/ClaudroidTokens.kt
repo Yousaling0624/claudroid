@@ -227,8 +227,8 @@ data class ClaudroidSizes(
     val homeContentBottomInset: Dp = 156.dp,
     // ------------------------------------------------------------ settings pages
     //
-    // The settings shell is shared by eight pages and, later, the remote-host and
-    // backup pages. These live here instead of in the page files so the 76dp top
+    // The settings shell is shared by every settings page and, later, the remote-host
+    // and backup pages. These live here instead of in the page files so the 76dp top
     // inset and the 44dp back button cannot drift between pages.
     //
     /** Content starts below the floating 44dp back capsule plus its breathing room. */
@@ -257,6 +257,9 @@ data class ClaudroidSizes(
     val settingsConfigBadge: Dp = 44.dp,
     val settingsConfigMark: Dp = 22.dp,
     val settingsProgressTrack: Dp = 3.dp,
+    /** Code panes: the full engine log and the shorter self-test report. */
+    val settingsCodeMaxHeight: Dp = 460.dp,
+    val settingsSelfTestMaxHeight: Dp = 220.dp,
     /** Hairline borders that are not the glass rim itself. */
     val hairline: Dp = 1.dp,
     val flatElevation: Dp = 0.dp,

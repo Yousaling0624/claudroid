@@ -1,6 +1,9 @@
 package app.claudroid.ui.settings
 
+import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.ScrollState
@@ -22,7 +25,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,16 +44,21 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import app.claudroid.AppContainer
+import app.claudroid.BuildConfig
 import app.claudroid.core.Logx
+import app.claudroid.core.Paths
 import app.claudroid.data.ApiFlavor
 import app.claudroid.data.AppRelease
 import app.claudroid.data.AppSettings
 import app.claudroid.data.AuthStyle
+import app.claudroid.data.EffortLevel
 import app.claudroid.data.EngineMode
 import app.claudroid.data.ModelTier
+import app.claudroid.data.PermissionMode
 import app.claudroid.data.ProviderPreset
 import app.claudroid.data.Providers
 import app.claudroid.data.ReleaseCheck
+import app.claudroid.data.ReleaseStatus
 import app.claudroid.data.activeProviderPreset
 import app.claudroid.data.activeTierSummary
 import app.claudroid.data.tierMappingLabel
@@ -59,15 +66,13 @@ import app.claudroid.engine.EngineManager
 import app.claudroid.engine.openai.ModelCatalog
 import app.claudroid.ui.components.CodeCard
 import app.claudroid.ui.components.GhostButton
-import app.claudroid.ui.components.GlassOptionSheet
-import app.claudroid.ui.components.LocalGlassPicker
 import app.claudroid.ui.components.ModelListSheet
 import app.claudroid.ui.components.PrimaryButton
 import app.claudroid.ui.components.SettingsGlassDialog
+import app.claudroid.ui.components.WarmSwitch
 import app.claudroid.ui.components.pageTransition
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
-import app.claudroid.ui.components.rememberGlassPickerState
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.settings.components.SettingsCard
@@ -83,6 +88,7 @@ import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalReduceMotion
 import app.claudroid.ui.theme.SettingsType
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -203,14 +209,14 @@ fun SettingsScreen(
 ) {
     val scope = rememberCoroutineScope()
     val appContext = LocalContext.current.applicationContext
+    val workspacePath = remember(appContext) { Paths.workspace(appContext).absolutePath }
     val settings by container.settings.flow.collectAsState(initial = AppSettings())
     val engineState by container.engine.state.collectAsState()
     val logs by Logx.lines.collectAsState()
     val reduceMotion = LocalReduceMotion.current
-    // The dialogs, sheets and the shared picker still use the legacy glass material.
-    // They sample the page layer mounted by the scaffold (or the legacy wrapper).
+    // The model/tier sheets and the uninstall dialog still use the legacy glass
+    // material. They sample the same root layer the page scaffolds draw into.
     val frostedState = rememberPageGlass()
-    val pickerState = rememberGlassPickerState()
     // AnimatedContent disposes the outgoing page, so a page-local rememberScrollState
     // would forget where the user was. Keep one state per destination for the life of
     // the settings screen; returning from a third-level page lands back on its row.
@@ -380,177 +386,161 @@ fun SettingsScreen(
                 targetPage == SettingsDestination.ROOT -> "返回"
                 else -> "返回设置"
             }
-            CompositionLocalProvider(LocalGlassPicker provides pickerState) {
-                when (targetSub) {
-                    SubPage.PERMISSIONS -> LegacySettingsPage(
+            when (targetSub) {
+                SubPage.PERMISSIONS -> PermissionsPage(
+                    settings = settings,
+                    scrollState = scrollState,
+                    backLabel = pageBackLabel,
+                    onBack = { goBack() },
+                    onSelect = { mode ->
+                        scope.launch { container.settings.edit { it.copy(permissionMode = mode) } }
+                    },
+                )
+
+                SubPage.ENGINE_LOGS -> EngineLogsPage(
+                    logs = logs,
+                    scrollState = scrollState,
+                    backLabel = pageBackLabel,
+                    onBack = { goBack() },
+                )
+
+                SubPage.EXTRA_ENV -> EnvPage(
+                    settings = settings,
+                    scrollState = scrollState,
+                    backLabel = pageBackLabel,
+                    onBack = { goBack() },
+                    onEdit = editSettings,
+                )
+
+                null -> when (targetPage) {
+                    SettingsDestination.API -> ApiPage(
+                        settings = settings,
+                        loadingModels = loadingModels,
+                        testingConnection = testingConnection,
+                        modelError = modelError,
+                        connectionMessage = connectionMessage,
+                        connectionOk = connectionOk,
+                        modelList = modelList,
                         scrollState = scrollState,
-                        frostedState = frostedState,
                         backLabel = pageBackLabel,
                         onBack = { goBack() },
-                    ) {
-                        PermissionsPage(settings, scope, container)
-                    }
+                        onEdit = editSettings,
+                        onApplyProvider = { preset ->
+                            scope.launch { container.settings.edit { Providers.apply(it, preset) } }
+                        },
+                        onFetchModels = ::fetchModels,
+                        onTestConnection = ::testConnection,
+                        onPickSmall = { modelTarget = ModelTarget.SMALL },
+                    )
 
-                    SubPage.ENGINE_LOGS -> LegacySettingsPage(
+                    SettingsDestination.TIERS -> TierPage(
+                        settings = settings,
                         scrollState = scrollState,
-                        frostedState = frostedState,
                         backLabel = pageBackLabel,
                         onBack = { goBack() },
-                    ) {
-                        EngineLogsPage(logs)
-                    }
+                        onSetTier = ::setActiveTier,
+                        onSelectAuto = ::selectAutoModel,
+                        onOpenTier = { tier -> tierSheet = tier },
+                    )
 
-                    SubPage.EXTRA_ENV -> LegacySettingsPage(
+                    SettingsDestination.ENGINE -> EnginePage(
+                        settings = settings,
+                        engineState = engineState,
+                        usage = usage,
+                        testingEngine = testingEngine,
+                        turnBusy = turnBusy,
                         scrollState = scrollState,
-                        frostedState = frostedState,
                         backLabel = pageBackLabel,
                         onBack = { goBack() },
-                    ) {
-                        EnvPage(settings, scope, container)
-                    }
-
-                    null -> when (targetPage) {
-                        SettingsDestination.API -> ApiPage(
-                            settings = settings,
-                            loadingModels = loadingModels,
-                            testingConnection = testingConnection,
-                            modelError = modelError,
-                            connectionMessage = connectionMessage,
-                            connectionOk = connectionOk,
-                            modelList = modelList,
-                            scrollState = scrollState,
-                            backLabel = pageBackLabel,
-                            onBack = { goBack() },
-                            onEdit = editSettings,
-                            onApplyProvider = { preset ->
-                                scope.launch { container.settings.edit { Providers.apply(it, preset) } }
-                            },
-                            onFetchModels = ::fetchModels,
-                            onTestConnection = ::testConnection,
-                            onPickSmall = { modelTarget = ModelTarget.SMALL },
-                        )
-
-                        SettingsDestination.TIERS -> TierPage(
-                            settings = settings,
-                            scrollState = scrollState,
-                            backLabel = pageBackLabel,
-                            onBack = { goBack() },
-                            onSetTier = ::setActiveTier,
-                            onSelectAuto = ::selectAutoModel,
-                            onOpenTier = { tier -> tierSheet = tier },
-                        )
-
-                        SettingsDestination.ENGINE -> EnginePage(
-                            settings = settings,
-                            engineState = engineState,
-                            usage = usage,
-                            testingEngine = testingEngine,
-                            turnBusy = turnBusy,
-                            scrollState = scrollState,
-                            backLabel = pageBackLabel,
-                            onBack = { goBack() },
-                            onEngineMode = { mode ->
+                        onEngineMode = { mode ->
+                            scope.launch {
+                                container.settings.edit { it.copy(engineMode = mode) }
+                                if (mode != EngineMode.PROOT) container.engine.probeRoot()
+                            }
+                        },
+                        onInstall = { scope.launch { container.engine.install(force = true) } },
+                        onCheckUpdate = {
+                            scope.launch { container.engine.checkForUpdate(quiet = false) }
+                        },
+                        onSelfTest = {
+                            if (!testingEngine) {
+                                testingEngine = true
                                 scope.launch {
-                                    container.settings.edit { it.copy(engineMode = mode) }
-                                    if (mode != EngineMode.PROOT) container.engine.probeRoot()
+                                    container.engine.selfTest()
+                                    testingEngine = false
                                 }
-                            },
-                            onInstall = { scope.launch { container.engine.install(force = true) } },
-                            onCheckUpdate = {
-                                scope.launch { container.engine.checkForUpdate(quiet = false) }
-                            },
-                            onSelfTest = {
-                                if (!testingEngine) {
-                                    testingEngine = true
-                                    scope.launch {
-                                        container.engine.selfTest()
-                                        testingEngine = false
-                                    }
-                                }
-                            },
-                            onProbeRoot = {
-                                container.engine.probeRoot()
-                                container.engine.rootProbeReport()
-                            },
-                            onUninstall = { showUninstall = true },
-                            onOpenPermissions = { openSub(SubPage.PERMISSIONS) },
-                        )
+                            }
+                        },
+                        onProbeRoot = {
+                            container.engine.probeRoot()
+                            container.engine.rootProbeReport()
+                        },
+                        onUninstall = { showUninstall = true },
+                        onOpenPermissions = { openSub(SubPage.PERMISSIONS) },
+                    )
 
-                        SettingsDestination.LABS -> LegacySettingsPage(
-                            scrollState = scrollState,
-                            frostedState = frostedState,
-                            backLabel = pageBackLabel,
-                            onBack = { goBack() },
-                        ) {
-                            LabsPage(settings, scope, container)
-                        }
+                    SettingsDestination.LABS -> LabsPage(
+                        settings = settings,
+                        scrollState = scrollState,
+                        backLabel = pageBackLabel,
+                        onBack = { goBack() },
+                        onEdit = editSettings,
+                    )
 
-                        SettingsDestination.APPEARANCE -> AppearancePage(
-                            settings = settings,
-                            scrollState = scrollState,
-                            backLabel = pageBackLabel,
-                            onBack = { goBack() },
-                            onEdit = editSettings,
-                        )
+                    SettingsDestination.APPEARANCE -> AppearancePage(
+                        settings = settings,
+                        scrollState = scrollState,
+                        backLabel = pageBackLabel,
+                        onBack = { goBack() },
+                        onEdit = editSettings,
+                    )
 
-                        SettingsDestination.WORKSPACE -> LegacySettingsPage(
-                            scrollState = scrollState,
-                            frostedState = frostedState,
-                            backLabel = pageBackLabel,
-                            onBack = { goBack() },
-                        ) {
-                            WorkspacePage(
-                                appContext = appContext,
-                                usage = usage,
-                                onOpenWorkspace = onOpenWorkspace,
-                                onUninstall = { showUninstall = true },
-                            )
-                        }
+                    SettingsDestination.WORKSPACE -> WorkspacePage(
+                        workspacePath = workspacePath,
+                        usage = usage,
+                        scrollState = scrollState,
+                        backLabel = pageBackLabel,
+                        onBack = { goBack() },
+                        onOpenWorkspace = onOpenWorkspace,
+                        onUninstall = { showUninstall = true },
+                    )
 
-                        SettingsDestination.ADVANCED -> LegacySettingsPage(
-                            scrollState = scrollState,
-                            frostedState = frostedState,
-                            backLabel = pageBackLabel,
-                            onBack = { goBack() },
-                        ) {
-                            AdvancedPage(
-                                settings = settings,
-                                scope = scope,
-                                container = container,
-                                onOpenEnv = { openSub(SubPage.EXTRA_ENV) },
-                            )
-                        }
+                    SettingsDestination.ADVANCED -> AdvancedPage(
+                        settings = settings,
+                        scrollState = scrollState,
+                        backLabel = pageBackLabel,
+                        onBack = { goBack() },
+                        onEdit = editSettings,
+                        onOpenEnv = { openSub(SubPage.EXTRA_ENV) },
+                    )
 
-                        SettingsDestination.ABOUT -> LegacySettingsPage(
-                            scrollState = scrollState,
-                            frostedState = frostedState,
-                            backLabel = pageBackLabel,
-                            onBack = { goBack() },
-                        ) {
-                            AboutPage(
-                                appContext = appContext,
-                                logs = logs,
-                                release = release,
-                                releaseError = releaseError,
-                                checkingRelease = checkingRelease,
-                                testingEngine = testingEngine,
-                                scope = scope,
-                                container = container,
-                                onCheckRelease = { scope.launch { checkRelease() } },
-                                onTestingChange = { testingEngine = it },
-                                onOpenLogs = { openSub(SubPage.ENGINE_LOGS) },
-                            )
-                        }
+                    SettingsDestination.ABOUT -> AboutPage(
+                        appVersion = BuildConfig.VERSION_NAME,
+                        versionCode = BuildConfig.VERSION_CODE,
+                        logs = logs,
+                        release = release,
+                        releaseError = releaseError,
+                        checkingRelease = checkingRelease,
+                        testingEngine = testingEngine,
+                        scope = scope,
+                        scrollState = scrollState,
+                        backLabel = pageBackLabel,
+                        onBack = { goBack() },
+                        onCheckRelease = { scope.launch { checkRelease() } },
+                        onOpenRelease = { url -> openUrl(appContext, url) },
+                        onSelfTest = { container.engine.selfTest() },
+                        onTestingChange = { testingEngine = it },
+                        onOpenLogs = { openSub(SubPage.ENGINE_LOGS) },
+                    )
 
-                        else -> RootPage(
-                            settings = settings,
-                            engineState = engineState,
-                            scrollState = scrollState,
-                            backLabel = pageBackLabel,
-                            onBack = { goBack() },
-                            onOpen = ::openPage,
-                        )
-                    }
+                    else -> RootPage(
+                        settings = settings,
+                        engineState = engineState,
+                        scrollState = scrollState,
+                        backLabel = pageBackLabel,
+                        onBack = { goBack() },
+                        onOpen = ::openPage,
+                    )
                 }
             }
         }
@@ -635,16 +625,6 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-        }
-
-        // Topmost overlay: the shared liquid-glass list for every legacy select row.
-        // Keeping it last means it also wins BackHandler and covers the model sheet.
-        pickerState.request?.let { request ->
-            GlassOptionSheet(
-                request = request,
-                onDismiss = { pickerState.dismiss() },
-                frostedState = frostedState,
-            )
         }
     }
 }
@@ -1285,12 +1265,462 @@ private fun AppearancePage(
     }
 }
 
+// ---------------------------------------------------------------- labs / experiments
+@Composable
+private fun LabsPage(
+    settings: AppSettings,
+    scrollState: ScrollState,
+    backLabel: String,
+    onBack: () -> Unit,
+    onEdit: ((AppSettings) -> AppSettings) -> Unit,
+) {
+    SettingsScaffold(
+        title = "功能与实验",
+        subtitle = "对应 Claude Code 的实验特性；部分在 headless 模式下受限。",
+        backLabel = backLabel,
+        scrollState = scrollState,
+        onBack = onBack,
+    ) {
+        SettingsSection("实验开关", "写入对应的 CLAUDE_CODE_* 环境变量。") {
+            SettingsCard {
+                LabSwitch(
+                    title = "Agent teams（实验）",
+                    subtitle = "多代理协作；headless 下队友无法真正启动，仅写入环境变量。",
+                    checked = settings.agentTeams,
+                    onChange = { on -> onEdit { it.copy(agentTeams = on) } },
+                )
+                LabSwitch(
+                    title = "Workflows",
+                    subtitle = "允许模型编排多步工作流。",
+                    checked = settings.workflows,
+                    onChange = { on -> onEdit { it.copy(workflows = on) } },
+                )
+                LabSwitch(
+                    title = "Auto memory",
+                    subtitle = "让模型维护跨会话记忆文件。",
+                    checked = settings.autoMemory,
+                    onChange = { on -> onEdit { it.copy(autoMemory = on) } },
+                )
+                LabSwitch(
+                    title = "Background tasks",
+                    subtitle = "允许后台任务继续运行。",
+                    checked = settings.backgroundTasks,
+                    onChange = { on -> onEdit { it.copy(backgroundTasks = on) } },
+                )
+                LabSwitch(
+                    title = "Extended thinking",
+                    subtitle = "在支持的模型上启用扩展思考。",
+                    checked = settings.extendedThinking,
+                    onChange = { on -> onEdit { it.copy(extendedThinking = on) } },
+                )
+            }
+        }
+
+        SettingsSection("推理强度", "AUTO 时不传该参数，沿用官方默认。") {
+            SettingsCard {
+                SettingsDropdown(
+                    label = "Effort",
+                    value = settings.effort.name,
+                    options = EffortLevel.entries.map { level ->
+                        SettingsOption(value = level.name, label = level.label)
+                    },
+                    onSelect = { name ->
+                        EffortLevel.entries.firstOrNull { it.name == name }?.let { level ->
+                            onEdit { it.copy(effort = level) }
+                        }
+                    },
+                    helper = settings.effort.hint,
+                )
+            }
+        }
+
+        SettingsSection("子代理与分类器模型", "留空 = 继承主模型 / 官方默认。") {
+            SettingsCard {
+                SettingsInput(
+                    label = "子代理模型（subagentModel）",
+                    value = settings.subagentModel,
+                    onValueChange = { value -> onEdit { it.copy(subagentModel = value) } },
+                    placeholder = "留空 = 继承主模型，例如 claude-haiku-4-5",
+                )
+                SettingsInput(
+                    label = "Auto 权限分类器模型（autoModeModel）",
+                    value = settings.autoModeModel,
+                    onValueChange = { value -> onEdit { it.copy(autoModeModel = value) } },
+                    placeholder = "留空 = 使用官方默认分类器",
+                    helper = "仅供 auto 权限分类器使用，不是对话主模型；网关需支持该模型。",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LabSwitch(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    SettingsItem(
+        title = title,
+        subtitle = subtitle,
+        trailing = { WarmSwitch(checked, onChange) },
+    )
+}
+
+// ---------------------------------------------------------------- workspace
+@Composable
+private fun WorkspacePage(
+    workspacePath: String,
+    usage: EngineManager.StorageUsage?,
+    scrollState: ScrollState,
+    backLabel: String,
+    onBack: () -> Unit,
+    onOpenWorkspace: () -> Unit,
+    onUninstall: () -> Unit,
+) {
+    SettingsScaffold(
+        title = "工作区",
+        subtitle = "Claude 在容器内把这里映射为 /work。",
+        backLabel = backLabel,
+        scrollState = scrollState,
+        onBack = onBack,
+    ) {
+        SettingsSection("存储与清理", "工作区里的文件可以直接预览、分享或交给其他应用打开。") {
+            SettingsCard {
+                SettingsItem(
+                    title = "打开工作区",
+                    subtitle = workspacePath,
+                    onClick = onOpenWorkspace,
+                )
+                SettingsItem(
+                    title = "存储占用",
+                    subtitle = usage?.let {
+                        "工作区 ${formatBytes(it.workspaceBytes)} · 会话 ${formatBytes(it.sessionBytes)}"
+                    } ?: "安装引擎后可查看",
+                    value = usage?.let { formatBytes(it.totalBytes) },
+                )
+                SettingsItem(
+                    title = "清理 / 卸载",
+                    subtitle = "可仅卸载引擎，或连同工作区与会话一起删除",
+                    onClick = onUninstall,
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- advanced
+@Composable
+private fun AdvancedPage(
+    settings: AppSettings,
+    scrollState: ScrollState,
+    backLabel: String,
+    onBack: () -> Unit,
+    onEdit: ((AppSettings) -> AppSettings) -> Unit,
+    onOpenEnv: () -> Unit,
+) {
+    SettingsScaffold(
+        title = "高级",
+        subtitle = "一般不需要改动；排障时可用。",
+        backLabel = backLabel,
+        scrollState = scrollState,
+        onBack = onBack,
+    ) {
+        SettingsSection("更新", "每次打开 App 查询 npm registry。") {
+            SettingsCard {
+                SettingsItem(
+                    title = "启动时自动检查更新",
+                    subtitle = "关闭后仍可在「引擎与权限」手动检查",
+                    trailing = {
+                        WarmSwitch(settings.autoUpdate) { on ->
+                            onEdit { it.copy(autoUpdate = on) }
+                        }
+                    },
+                )
+            }
+        }
+
+        SettingsSection("系统提示词", "追加到官方系统提示词末尾，下一轮对话生效。") {
+            SettingsCard {
+                SettingsInput(
+                    label = "追加系统提示词",
+                    value = settings.extraSystemPrompt,
+                    onValueChange = { value -> onEdit { it.copy(extraSystemPrompt = value) } },
+                    placeholder = "例如：这台机器已 root，优先用 /data/adb 下的路径",
+                    singleLine = false,
+                )
+            }
+        }
+
+        SettingsSection("环境变量") {
+            val lines = settings.extraEnv.lines().count { it.isNotBlank() }
+            SettingsCard {
+                SettingsItem(
+                    title = "额外环境变量",
+                    subtitle = if (lines == 0) "未设置" else "已设置 $lines 条 · 点击编辑",
+                    onClick = onOpenEnv,
+                )
+            }
+        }
+
+        SettingsSection("运行限制", "0 = 使用 Claude Code 默认值。") {
+            SettingsCard {
+                SettingsInput(
+                    label = "最大轮数（0 = 默认）",
+                    value = if (settings.maxTurns == 0) "" else settings.maxTurns.toString(),
+                    onValueChange = { value ->
+                        val turns = value.filter { it.isDigit() }.toIntOrNull() ?: 0
+                        onEdit { it.copy(maxTurns = turns) }
+                    },
+                    placeholder = "0",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- about
+@Composable
+private fun AboutPage(
+    appVersion: String,
+    versionCode: Int,
+    logs: List<String>,
+    release: AppRelease?,
+    releaseError: String?,
+    checkingRelease: Boolean,
+    testingEngine: Boolean,
+    scope: CoroutineScope,
+    scrollState: ScrollState,
+    backLabel: String,
+    onBack: () -> Unit,
+    onCheckRelease: () -> Unit,
+    onOpenRelease: (String) -> Unit,
+    onSelfTest: suspend () -> String,
+    onTestingChange: (Boolean) -> Unit,
+    onOpenLogs: () -> Unit,
+) {
+    val sizes = ClaudroidTheme.sizes
+    // The self-test output belongs to this page: leaving 关于 discards it instead of
+    // leaking a stale report into the next visit. The coroutine still uses the shell
+    // scope so the shared "testing" flag clears even if the page is left mid-run.
+    var aboutSelfTest by remember { mutableStateOf<String?>(null) }
+    SettingsScaffold(
+        title = "关于",
+        subtitle = "版本、发布与诊断信息。",
+        backLabel = backLabel,
+        scrollState = scrollState,
+        onBack = onBack,
+    ) {
+        SettingsSection("版本与发布") {
+            SettingsCard {
+                SettingsItem(
+                    title = "应用版本",
+                    value = "Claudroid $appVersion（$versionCode）",
+                )
+                SettingsItem(
+                    title = "后端",
+                    subtitle = "Claude Code CLI（官方 npm 发布物）",
+                )
+                val latest = release
+                val status = latest?.let { ReleaseCheck.status(appVersion, it.tag) }
+                when {
+                    latest != null -> SettingsItem(
+                        title = "最新发布",
+                        subtitle = "v${latest.tag} · " + when (status) {
+                            ReleaseStatus.UP_TO_DATE -> "已是最新"
+                            ReleaseStatus.UPDATE_AVAILABLE -> "有新版本可下载"
+                            ReleaseStatus.DEV_BUILD -> "当前是本地构建"
+                            null -> ""
+                        },
+                        onClick = { onOpenRelease(latest.url) },
+                        value = if (status == ReleaseStatus.UPDATE_AVAILABLE) "下载" else "发布页",
+                    )
+                    checkingRelease -> SettingsItem(
+                        title = "最新发布",
+                        subtitle = "正在检查…",
+                    )
+                    else -> SettingsItem(
+                        title = "检查发布版本",
+                        subtitle = "网络不可用时可以重试，或直接打开项目 Release 页",
+                        onClick = onCheckRelease,
+                    )
+                }
+            }
+            releaseError?.let { error ->
+                SettingsNote(
+                    "无法连接 GitHub：$error。可以重试，或手动打开项目的 Release 页。",
+                )
+            }
+        }
+
+        SettingsSection("诊断", "安装、启动与工具调用的原始输出。") {
+            SettingsCard {
+                SettingsItem(
+                    title = "引擎日志（${logs.size}）",
+                    subtitle = "完整日志、复制与排查",
+                    onClick = onOpenLogs,
+                )
+                SettingsItem(
+                    title = "运行自检",
+                    subtitle = if (testingEngine) {
+                        "正在检查 CLI、架构与路径…"
+                    } else {
+                        "检查 CLI、PRoot/chroot 与工作区"
+                    },
+                    value = if (testingEngine) "进行中" else null,
+                    enabled = !testingEngine,
+                    onClick = {
+                        onTestingChange(true)
+                        scope.launch {
+                            aboutSelfTest = onSelfTest()
+                            onTestingChange(false)
+                        }
+                    },
+                )
+            }
+            aboutSelfTest?.let {
+                CodeCard(
+                    it,
+                    label = "SELFTEST",
+                    maxHeight = sizes.settingsSelfTestMaxHeight,
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- third level
+@Composable
+private fun PermissionsPage(
+    settings: AppSettings,
+    scrollState: ScrollState,
+    backLabel: String,
+    onBack: () -> Unit,
+    onSelect: (PermissionMode) -> Unit,
+) {
+    val colors = ClaudroidTheme.colors
+    val sizes = ClaudroidTheme.sizes
+    SettingsScaffold(
+        title = "权限模式",
+        subtitle = "--permission-mode 决定 Claude 能直接执行哪些工具；修改后下一轮对话生效。",
+        backLabel = backLabel,
+        scrollState = scrollState,
+        onBack = onBack,
+    ) {
+        SettingsSection("模式", "没有交互式宿主时，需要批准的工具调用会被直接拒绝。") {
+            SettingsCard {
+                PermissionMode.entries.forEach { mode ->
+                    SettingsItem(
+                        title = mode.label,
+                        subtitle = mode.hint,
+                        selected = settings.permissionMode == mode,
+                        trailing = if (settings.permissionMode == mode) {
+                            {
+                                Icon(
+                                    AppIcons.Check,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(sizes.settingsCheckIcon),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = { onSelect(mode) },
+                        // The mode hints are the point of this page; do not clip AUTO's
+                        // classifier explanation at the ordinary two-line row cap.
+                        subtitleMaxLines = 4,
+                    )
+                }
+            }
+        }
+        SettingsSection("关于「自动」") {
+            SettingsNote(
+                "OpenAI 兼容代理与多数第三方网关没有分类器；可在「功能与实验 → Auto 权限分类器模型」指定，" +
+                    "或改用「自动改文件」「完全放行」。",
+            )
+        }
+    }
+}
+
+@Composable
+private fun EngineLogsPage(
+    logs: List<String>,
+    scrollState: ScrollState,
+    backLabel: String,
+    onBack: () -> Unit,
+) {
+    val sizes = ClaudroidTheme.sizes
+    val text = remember(logs) {
+        logs.joinToString("\n").ifBlank { "暂无日志" }
+    }
+    SettingsScaffold(
+        title = "引擎日志",
+        subtitle = "安装、启动与工具调用的原始输出，保留最近 600 行。",
+        backLabel = backLabel,
+        scrollState = scrollState,
+        onBack = onBack,
+    ) {
+        SettingsSection("输出", "点右上角图标复制全部日志。") {
+            CodeCard(
+                text,
+                label = "ENGINE LOG",
+                maxHeight = sizes.settingsCodeMaxHeight,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EnvPage(
+    settings: AppSettings,
+    scrollState: ScrollState,
+    backLabel: String,
+    onBack: () -> Unit,
+    onEdit: ((AppSettings) -> AppSettings) -> Unit,
+) {
+    SettingsScaffold(
+        title = "环境变量",
+        subtitle = "每行 KEY=VALUE，写入 CLI 进程环境；修改即时保存，下一轮对话生效。",
+        backLabel = backLabel,
+        scrollState = scrollState,
+        onBack = onBack,
+    ) {
+        SettingsSection("额外环境变量") {
+            SettingsCard {
+                SettingsInput(
+                    label = "KEY=VALUE（每行一条）",
+                    value = settings.extraEnv,
+                    onValueChange = { value -> onEdit { it.copy(extraEnv = value) } },
+                    placeholder = "ANTHROPIC_CUSTOM_HEADERS=X-Foo: bar",
+                    helper = "不要在这里重复填写 API Key；Key 由「接口与模型」单独管理。",
+                    singleLine = false,
+                )
+            }
+        }
+        SettingsSection("优先级") {
+            SettingsNote(
+                "这里写的同名 KEY 会覆盖「功能与实验」自动写入的 CLAUDE_CODE_* 变量。",
+            )
+        }
+    }
+}
+
 /** Quiet byte label shared by the engine and workspace storage rows. */
-internal fun formatBytes(value: Long): String = when {
+private fun formatBytes(value: Long): String = when {
     value >= 1L shl 30 -> "%.1f GB".format(value.toDouble() / (1L shl 30))
     value >= 1L shl 20 -> "%.0f MB".format(value.toDouble() / (1L shl 20))
     value >= 1L shl 10 -> "%.0f KB".format(value.toDouble() / (1L shl 10))
     else -> "$value B"
+}
+
+/** Release links are untrusted strings; a malformed URL must not crash the page. */
+private fun openUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
 }
 
 // ---------------------------------------------------------------- previews
@@ -1444,6 +1874,218 @@ private fun SettingsAppearancePreview() {
     GlassPreviewHost {
         AppearancePage(
             settings = AppSettings(themeMode = 1),
+            scrollState = rememberScrollState(),
+            backLabel = "返回设置",
+            onBack = {},
+            onEdit = {},
+        )
+    }
+}
+
+@Preview(
+    name = "功能与实验 · 浅色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "功能与实验 · 深色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun SettingsLabsPreview() {
+    GlassPreviewHost {
+        LabsPage(
+            settings = AppSettings(
+                agentTeams = true,
+                autoMemory = false,
+                effort = EffortLevel.HIGH,
+                subagentModel = "claude-haiku-4-5",
+            ),
+            scrollState = rememberScrollState(),
+            backLabel = "返回设置",
+            onBack = {},
+            onEdit = {},
+        )
+    }
+}
+
+@Preview(
+    name = "工作区 · 浅色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "工作区 · 深色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun SettingsWorkspacePreview() {
+    GlassPreviewHost {
+        WorkspacePage(
+            workspacePath = "/data/user/0/app.claudroid/files/workspace",
+            usage = EngineManager.StorageUsage(1L shl 30, 24L shl 20, 8L shl 20),
+            scrollState = rememberScrollState(),
+            backLabel = "返回设置",
+            onBack = {},
+            onOpenWorkspace = {},
+            onUninstall = {},
+        )
+    }
+}
+
+@Preview(
+    name = "高级 · 浅色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "高级 · 深色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun SettingsAdvancedPreview() {
+    GlassPreviewHost {
+        AdvancedPage(
+            settings = AppSettings(
+                autoUpdate = false,
+                extraSystemPrompt = "这台机器已 root，优先用 /data/adb 下的路径",
+                extraEnv = "ANTHROPIC_CUSTOM_HEADERS=X-Foo: bar\nHTTPS_PROXY=http://127.0.0.1:7890",
+                maxTurns = 12,
+            ),
+            scrollState = rememberScrollState(),
+            backLabel = "返回设置",
+            onBack = {},
+            onEdit = {},
+            onOpenEnv = {},
+        )
+    }
+}
+
+@Preview(
+    name = "关于 · 浅色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "关于 · 深色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun SettingsAboutPreview() {
+    GlassPreviewHost {
+        AboutPage(
+            appVersion = "0.1.0",
+            versionCode = 1000,
+            logs = listOf(
+                "2026-12-12 10:00:00 engine: ready",
+                "2026-12-12 10:00:01 cli: 2.1.0 (x86_64)",
+                "2026-12-12 10:00:02 workspace: /data/user/0/app.claudroid/files/workspace",
+            ),
+            release = AppRelease(
+                tag = "0.1.0",
+                url = "https://github.com/Yousaling0624/claudroid/releases",
+            ),
+            releaseError = null,
+            checkingRelease = false,
+            testingEngine = false,
+            scope = rememberCoroutineScope(),
+            scrollState = rememberScrollState(),
+            backLabel = "返回设置",
+            onBack = {},
+            onCheckRelease = {},
+            onOpenRelease = {},
+            onSelfTest = { "SELFTEST\nPRoot: ok\nchroot: unavailable" },
+            onTestingChange = {},
+            onOpenLogs = {},
+        )
+    }
+}
+
+@Preview(
+    name = "权限模式 · 浅色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "权限模式 · 深色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun SettingsPermissionsPreview() {
+    GlassPreviewHost {
+        PermissionsPage(
+            settings = AppSettings(permissionMode = PermissionMode.AUTO),
+            scrollState = rememberScrollState(),
+            backLabel = "返回设置",
+            onBack = {},
+            onSelect = {},
+        )
+    }
+}
+
+@Preview(
+    name = "引擎日志 · 浅色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "引擎日志 · 深色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun SettingsEngineLogsPreview() {
+    GlassPreviewHost {
+        EngineLogsPage(
+            logs = listOf(
+                "[10:00:00] engine install: verifying rootfs sha256",
+                "[10:00:04] engine install: extracting debian rootfs",
+                "[10:00:12] cli: installed 2.1.0 (x86_64)",
+                "[10:00:12] proot: ready",
+            ),
+            scrollState = rememberScrollState(),
+            backLabel = "返回设置",
+            onBack = {},
+        )
+    }
+}
+
+@Preview(
+    name = "环境变量 · 浅色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "环境变量 · 深色",
+    widthDp = 360,
+    heightDp = 720,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun SettingsEnvPreview() {
+    GlassPreviewHost {
+        EnvPage(
+            settings = AppSettings(
+                extraEnv = "ANTHROPIC_CUSTOM_HEADERS=X-Foo: bar\nHTTPS_PROXY=http://127.0.0.1:7890",
+            ),
             scrollState = rememberScrollState(),
             backLabel = "返回设置",
             onBack = {},

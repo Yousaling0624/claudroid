@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import app.claudroid.ui.components.pressFeedback
@@ -150,6 +151,12 @@ fun SettingsCard(
  * A settings row: leading glyph tile, title/subtitle, and one of a trailing control,
  * a value or a chevron. The whole row is the touch target; rows without [onClick] are
  * read-only information and carry no button semantics.
+ *
+ * [subtitleMaxLines] defaults to the two-line cap used by ordinary rows; a page that
+ * explains a choice in the subtitle can raise it instead of clipping the copy.
+ *
+ * [selected] turns the row into a radio option for TalkBack: a plain button reading
+ * "已选择" only through its icon loses the group semantic a choice list needs.
  */
 @Composable
 fun SettingsItem(
@@ -162,6 +169,8 @@ fun SettingsItem(
     destructive: Boolean = false,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    subtitleMaxLines: Int = 2,
+    selected: Boolean? = null,
 ) {
     val colors = ClaudroidTheme.colors
     val sizes = ClaudroidTheme.sizes
@@ -184,7 +193,12 @@ fun SettingsItem(
             )
             .semantics {
                 if (rowAction != null) {
-                    role = Role.Button
+                    if (selected != null) {
+                        role = Role.RadioButton
+                        this.selected = selected
+                    } else {
+                        role = Role.Button
+                    }
                     if (!enabled) disabled()
                 }
             }
@@ -230,7 +244,7 @@ fun SettingsItem(
                     style = SettingsType.rowSubtitle,
                     color = colors.textTertiary,
                     modifier = Modifier.padding(top = spacing.xxs),
-                    maxLines = 2,
+                    maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
