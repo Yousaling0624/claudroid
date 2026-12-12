@@ -63,7 +63,7 @@ import app.claudroid.ui.components.GlassState
 import app.claudroid.ui.components.glassSource
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
-import app.claudroid.ui.components.rememberGlassState
+import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.theme.AppColors
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
@@ -167,7 +167,7 @@ fun WorkspaceTerminalScreen(
     val colors = MaterialTheme.appColors
     // The terminal is its own window: the scrolling output is the source, the input
     // capsule below it is the glass surface that samples it.
-    val glassState = rememberGlassState()
+    val glassState = rememberPageGlass()
     val runner = remember(context, container) {
         TerminalRunner(context.applicationContext, container.engine.rootExec)
     }

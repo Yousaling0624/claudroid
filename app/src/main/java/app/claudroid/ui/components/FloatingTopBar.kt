@@ -20,11 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,35 +37,35 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.claudroid.ui.glass.GlassPreviewHost
+import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.glassSurface
+import app.claudroid.ui.text.MiddleEllipsisText
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
-import app.claudroid.ui.theme.Radii
-import app.claudroid.ui.theme.appColors
+import app.claudroid.ui.theme.ClaudroidSizes
+import app.claudroid.ui.theme.ClaudroidTheme
+import androidx.compose.ui.tooling.preview.Preview
+import android.content.res.Configuration
 
 /** Height of the floating bar itself, excluding the status-bar inset. */
-val FloatingTopBarHeight = 62.dp
+val FloatingTopBarHeight: Dp = ClaudroidSizes().topBarHeight
 
 /** The two dropdowns share one width budget so they read as the same family. */
-val TitleMenuWidth = 236.dp
-val ModelMenuWidth = 248.dp
-
-private val MenuVerticalOffset = 6.dp
+val TitleMenuWidth: Dp = ClaudroidSizes().titleMenuWidth
+val ModelMenuWidth: Dp = ClaudroidSizes().modelMenuWidth
 
 /**
  * Four detached glass capsules instead of a full-width app bar: a round drawer
- * button, the long title pill, a compact model switcher and a round new-chat button.
+ * button, the long title pill, the model switcher and a round new-chat button.
  *
- * The row draws nothing behind the gaps, so scrolling content stays visible between
- * the pills; every screen mounts the same [GlassState] on its content, so the text
- * underneath blurs and refracts through the pills instead of sitting behind a paper
- * sticker. [frostedState] is null only in previews and isolated dialogs, where the
- * material falls back to its translucent-paper variant.
+ * Each pill is a real glass pane (`glassSurface` + the root page backdrop) rather
+ * than a paper sticker: the content under the bar blurs and refracts through it, and
+ * the gaps between the pills stay open so the page remains visible. The bar is a
+ * sibling of each screen's captured content, never inside it.
  *
  * Both pills own a downward dropdown anchored to their own bounds. The slots receive
  * the already-computed offset so the screens only declare menu content; title menus
@@ -85,87 +83,129 @@ fun FloatingTopBar(
     onModelClick: () -> Unit,
     onNewChat: () -> Unit,
     modifier: Modifier = Modifier,
-    frostedState: GlassState? = null,
     titleMenuOpen: Boolean = false,
     modelMenuOpen: Boolean = false,
     onTitleClick: (() -> Unit)? = null,
     titleMenu: (@Composable (DpOffset) -> Unit)? = null,
     modelMenu: (@Composable (DpOffset) -> Unit)? = null,
 ) {
+    val sizes = ClaudroidTheme.sizes
     val density = LocalDensity.current
     // The model pill is content-sized, so its measured width (not the row's remaining
     // maxWidth) is what right-aligns the dropdown to the pill's trailing edge.
-    var modelPillWidth by remember { mutableStateOf(0.dp) }
+    var modelPillWidth by remember { mutableStateOf(sizes.zero) }
 
-    Row(
+    BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .height(46.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(
+                horizontal = sizes.topBarHorizontalPadding,
+                vertical = sizes.topBarVerticalPadding,
+            )
     ) {
-        GlassIconButton(
-            icon = AppIcons.Menu,
-            label = "会话记录",
-            onClick = onOpenDrawer,
-            frostedState = frostedState,
-        )
-
-        BoxWithConstraints(Modifier.weight(1f)) {
-            TitlePill(
-                title = title,
-                subtitle = subtitle,
-                running = running,
-                hasMenu = titleMenu != null,
-                menuOpen = titleMenuOpen,
-                onClick = onTitleClick,
-                frostedState = frostedState,
-            )
-            titleMenu?.invoke(
-                DpOffset(
-                    // Negative when the title pill is narrower than the menu: the menu
-                    // still centres under the pill, and M3's popup position provider
-                    // keeps it inside the window.
-                    (maxWidth - TitleMenuWidth) / 2,
-                    MenuVerticalOffset,
-                )
-            )
-        }
-
-        BoxWithConstraints(
-            modifier = Modifier
-                .height(46.dp)
-                .onSizeChanged { modelPillWidth = with(density) { it.width.toDp() } },
-            contentAlignment = Alignment.CenterEnd,
+        // A long mapped model id must not starve the title: the model pill may grow to
+        // its token cap, but never past this share of the bar.
+        val modelCap = minOf(sizes.modelPillMaxWidth, maxWidth * 0.40f)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(sizes.chromeButton),
+            horizontalArrangement = Arrangement.spacedBy(sizes.topBarGap),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            ModelPill(
-                label = modelLabel,
-                menuOpen = modelMenuOpen,
-                onClick = onModelClick,
-                frostedState = frostedState,
+            TopBarButton(
+                icon = AppIcons.Menu,
+                label = "会话记录",
+                onClick = onOpenDrawer,
             )
-            modelMenu?.invoke(
-                DpOffset(
-                    (modelPillWidth - ModelMenuWidth).coerceAtMost(0.dp),
-                    MenuVerticalOffset,
+
+            BoxWithConstraints(Modifier.weight(1f)) {
+                TitlePill(
+                    title = title,
+                    subtitle = subtitle,
+                    running = running,
+                    hasMenu = titleMenu != null,
+                    menuOpen = titleMenuOpen,
+                    onClick = onTitleClick,
                 )
+                titleMenu?.invoke(
+                    DpOffset(
+                        // Negative when the title pill is narrower than the menu: the
+                        // menu still centres under the pill, and M3's popup position
+                        // provider keeps it inside the window.
+                        (maxWidth - TitleMenuWidth) / 2,
+                        sizes.titleMenuVerticalOffset,
+                    )
+                )
+            }
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .height(sizes.chromeButton)
+                    .onSizeChanged { modelPillWidth = with(density) { it.width.toDp() } },
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                ModelPill(
+                    label = modelLabel,
+                    menuOpen = modelMenuOpen,
+                    maxWidth = modelCap,
+                    onClick = onModelClick,
+                )
+                modelMenu?.invoke(
+                    DpOffset(
+                        (modelPillWidth - ModelMenuWidth).coerceAtMost(sizes.zero),
+                        sizes.titleMenuVerticalOffset,
+                    )
+                )
+            }
+
+            TopBarButton(
+                icon = AppIcons.Plus,
+                label = "新对话",
+                onClick = onNewChat,
             )
         }
+    }
+}
 
-        GlassIconButton(
-            icon = AppIcons.Plus,
-            label = "新对话",
-            onClick = onNewChat,
-            frostedState = frostedState,
+/**
+ * Round chrome button with a 44dp target; every bar and composer control uses the
+ * same silhouette so a press feels like the same object across the screen.
+ */
+@Composable
+private fun TopBarButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    Box(
+        Modifier
+            .size(sizes.chromeButton)
+            .pressFeedback(shape = shapes.fullShape, dragMorph = true)
+            .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
+            .quietClickable {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(sizes.chromeIcon),
         )
     }
 }
 
 /**
- * Shared dropdown chrome for the title and model menus: paper surface, 22dp corners,
- * no tonal wash and a 10dp ambient shadow. The default M3 menu surface reads too cool
+ * Shared dropdown chrome for the title and model menus: paper surface, medium corners,
+ * no tonal wash and a soft ambient shadow. The default M3 menu surface reads too cool
  * and too square next to the floating capsules.
  */
 @Composable
@@ -176,17 +216,22 @@ fun FloatingMenu(
     offset: DpOffset,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = MaterialTheme.appColors
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = Modifier.width(width),
         offset = offset,
-        shape = Radii.menuShape,
-        containerColor = colors.paper,
-        tonalElevation = 0.dp,
-        shadowElevation = 10.dp,
-        border = BorderStroke(1.dp, colors.sand.copy(alpha = 0.7f)),
+        shape = shapes.mediumShape,
+        containerColor = colors.surface,
+        tonalElevation = sizes.flatElevation,
+        shadowElevation = sizes.menuShadowElevation,
+        border = BorderStroke(
+            sizes.hairline,
+            colors.glassBorder.copy(alpha = 0.7f),
+        ),
         content = content,
     )
 }
@@ -199,23 +244,28 @@ fun FloatingMenuItem(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val colors = MaterialTheme.appColors
+    val colors = ClaudroidTheme.colors
+    val spacing = ClaudroidTheme.spacing
+    val sizes = ClaudroidTheme.sizes
     DropdownMenuItem(
         text = {
-            Text(text, style = MaterialTheme.typography.bodyMedium)
+            Text(text, style = AppType.menuItem)
         },
         leadingIcon = {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(sizes.menuItemIcon))
         },
         onClick = onClick,
         enabled = enabled,
         colors = MenuDefaults.itemColors(
-            textColor = colors.ink,
-            leadingIconColor = colors.graphite,
-            disabledTextColor = colors.bone,
-            disabledLeadingIconColor = colors.bone,
+            textColor = colors.textPrimary,
+            leadingIconColor = colors.textSecondary,
+            disabledTextColor = colors.textTertiary,
+            disabledLeadingIconColor = colors.textTertiary,
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
+        contentPadding = PaddingValues(
+            horizontal = spacing.md,
+            vertical = sizes.menuItemVerticalPadding,
+        ),
     )
 }
 
@@ -227,16 +277,18 @@ private fun TitlePill(
     hasMenu: Boolean,
     menuOpen: Boolean,
     onClick: (() -> Unit)?,
-    frostedState: GlassState?,
 ) {
-    val colors = MaterialTheme.appColors
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
     Row(
         Modifier
             .fillMaxSize()
-            .pressFeedback(enabled = hasMenu, shape = CircleShape, dragMorph = true)
-            .glass(frostedState, CircleShape)
+            .pressFeedback(enabled = hasMenu, shape = shapes.fullShape, dragMorph = true)
+            .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
             .quietClickable(enabled = hasMenu) { onClick?.invoke() }
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = sizes.titlePillHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -244,12 +296,8 @@ private fun TitlePill(
                 title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.1).sp,
-                ),
-                color = colors.ink,
+                style = AppType.pillTitle,
+                color = colors.textPrimary,
             )
             AnimatedVisibility(
                 visible = running && subtitle != null,
@@ -257,21 +305,25 @@ private fun TitlePill(
                 exit = fadeOut(),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TypingDots(dotSize = 2.4.dp)
-                    Spacer(Modifier.width(5.dp))
+                    TypingDots(dotSize = sizes.titleDot, color = colors.accent)
+                    Spacer(Modifier.width(spacing.xxs))
                     Text(
                         subtitle.orEmpty(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = AppType.caption.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
-                        color = colors.stone,
+                        style = AppType.pillSubtitle,
+                        color = colors.textTertiary,
                     )
                 }
             }
         }
         if (hasMenu) {
-            Spacer(Modifier.width(4.dp))
-            RotatingChevron(expanded = menuOpen, tint = colors.stone, size = 12.dp)
+            Spacer(Modifier.width(spacing.xxs))
+            RotatingChevron(
+                expanded = menuOpen,
+                tint = colors.textTertiary,
+                size = sizes.titleChevron,
+            )
         }
     }
 }
@@ -280,38 +332,70 @@ private fun TitlePill(
 private fun ModelPill(
     label: String,
     menuOpen: Boolean,
+    maxWidth: Dp,
     onClick: () -> Unit,
-    frostedState: GlassState?,
 ) {
     val haptic = LocalHapticFeedback.current
-    val colors = MaterialTheme.appColors
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
     Row(
         Modifier
-            .height(46.dp)
-            .widthIn(max = 132.dp)
-            .pressFeedback(shape = CircleShape, dragMorph = true)
-            .glass(frostedState, CircleShape)
+            .height(sizes.chromeButton)
+            .widthIn(max = maxWidth)
+            .pressFeedback(shape = shapes.fullShape, dragMorph = true)
+            .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
             .quietClickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = sizes.modelPillHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ClaudeMark(size = 12.dp)
-        Spacer(Modifier.width(5.dp))
-        Text(
-            label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-            color = colors.graphite,
+        ClaudeMark(size = sizes.modelPillMark, color = colors.accent)
+        Spacer(Modifier.width(spacing.xxs))
+        MiddleEllipsisText(
+            text = label,
+            style = AppType.modelPill,
+            color = colors.textSecondary,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Spacer(Modifier.width(2.dp))
-        RotatingChevron(expanded = menuOpen, tint = colors.stone, size = 11.dp)
+        Spacer(Modifier.width(spacing.xxs))
+        RotatingChevron(
+            expanded = menuOpen,
+            tint = colors.textTertiary,
+            size = sizes.modelPillChevron,
+        )
+    }
+}
+
+@Preview(
+    name = "顶栏 · 浅色",
+    widthDp = 360,
+    heightDp = 520,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Preview(
+    name = "顶栏 · 深色",
+    widthDp = 360,
+    heightDp = 520,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun FloatingTopBarPreview() {
+    GlassPreviewHost {
+        Box(Modifier.fillMaxSize()) {
+            FloatingTopBar(
+                title = "Claudroid",
+                subtitle = "正在生成标题…",
+                modelLabel = "Opus · claude-opus-4-5-20251101",
+                running = true,
+                onOpenDrawer = {},
+                onModelClick = {},
+                onNewChat = {},
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
     }
 }

@@ -26,10 +26,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,10 +59,12 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.claudroid.data.AppSettings
+import app.claudroid.data.composerModelLabel
 import app.claudroid.data.tierMappingLabel
 import app.claudroid.data.ModelTier
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
+import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalReduceMotion
 import app.claudroid.ui.theme.Radii
 import app.claudroid.ui.theme.SettingsType
@@ -97,69 +101,101 @@ fun ModelDropdownMenu(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.appColors
+    val headerColors = ClaudroidTheme.colors
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
     FloatingMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         width = ModelMenuWidth,
         offset = offset,
     ) {
-        Text(
-            "选择模型",
-            style = AppType.captionMedium.copy(letterSpacing = 0.4.sp),
-            color = colors.stone,
-            modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 2.dp),
-        )
-        val active = settings.resolvedActiveTier
-        ModelMenuItem(
-            title = "默认 / 路由组",
-            subtitle = settings.model.ifBlank { "未设置" },
-            selected = active == null && !settings.usesAutoModel,
+        Column(
+            Modifier
+                .heightIn(max = sizes.modelMenuMaxHeight)
+                .verticalScroll(rememberScrollState()),
         ) {
-            onSelectTier(null)
-            onDismiss()
-        }
-        ModelMenuItem(
-            title = "CLI 默认（不指定模型）",
-            subtitle = "不传 --model，由 Claude Code 用自身默认模型",
-            selected = settings.usesAutoModel,
-        ) {
-            onSelectAuto()
-            onDismiss()
-        }
-        ModelTier.entries.forEach { tier ->
+            // The pill can only show a middle-ellipsised name on a phone; the menu is
+            // where the full label is guaranteed to be readable. It scrolls with the
+            // rows so a very long gateway id cannot push the actions off screen.
+            Text(
+                "当前模型",
+                style = AppType.captionMedium,
+                color = headerColors.textTertiary,
+                modifier = Modifier.padding(start = spacing.md, top = spacing.xs),
+            )
+            Text(
+                composerModelLabel(settings),
+                style = AppType.menuHeader,
+                color = headerColors.textPrimary,
+                modifier = Modifier.padding(
+                    start = spacing.md,
+                    end = spacing.md,
+                    top = spacing.xxs,
+                    bottom = spacing.xs,
+                ),
+            )
+            Text(
+                "选择模型",
+                style = AppType.captionMedium,
+                color = colors.stone,
+                modifier = Modifier.padding(start = spacing.md, bottom = spacing.xxs),
+            )
+            val active = settings.resolvedActiveTier
             ModelMenuItem(
-                title = tier.label,
-                subtitle = tierMappingLabel(settings, tier),
-                selected = active == tier,
+                title = "默认 / 路由组",
+                subtitle = settings.model.ifBlank { "未设置" },
+                selected = active == null && !settings.usesAutoModel,
             ) {
-                onSelectTier(tier)
+                onSelectTier(null)
                 onDismiss()
             }
-        }
-        ClaudeDivider(Modifier.padding(horizontal = 12.dp))
-        DropdownMenuItem(
-            text = {
-                Text(
-                    "管理模型档位",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.accentInk,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    AppIcons.Layers,
-                    contentDescription = null,
-                    tint = colors.accentInk,
-                    modifier = Modifier.size(17.dp),
-                )
-            },
-            onClick = {
+            ModelMenuItem(
+                title = "CLI 默认（不指定模型）",
+                subtitle = "不传 --model，由 Claude Code 用自身默认模型",
+                selected = settings.usesAutoModel,
+            ) {
+                onSelectAuto()
                 onDismiss()
-                onManageTiers()
-            },
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
-        )
-        Spacer(Modifier.height(4.dp))
+            }
+            ModelTier.entries.forEach { tier ->
+                ModelMenuItem(
+                    title = tier.label,
+                    subtitle = tierMappingLabel(settings, tier),
+                    selected = active == tier,
+                ) {
+                    onSelectTier(tier)
+                    onDismiss()
+                }
+            }
+            ClaudeDivider(Modifier.padding(horizontal = spacing.sm))
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        "管理模型档位",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.accentInk,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        AppIcons.Layers,
+                        contentDescription = null,
+                        tint = colors.accentInk,
+                        modifier = Modifier.size(sizes.menuItemIcon),
+                    )
+                },
+                onClick = {
+                    onDismiss()
+                    onManageTiers()
+                },
+                contentPadding = PaddingValues(
+                    horizontal = spacing.md,
+                    vertical = sizes.menuItemVerticalPadding,
+                ),
+            )
+            Spacer(Modifier.height(spacing.xxs))
+        }
     }
 }
 

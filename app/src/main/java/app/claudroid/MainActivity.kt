@@ -30,7 +30,6 @@ import app.claudroid.data.AppSettings
 import app.claudroid.data.ChatSession
 import app.claudroid.ui.chat.ChatScreen
 import app.claudroid.ui.components.AppDrawer
-import app.claudroid.ui.components.glassSource
 import app.claudroid.ui.components.pageTransition
 import app.claudroid.ui.components.rememberGlassState
 import app.claudroid.ui.glass.LocalRootGlassBackdrop
@@ -90,8 +89,9 @@ private fun AppRoot(container: AppContainer) {
     val route = stack.last()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    // One captured page layer feeds the drawer; each screen still owns a finer layer
-    // for its own floating chrome.
+    // The app's single captured page layer. Screens receive it through
+    // LocalRootGlassBackdrop and mount it only on their content node; the floating
+    // chrome samples that node instead of sitting inside its own source.
     val pageGlass = rememberGlassState()
     val reduceMotion = LocalReduceMotion.current
 
@@ -179,9 +179,7 @@ private fun AppRoot(container: AppContainer) {
             ) {
                 AnimatedContent(
                     targetState = route,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .glassSource(pageGlass),
+                    modifier = Modifier.fillMaxSize(),
                     transitionSpec = {
                         fun level(value: String) = if (value == "home") 0 else 1
                         val forward = targetState != "home" && level(targetState) >= level(initialState)

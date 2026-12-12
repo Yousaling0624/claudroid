@@ -224,6 +224,25 @@ object AppType {
     val userBody = base(16f, 24f, family = SansFamily)
     val caption = base(11f, 14f, family = SansFamily)
     val captionMedium = base(11f, 14f, family = SansFamily, weight = FontWeight.Medium)
+    /** Slightly larger than [caption] for queued lines and the edit banner. */
+    val captionTight = base(11.5f, 16f, family = SansFamily)
+    val footnote = base(10.5f, 14f, family = SansFamily)
+    val hint = base(12.5f, 18f, family = SansFamily)
+    /** Landing subtitle under the serif greeting. */
+    val homeSubtitle = base(14f, 21f, family = SansFamily)
+    /** Floating top bar: the session title and its running sub-line. */
+    val pillTitle = base(15f, 20f, family = SansFamily, weight = FontWeight.SemiBold, letterSpacing = -0.1f)
+    val pillSubtitle = base(10.5f, 13f, family = SansFamily)
+    /** Full model name inside the top-bar pill; middle-ellipsised when it cannot fit. */
+    val modelPill = base(12.5f, 18f, family = SansFamily, weight = FontWeight.Medium)
+    /** Suggestion chips under the greeting, one quiet line each. */
+    val suggestionChip = base(12.5f, 18f, family = SansFamily, weight = FontWeight.Medium)
+    /** Full model name at the top of the model menu. */
+    val menuHeader = base(13f, 18f, family = SansFamily, weight = FontWeight.SemiBold, letterSpacing = -0.1f)
+    /** Action rows in the floating menus. */
+    val menuItem = base(14f, 20f, family = SansFamily)
+    /** Queue count above the queued rows. */
+    val queueCount = base(11f, 14f, family = SansFamily)
     val code = base(14f, 21f, family = MonoFamily)
 }
 
@@ -341,6 +360,7 @@ fun ClaudroidTheme(
     val claudroidColors = if (dark) DarkClaudroidColors else LightClaudroidColors
     val shapes = remember { ClaudroidShapes() }
     val spacing = remember { ClaudroidSpacing() }
+    val sizes = remember { ClaudroidSizes() }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -356,6 +376,7 @@ fun ClaudroidTheme(
         LocalClaudroidColors provides claudroidColors,
         LocalClaudroidShapes provides shapes,
         LocalClaudroidSpacing provides spacing,
+        LocalClaudroidSizes provides sizes,
         LocalGlassEnabled provides glassEnabled,
         LocalReduceMotion provides rememberReduceMotion(),
     ) {

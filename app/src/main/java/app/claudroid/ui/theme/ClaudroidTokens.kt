@@ -140,6 +140,73 @@ data class ClaudroidSpacing(
 )
 
 /**
+ * Component dimensions that are not part of the spacing rhythm.
+ *
+ * The floating chrome, the composer and the menus all need a few fixed sizes that
+ * are neither a gap nor a corner radius. Keeping them here means a component file
+ * reads as layout logic instead of a list of magic numbers, and the 44dp touch target
+ * (the accessibility floor for the round buttons) is defined exactly once.
+ */
+@Immutable
+data class ClaudroidSizes(
+    /** A type-safe zero for `mutableStateOf` and offset arithmetic. */
+    val zero: Dp = 0.dp,
+    /** Round buttons in the floating top bar. 44dp is the minimum comfortable target. */
+    val chromeButton: Dp = 44.dp,
+    val chromeIcon: Dp = 20.dp,
+    /** The bar row itself, below the status-bar inset. */
+    val topBarHeight: Dp = 60.dp,
+    val topBarHorizontalPadding: Dp = 12.dp,
+    val topBarVerticalPadding: Dp = 8.dp,
+    val topBarGap: Dp = 6.dp,
+    val titleMenuWidth: Dp = 236.dp,
+    val titleMenuVerticalOffset: Dp = 6.dp,
+    val titlePillHorizontalPadding: Dp = 14.dp,
+    val titleChevron: Dp = 12.dp,
+    /** The status dot in the title pill's running line. */
+    val titleDot: Dp = 2.4.dp,
+    /** The model pill never grows past this, so the title keeps a readable share. */
+    val modelPillMaxWidth: Dp = 172.dp,
+    val modelPillHorizontalPadding: Dp = 12.dp,
+    val modelPillMark: Dp = 12.dp,
+    val modelPillChevron: Dp = 11.dp,
+    /** Wide enough for a long mapped id to wrap onto a second line in the menu header. */
+    val modelMenuWidth: Dp = 296.dp,
+    val modelMenuMaxHeight: Dp = 420.dp,
+    /** Attach / send / stop buttons inside the composer. */
+    val composerAction: Dp = 40.dp,
+    /** Inner row height before the field grows; keeps one-line composer compact. */
+    val composerMinHeight: Dp = 40.dp,
+    val composerInset: Dp = 6.dp,
+    val composerHorizontalPadding: Dp = 14.dp,
+    val composerVerticalPadding: Dp = 8.dp,
+    val composerFieldHorizontal: Dp = 6.dp,
+    val composerFieldVertical: Dp = 8.dp,
+    val composerIcon: Dp = 19.dp,
+    val composerStopIcon: Dp = 16.dp,
+    val composerEditIcon: Dp = 14.dp,
+    val composerCancelIcon: Dp = 13.dp,
+    val queueCancelIcon: Dp = 12.dp,
+    val composerFocusBorder: Dp = 1.5.dp,
+    val composerFootnoteGap: Dp = 5.dp,
+    val slashPaletteMaxHeight: Dp = 300.dp,
+    val queueCancel: Dp = 28.dp,
+    val welcomeHalo: Dp = 62.dp,
+    val welcomeMark: Dp = 24.dp,
+    val welcomeGap: Dp = 14.dp,
+    val engineDot: Dp = 6.dp,
+    val engineDotGap: Dp = 9.dp,
+    /** Keeps the landing greeting in the optical centre above the composer overlay. */
+    val homeContentBottomInset: Dp = 120.dp,
+    /** Hairline borders that are not the glass rim itself. */
+    val hairline: Dp = 1.dp,
+    val flatElevation: Dp = 0.dp,
+    val menuShadowElevation: Dp = 10.dp,
+    val menuItemIcon: Dp = 18.dp,
+    val menuItemVerticalPadding: Dp = 9.dp,
+)
+
+/**
  * App-wide glass switch. `false` makes every new glass surface fall back to the
  * translucent-solid material; it also covers devices without RenderEffect.
  */
@@ -148,6 +215,7 @@ val LocalGlassEnabled = staticCompositionLocalOf { true }
 internal val LocalClaudroidColors = staticCompositionLocalOf { LightClaudroidColors }
 internal val LocalClaudroidShapes = staticCompositionLocalOf { ClaudroidShapes() }
 internal val LocalClaudroidSpacing = staticCompositionLocalOf { ClaudroidSpacing() }
+internal val LocalClaudroidSizes = staticCompositionLocalOf { ClaudroidSizes() }
 
 /**
  * Token facade for the new UI generation.
@@ -172,4 +240,9 @@ object ClaudroidTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalClaudroidSpacing.current
+
+    val sizes: ClaudroidSizes
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalClaudroidSizes.current
 }

@@ -95,7 +95,7 @@ import app.claudroid.data.activeTierSummary
 import app.claudroid.ui.components.glassSource
 import app.claudroid.ui.components.pageTransition
 import app.claudroid.ui.components.rememberGlassPickerState
-import app.claudroid.ui.components.rememberGlassState
+import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.data.tierMappingLabel
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.LocalReduceMotion
@@ -151,7 +151,7 @@ fun SettingsScreen(
     val engineState by container.engine.state.collectAsState()
     val logs by Logx.lines.collectAsState()
     val reduceMotion = LocalReduceMotion.current
-    val frostedState = rememberGlassState()
+    val frostedState = rememberPageGlass()
     // One picker state for the whole screen: pages open lists through LocalGlassPicker,
     // and the overlay below is composed once, above every page and the floating bar.
     val pickerState = rememberGlassPickerState()

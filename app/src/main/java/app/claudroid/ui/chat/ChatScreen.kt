@@ -122,13 +122,13 @@ import app.claudroid.ui.components.SlashAction
 import app.claudroid.ui.components.StopSlashCommand
 import app.claudroid.ui.components.TitleMenuWidth
 import app.claudroid.data.chatModelLabel
+import app.claudroid.data.composerModelLabel
 import app.claudroid.ui.components.glassSource
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.components.rememberAiSuggestions
-import app.claudroid.ui.components.rememberGlassState
 import app.claudroid.ui.components.rememberSuggestionSkeletonAlpha
-import app.claudroid.data.shortModelLabel
+import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.md.MarkdownText
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
@@ -258,7 +258,7 @@ fun ChatScreen(
         }
     }
 
-    val glassState = rememberGlassState()
+    val pageGlass = rememberPageGlass()
     val reduceMotion = LocalReduceMotion.current
     val headerHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
         FloatingTopBarHeight
@@ -289,8 +289,8 @@ fun ChatScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 // Keep the composer outside the sampled layer: its slash palette is a
-                // glass surface, and Haze forbids a child from living inside its source.
-                .glassSource(glassState)
+                // glass surface, and a glass child must not live inside its source.
+                .glassSource(pageGlass)
         ) {
             if (messages.isEmpty()) {
                 EmptyChat(
@@ -414,20 +414,19 @@ fun ChatScreen(
                     }
                 }
             },
-            frostedState = glassState,
+            frostedState = pageGlass,
         )
         }
 
         FloatingTopBar(
             title = title,
             subtitle = if (running) statusLine else null,
-            modelLabel = shortModelLabel(settings),
+            modelLabel = composerModelLabel(settings),
             running = running,
             onOpenDrawer = onOpenDrawer,
             onModelClick = { showModelMenu = !showModelMenu },
             onNewChat = onNewChat,
             modifier = Modifier.align(Alignment.TopCenter),
-            frostedState = glassState,
             titleMenuOpen = menuOpen,
             modelMenuOpen = showModelMenu,
             onTitleClick = { menuOpen = !menuOpen },

@@ -60,6 +60,15 @@ class ClaudroidTokensTest {
     }
 
     @Test
+    fun chromeTargetsMeetTheTouchFloor() {
+        val sizes = ClaudroidSizes()
+        assertEquals(44.dp, sizes.chromeButton)
+        assertEquals(40.dp, sizes.composerAction)
+        assertTrue("the bar must fit the round buttons", sizes.topBarHeight >= sizes.chromeButton)
+        assertTrue("the model pill must leave room for the title", sizes.modelPillMaxWidth > sizes.chromeButton)
+    }
+
+    @Test
     fun backgroundGradientIsPresentButSubtle() {
         listOf(LightClaudroidColors, DarkClaudroidColors).forEach { colors ->
             assertNotEquals(colors.backgroundGradientTop, colors.backgroundGradientBottom)
