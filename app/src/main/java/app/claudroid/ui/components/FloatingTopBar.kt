@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -183,23 +184,28 @@ private fun TopBarButton(
     val colors = ClaudroidTheme.colors
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
-    Box(
-        Modifier
-            .size(sizes.chromeButton)
-            .pressFeedback(shape = shapes.fullShape, dragMorph = true)
-            .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-            .quietClickable {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(sizes.chromeIcon),
-        )
+    // Geometry on a wrapper Box: the backdrop glass ignores an exact `.size()` placed
+    // before it, so the round control would shrink to its 18dp glyph. The wrapper owns
+    // the 44dp target; the glass fills it.
+    Box(Modifier.size(sizes.chromeButton)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pressFeedback(shape = shapes.fullShape, dragMorph = true)
+                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
+                .quietClickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onClick()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(sizes.chromeIcon),
+            )
+        }
     }
 }
 
@@ -340,33 +346,41 @@ private fun ModelPill(
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
     val spacing = ClaudroidTheme.spacing
-    Row(
+    // Height sits on a wrapper Box: a wrap-content glass row drops an explicit
+    // `.height()`, so the pill would otherwise shrink to the text line and never
+    // line up with the 44dp round buttons beside it.
+    Box(
         Modifier
             .height(sizes.chromeButton)
             .widthIn(max = maxWidth)
-            .pressFeedback(shape = shapes.fullShape, dragMorph = true)
-            .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-            .quietClickable {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            }
-            .padding(horizontal = sizes.modelPillHorizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        ClaudeMark(size = sizes.modelPillMark, color = colors.accent)
-        Spacer(Modifier.width(spacing.xxs))
-        MiddleEllipsisText(
-            text = label,
-            style = AppType.modelPill,
-            color = colors.textSecondary,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        Spacer(Modifier.width(spacing.xxs))
-        RotatingChevron(
-            expanded = menuOpen,
-            tint = colors.textTertiary,
-            size = sizes.modelPillChevron,
-        )
+        Row(
+            Modifier
+                .fillMaxHeight()
+                .pressFeedback(shape = shapes.fullShape, dragMorph = true)
+                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
+                .quietClickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onClick()
+                }
+                .padding(horizontal = sizes.modelPillHorizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ClaudeMark(size = sizes.modelPillMark, color = colors.accent)
+            Spacer(Modifier.width(spacing.xxs))
+            MiddleEllipsisText(
+                text = label,
+                style = AppType.modelPill,
+                color = colors.textSecondary,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.width(spacing.xxs))
+            RotatingChevron(
+                expanded = menuOpen,
+                tint = colors.textTertiary,
+                size = sizes.modelPillChevron,
+            )
+        }
     }
 }
 

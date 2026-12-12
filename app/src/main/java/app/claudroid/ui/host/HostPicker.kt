@@ -310,6 +310,11 @@ internal fun AnchoredPickerPanel(
                 .pointerInput(Unit) { detectTapGestures { onDismiss() } }
         )
 
+        // Placement, width and the measured size live on a plain wrapper Box. The
+        // backdrop-backed glass node does not honour layout modifiers placed before
+        // it in the same chain (offset/width/heightIn were dropped and the panel fell
+        // back to a full-width, top-aligned card), so the glass only fills a wrapper
+        // that already has its final geometry.
         Box(
             Modifier
                 .offset {
@@ -318,20 +323,25 @@ internal fun AnchoredPickerPanel(
                 .width(with(density) { panelWidthPx.toDp() })
                 .heightIn(max = with(density) { maxPanelHeightPx.toDp() })
                 .onSizeChanged { panelSize = it }
-                .graphicsLayer {
-                    alpha = progress
-                    scaleX = scale
-                    scaleY = scale
-                    this.transformOrigin = transformOrigin
-                }
-                .glassSurface(GlassSurfaceStyle.Popup, shapes.largeShape)
         ) {
-            Column(
+            Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(vertical = spacing.xs),
-                content = content,
-            )
+                    .graphicsLayer {
+                        alpha = progress
+                        scaleX = scale
+                        scaleY = scale
+                        this.transformOrigin = transformOrigin
+                    }
+                    .glassSurface(GlassSurfaceStyle.Popup, shapes.largeShape)
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = spacing.xs),
+                    content = content,
+                )
+            }
         }
     }
 }

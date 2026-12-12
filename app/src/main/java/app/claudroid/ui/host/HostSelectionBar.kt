@@ -3,10 +3,9 @@ package app.claudroid.ui.host
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -57,7 +56,6 @@ internal fun hostPhaseColor(phase: RemotePhase): Color {
  * closes and the bar settles to a new position. The pills are siblings of the
  * captured page, never part of it, so the glass can sample the greeting behind them.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HostSelectionBar(
     host: RemoteHostProfile?,
@@ -73,7 +71,7 @@ fun HostSelectionBar(
     val sizes = ClaudroidTheme.sizes
     val spacing = ClaudroidTheme.spacing
 
-    FlowRow(
+    Row(
         modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.md),
@@ -81,8 +79,7 @@ fun HostSelectionBar(
             space = spacing.xs,
             alignment = Alignment.CenterHorizontally,
         ),
-        verticalArrangement = Arrangement.spacedBy(spacing.xxs),
-        itemVerticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         TargetPill(
             icon = if (host == null) AppIcons.Terminal else AppIcons.Plug,
@@ -119,41 +116,48 @@ private fun TargetPill(
     val sizes = ClaudroidTheme.sizes
     val spacing = ClaudroidTheme.spacing
 
-    Row(
+    // Size on a wrapper instead of the glass row: the backdrop modifier measures a
+    // wrap-content glass node from its content, so a bare `.height()` on the row is
+    // ignored and the capsule collapses to the text line. The wrapper fixes the
+    // bounds the picker anchors to and gives the glass its full 32dp.
+    Box(
         Modifier
-            // Window coordinates: the picker overlay is mounted at the screen root
-            // and subtracts its own origin, exactly like the settings select row.
-            .onGloballyPositioned { onBounds(it.boundsInWindow()) }
             .height(sizes.hostPillHeight)
-            .pressFeedback(shape = shapes.fullShape)
-            .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-            .quietClickable(onClick = onClick)
-            .padding(horizontal = spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
+            .onGloballyPositioned { onBounds(it.boundsInWindow()) }
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(sizes.hostPillIcon),
-        )
-        Spacer(Modifier.width(spacing.xxs))
-        Text(
-            label,
-            style = AppType.suggestionChip,
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = maxLabelWidth),
-        )
-        if (dotColor != null) {
-            Spacer(Modifier.width(spacing.xxs))
-            Box(
-                Modifier
-                    .size(sizes.engineDot)
-                    .clip(shapes.fullShape)
-                    .background(dotColor)
+        Row(
+            Modifier
+                .fillMaxHeight()
+                .pressFeedback(shape = shapes.fullShape)
+                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
+                .quietClickable(onClick = onClick)
+                .padding(horizontal = spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(sizes.hostPillIcon),
             )
+            Spacer(Modifier.width(spacing.xxs))
+            Text(
+                label,
+                style = AppType.suggestionChip,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = maxLabelWidth),
+            )
+            if (dotColor != null) {
+                Spacer(Modifier.width(spacing.xxs))
+                Box(
+                    Modifier
+                        .size(sizes.engineDot)
+                        .clip(shapes.fullShape)
+                        .background(dotColor)
+                )
+            }
         }
     }
 }

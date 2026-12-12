@@ -306,20 +306,23 @@ fun ClaudeComposer(
                 .heightIn(min = sizes.composerMinHeight),
             verticalAlignment = Alignment.Bottom,
         ) {
-            Box(
-                Modifier
-                    .size(sizes.composerAction)
-                    .pressFeedback(shape = fullShape, dragMorph = true)
-                    .glassSurface(GlassSurfaceStyle.Chrome, fullShape)
-                    .quietClickable(onClick = onAttach),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    AppIcons.Plus,
-                    contentDescription = "添加附件",
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(sizes.composerIcon),
-                )
+            // Same glass-sizing rule as the top bar: exact size on a wrapper, glass fills.
+            Box(Modifier.size(sizes.composerAction)) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pressFeedback(shape = fullShape, dragMorph = true)
+                        .glassSurface(GlassSurfaceStyle.Chrome, fullShape)
+                        .quietClickable(onClick = onAttach),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        AppIcons.Plus,
+                        contentDescription = "添加附件",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(sizes.composerIcon),
+                    )
+                }
             }
             Spacer(Modifier.width(spacing.xxs))
             Box(Modifier.weight(1f)) {

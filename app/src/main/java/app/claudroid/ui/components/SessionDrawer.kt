@@ -182,12 +182,18 @@ private fun DrawerBody(
     val currentHost = remoteState.hosts.firstOrNull { sameHost(it.id, currentHostId) }
     val drawerShape = RoundedCornerShape(topEnd = shapes.large, bottomEnd = shapes.large)
 
+    // The face is sized by a plain wrapper: glass drops `.fillMaxWidth(0.88f)` when it
+    // shares the chain, which made the drawer cover the whole screen.
     Box(
         Modifier
             .fillMaxHeight()
             .fillMaxWidth(0.88f)
-            .glassSurface(GlassSurfaceStyle.Panel, drawerShape)
     ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .glassSurface(GlassSurfaceStyle.Panel, drawerShape)
+        ) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -195,37 +201,44 @@ private fun DrawerBody(
                 .navigationBarsPadding()
         ) {
             // Header: a chrome capsule so the brand stays legible over the blurred page.
-            Row(
+            // Height lives on a wrapper Box: a wrap-content glass row drops an explicit
+            // `.height()`, so the capsule would otherwise shrink to the text line.
+            Box(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = spacing.sm, vertical = spacing.xs)
                     .height(sizes.drawerHeaderHeight)
-                    .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-                    .padding(start = spacing.md, end = spacing.xxs),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                ClaudeMark(size = sizes.drawerBrandMark, color = colors.accent)
-                Spacer(Modifier.width(spacing.xs))
-                Text(
-                    "Claudroid",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.textPrimary,
-                )
-                Spacer(Modifier.weight(1f))
-                Box(
+                Row(
                     Modifier
-                        .size(sizes.chromeButton)
-                        .clip(shapes.fullShape)
-                        .pressFeedback(shape = shapes.fullShape)
-                        .quietClickable(onClick = onClose),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxSize()
+                        .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
+                        .padding(start = spacing.md, end = spacing.xxs),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        AppIcons.Close,
-                        contentDescription = "收起",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(sizes.menuItemIcon),
+                    ClaudeMark(size = sizes.drawerBrandMark, color = colors.accent)
+                    Spacer(Modifier.width(spacing.xs))
+                    Text(
+                        "Claudroid",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = colors.textPrimary,
                     )
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        Modifier
+                            .size(sizes.chromeButton)
+                            .clip(shapes.fullShape)
+                            .pressFeedback(shape = shapes.fullShape)
+                            .quietClickable(onClick = onClose),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            AppIcons.Close,
+                            contentDescription = "收起",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(sizes.menuItemIcon),
+                        )
+                    }
                 }
             }
 
@@ -361,6 +374,7 @@ private fun DrawerBody(
                     onClick = onSettings,
                 )
             }
+        }
         }
 
         footerMenuAnchor?.let { anchor ->
@@ -609,34 +623,39 @@ private fun DrawerStatusPill(
     val haptic = LocalHapticFeedback.current
     var bounds by remember { mutableStateOf<Rect?>(null) }
 
-    Row(
+    Box(
         modifier
-            .onGloballyPositioned { bounds = it.boundsInWindow() }
             .height(sizes.drawerFooterHeight)
-            .pressFeedback(shape = shapes.fullShape)
-            .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-            .quietClickable {
-                val anchor = bounds ?: return@quietClickable
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onOpen(anchor)
-            }
-            .padding(horizontal = spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
     ) {
-        Box(
+        Row(
             Modifier
-                .size(sizes.engineDot)
-                .clip(shapes.fullShape)
-                .background(dotColor)
-        )
-        Spacer(Modifier.width(sizes.engineDotGap))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+                .fillMaxHeight()
+                .pressFeedback(shape = shapes.fullShape)
+                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
+                .quietClickable {
+                    val anchor = bounds ?: return@quietClickable
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onOpen(anchor)
+                }
+                .padding(horizontal = spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(sizes.engineDot)
+                    .clip(shapes.fullShape)
+                    .background(dotColor)
+            )
+            Spacer(Modifier.width(sizes.engineDotGap))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -652,22 +671,27 @@ private fun DrawerFooterAction(
     val haptic = LocalHapticFeedback.current
 
     Box(
-        Modifier
-            .size(sizes.drawerFooterHeight)
-            .pressFeedback(shape = shapes.fullShape)
-            .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-            .quietClickable {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            },
+        Modifier.size(sizes.drawerFooterHeight),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(sizes.menuItemIcon),
-        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pressFeedback(shape = shapes.fullShape)
+                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
+                .quietClickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onClick()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(sizes.menuItemIcon),
+            )
+        }
     }
 }
 
