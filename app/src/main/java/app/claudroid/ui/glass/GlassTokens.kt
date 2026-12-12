@@ -5,6 +5,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
+ * Gaussian blur for a full-window modal scrim. Strong enough to dissolve page text
+ * into soft colour while the sheet above keeps the page's shapes as context.
+ */
+internal val GlassScrimBlur = 24.dp
+
+/**
  * Material parameters for one glass surface style.
  *
  * Colours are not duplicated here: the body tint, 1dp border and top sheen all read

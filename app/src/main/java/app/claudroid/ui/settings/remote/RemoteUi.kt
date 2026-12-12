@@ -33,13 +33,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.claudroid.remote.RemoteHostProfile
 import app.claudroid.remote.RemotePhase
 import app.claudroid.remote.RemoteTunnelStatus
+import app.claudroid.ui.components.GlassScrim
 import app.claudroid.ui.components.GlassState
 import app.claudroid.ui.components.GhostButton
 import app.claudroid.ui.components.PrimaryButton
 import app.claudroid.ui.components.SettingsGlassDialog
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
+import app.claudroid.ui.glass.GlassScrimBlur
 import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.LocalRootGlassBackdrop
 import app.claudroid.ui.glass.glassSurface
 import app.claudroid.ui.host.remotePhaseLabel
 import app.claudroid.ui.theme.ClaudroidTheme
@@ -158,20 +161,19 @@ internal fun RemoteSheet(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val sheetMaxHeight = maxHeight * sizes.pickerMaxHeightFraction
-        // Dark mode's textPrimary is the palette's warm white; using it as a scrim
-        // would lift the page to gray instead of dimming it. Background is the dark
-        // neutral that belongs to the palette, same as GlassScrim and the pickers.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    if (colors.dark) {
-                        colors.background.copy(alpha = 0.46f)
-                    } else {
-                        colors.textPrimary.copy(alpha = 0.22f)
-                    }
-                )
-                .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        // The scrim is a real Gaussian blur of the page, not a flat wash: a modal
+        // sheet should read as glass over the content, the same way
+        // SettingsGlassDialog treats the page behind a confirm. Dark mode's
+        // textPrimary is warm white, so GlassScrim dims with canvas instead and
+        // never lifts the page to gray. Below API 31 (no RenderEffect) it degrades
+        // to that same translucent canvas wash.
+        GlassScrim(
+            frostedState = LocalRootGlassBackdrop.current,
+            onTap = onDismiss,
+            modifier = Modifier.fillMaxSize(),
+            blurRadius = GlassScrimBlur,
+            tintAlpha = 0.20f,
+            dimAlpha = 0.12f,
         )
         Box(
             Modifier
