@@ -1,5 +1,6 @@
 package app.claudroid.data
 
+import app.claudroid.core.AttachmentRefs
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -85,7 +86,12 @@ data class ChatSession(
             }
             message.blocks
                 .filterIsInstance<Block.Text>()
-                .map { it.text.trim() }
+                .map { block ->
+                    // The drawer shows the message, not the CLI's wire format.
+                    AttachmentRefs.strip(block.text).ifEmpty {
+                        if (AttachmentRefs.names(block.text).isNotEmpty()) "附件" else ""
+                    }
+                }
                 .filter { it.isNotEmpty() }
                 .joinToString(" ")
                 .replace(Regex("\\s+"), " ")

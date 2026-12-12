@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import app.claudroid.chat.PendingMessage
+import app.claudroid.core.AttachmentRefs
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.GlassSurfaceStyle
 import app.claudroid.ui.glass.glassSurface
@@ -87,6 +88,9 @@ fun ClaudeComposer(
     onStop: () -> Unit,
     onAttach: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Picked files are chips above the field; the draft text itself stays clean. */
+    attachments: List<AttachmentItem> = emptyList(),
+    onRemoveAttachment: (String) -> Unit = {},
     editing: Boolean = false,
     onCancelEdit: () -> Unit = {},
     /** Follow-ups accepted while [running]; sent in order after the current turn. */
@@ -130,9 +134,13 @@ fun ClaudeComposer(
     // While a turn runs, an empty field still means Stop; as soon as there is text
     // the same button sends, and ChatController queues the message behind the
     // current turn. That keeps long subagent runs from locking the composer.
-    val hasText = value.isNotBlank()
-    val showStop = running && !hasText
-    val enabled = showStop || hasText
+    // A picked attachment also counts as content: an image with no caption is a
+    // complete message on its own.
+    val hasContent = value.isNotBlank() || attachments.isNotEmpty()
+    val showStop = running && !hasContent
+    val enabled = showStop || hasContent
+    val placeholderText =
+        if (attachments.isNotEmpty()) "为附件补充说明…（可选）" else placeholder
     val sendColor by animateColorAsState(
         targetValue = if (enabled) colors.accent else colors.surfaceRaised,
         animationSpec = tween(Motion.MEDIUM, easing = Motion.EaseChrome),
@@ -266,7 +274,7 @@ fun ClaudeComposer(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            item.text.replace('\n', ' '),
+                            AttachmentRefs.strip(item.text).replace('\n', ' ').ifBlank { "附件" },
                             style = AppType.captionTight,
                             color = colors.textSecondary,
                             maxLines = 1,
@@ -292,7 +300,7 @@ fun ClaudeComposer(
             }
         }
 
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .glassSurface(GlassSurfaceStyle.Panel, shape)
@@ -304,97 +312,112 @@ fun ClaudeComposer(
                 .animateContentSize()
                 .padding(sizes.composerInset)
                 .heightIn(min = sizes.composerMinHeight),
-            verticalAlignment = Alignment.Bottom,
         ) {
-            // Fixed 40dp target on the wrapper; the glass fills it.
-            Box(Modifier.size(sizes.composerAction)) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .pressFeedback(shape = fullShape, dragMorph = true)
-                        .glassSurface(GlassSurfaceStyle.Chrome, fullShape)
-                        .quietClickable(onClick = onAttach),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        AppIcons.Plus,
-                        contentDescription = "添加附件",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(sizes.composerIcon),
-                    )
-                }
-            }
-            Spacer(Modifier.width(spacing.xxs))
-            Box(Modifier.weight(1f)) {
-                if (value.isEmpty()) {
-                    Text(
-                        placeholder,
-                        style = AppType.userBody,
-                        color = colors.textTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(
-                            horizontal = sizes.composerFieldHorizontal,
-                            vertical = sizes.composerFieldVertical,
-                        ),
-                    )
-                }
-                BasicTextField(
-                    value = value,
-                    onValueChange = ::handleValueChange,
-                    textStyle = AppType.userBody.copy(color = colors.textPrimary),
-                    cursorBrush = SolidColor(colors.accent),
-                    maxLines = 7,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = sizes.composerFieldHorizontal,
-                            vertical = sizes.composerFieldVertical,
-                        )
-                        .then(focusModifier)
-                        .onFocusChanged { focused = it.isFocused },
+            if (attachments.isNotEmpty()) {
+                ComposerAttachmentTray(
+                    attachments = attachments,
+                    onRemove = onRemoveAttachment,
+                    modifier = Modifier.padding(
+                        start = sizes.composerFieldHorizontal,
+                        end = sizes.composerFieldHorizontal,
+                        bottom = spacing.xs,
+                    ),
                 )
             }
-            Spacer(Modifier.width(spacing.xxs))
-            Box(
-                Modifier
-                    .size(sizes.composerAction)
-                    // The morph layer already presses to chromeScale; a second legacy
-                    // scale on the same button would compound into a 0.90 press.
-                    .pressFeedback(shape = fullShape, dragMorph = true)
-                    .clip(fullShape)
-                    .background(sendColor)
-                    .clickable(
-                        interactionSource = sendInteraction,
-                        indication = null,
-                        enabled = enabled,
-                    ) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (showStop) onStop() else onSend()
-                    },
-                contentAlignment = Alignment.Center,
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
             ) {
-                if (showStop) {
-                    Icon(
-                        AppIcons.Stop,
-                        contentDescription = "停止",
-                        tint = colors.onAccent,
-                        modifier = Modifier.size(sizes.composerStopIcon),
+                // Fixed 40dp target on the wrapper; the glass fills it.
+                Box(Modifier.size(sizes.composerAction)) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .pressFeedback(shape = fullShape, dragMorph = true)
+                            .glassSurface(GlassSurfaceStyle.Chrome, fullShape)
+                            .quietClickable(onClick = onAttach),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            AppIcons.Plus,
+                            contentDescription = "添加附件",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(sizes.composerIcon),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(spacing.xxs))
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(
+                            placeholderText,
+                            style = AppType.userBody,
+                            color = colors.textTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(
+                                horizontal = sizes.composerFieldHorizontal,
+                                vertical = sizes.composerFieldVertical,
+                            ),
+                        )
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = ::handleValueChange,
+                        textStyle = AppType.userBody.copy(color = colors.textPrimary),
+                        cursorBrush = SolidColor(colors.accent),
+                        maxLines = 7,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = sizes.composerFieldHorizontal,
+                                vertical = sizes.composerFieldVertical,
+                            )
+                            .then(focusModifier)
+                            .onFocusChanged { focused = it.isFocused },
                     )
-                } else {
-                    Icon(
-                        AppIcons.ArrowUp,
-                        contentDescription = "发送",
-                        tint = if (enabled) colors.onAccent else colors.textTertiary,
-                        modifier = Modifier.size(sizes.composerIcon),
-                    )
+                }
+                Spacer(Modifier.width(spacing.xxs))
+                Box(
+                    Modifier
+                        .size(sizes.composerAction)
+                        // The morph layer already presses to chromeScale; a second legacy
+                        // scale on the same button would compound into a 0.90 press.
+                        .pressFeedback(shape = fullShape, dragMorph = true)
+                        .clip(fullShape)
+                        .background(sendColor)
+                        .clickable(
+                            interactionSource = sendInteraction,
+                            indication = null,
+                            enabled = enabled,
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (showStop) onStop() else onSend()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (showStop) {
+                        Icon(
+                            AppIcons.Stop,
+                            contentDescription = "停止",
+                            tint = colors.onAccent,
+                            modifier = Modifier.size(sizes.composerStopIcon),
+                        )
+                    } else {
+                        Icon(
+                            AppIcons.ArrowUp,
+                            contentDescription = "发送",
+                            tint = if (enabled) colors.onAccent else colors.textTertiary,
+                            modifier = Modifier.size(sizes.composerIcon),
+                        )
+                    }
                 }
             }
         }
         Spacer(Modifier.height(sizes.composerFootnoteGap))
         Text(
-            if (running && hasText) "任务执行中，发送后将排队，本轮结束后自动发送。"
+            if (running && hasContent) "任务执行中，发送后将排队，本轮结束后自动发送。"
             else "Agent 可能修改系统文件，请确认它执行的命令。",
             style = AppType.footnote,
             color = colors.textTertiary,
@@ -425,6 +448,34 @@ private fun ComposerPreview() {
                 onValueChange = {},
                 placeholder = "有什么可以帮你的？",
                 running = false,
+                onSend = {},
+                onStop = {},
+                onAttach = {},
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "输入栏 · 带附件",
+    widthDp = 360,
+    heightDp = 520,
+    uiMode = Configuration.UI_MODE_NIGHT_NO,
+)
+@Composable
+private fun ComposerAttachmentsPreview() {
+    GlassPreviewHost {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            ClaudeComposer(
+                value = "",
+                onValueChange = {},
+                placeholder = "有什么可以帮你的？",
+                running = false,
+                attachments = listOf(
+                    AttachmentItem("attachments/photo.jpg", "photo.jpg", null, isImage = true),
+                    AttachmentItem("attachments/扫描.pdf", "扫描.pdf", null, isImage = false),
+                ),
+                onRemoveAttachment = {},
                 onSend = {},
                 onStop = {},
                 onAttach = {},

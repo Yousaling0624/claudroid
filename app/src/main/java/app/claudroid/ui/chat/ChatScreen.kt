@@ -103,6 +103,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.claudroid.AppContainer
+import app.claudroid.core.AttachmentRefs
 import app.claudroid.core.Attachments
 import app.claudroid.core.WebSource
 import app.claudroid.chat.AskUserQuestionInput
@@ -124,6 +125,7 @@ import app.claudroid.ui.components.FloatingMenu
 import app.claudroid.ui.components.FloatingMenuItem
 import app.claudroid.ui.components.FloatingTopBar
 import app.claudroid.ui.components.FloatingTopBarHeight
+import app.claudroid.ui.components.MessageAttachmentRow
 import app.claudroid.ui.components.ModelDropdownMenu
 import app.claudroid.ui.components.OrganicHalo
 import app.claudroid.ui.components.Motion
@@ -131,6 +133,7 @@ import app.claudroid.ui.components.RotatingChevron
 import app.claudroid.ui.components.SlashAction
 import app.claudroid.ui.components.TitleMenuWidth
 import app.claudroid.ui.components.chatSlashCommands
+import app.claudroid.ui.components.resolveAttachments
 import app.claudroid.data.chatModelLabel
 import app.claudroid.data.composerModelLabel
 import app.claudroid.ui.components.glassSource
@@ -150,6 +153,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 fun ChatScreen(
@@ -187,6 +191,13 @@ fun ChatScreen(
     val remoteHostId = session?.hostId
 
     var input by rememberSaveable(sessionId) { mutableStateOf("") }
+    // Picked files live beside the draft instead of inside it: the field keeps only
+    // prose, and send merges the `@attachments/...` line back into the prompt. That
+    // line remains the wire format for the CLI and the remote uploader.
+    var pendingAttachments by rememberSaveable(sessionId) { mutableStateOf(arrayListOf<String>()) }
+    // Bumped when the composer is cleared (send or edit cancel), so an import that
+    // finishes afterwards cannot drop a stale chip into an already-sent draft.
+    var attachmentEpoch by remember { mutableStateOf(0) }
     var editingId by rememberSaveable(sessionId) { mutableStateOf<String?>(null) }
     var searching by rememberSaveable(sessionId) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(sessionId) { mutableStateOf("") }
@@ -222,15 +233,30 @@ fun ChatScreen(
             controller.consumeTitleNotice()
         }
     }
+    val workspaceDir = container.workspaces.activeDir()
+    val attachmentItems = remember(pendingAttachments, workspaceDir) {
+        resolveAttachments(workspaceDir, pendingAttachments)
+    }
+
+    fun addAttachment(ref: String) {
+        if (ref !in pendingAttachments) {
+            pendingAttachments = ArrayList(pendingAttachments).apply { add(ref) }
+        }
+    }
+
     // Picked files are copied into the workspace and referenced as @attachments/<name>,
-    // which is exactly the syntax Claude Code understands for file references.
+    // which is exactly the syntax Claude Code understands for file references. The ref
+    // is held in `pendingAttachments` instead of the draft, so the composer can draw a
+    // thumbnail rather than showing the raw path.
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
+            val epoch = attachmentEpoch
             scope.launch {
-                val result = withContext(Dispatchers.IO) { Attachments.import(context, uri, container.workspaces.activeDir()) }
+                val result = withContext(Dispatchers.IO) { Attachments.import(context, uri, workspaceDir) }
                 result.onSuccess { file ->
-                    val rel = Attachments.relativePath(container.workspaces.activeDir(), file)
-                    input = (if (input.isBlank()) "" else input.trimEnd() + " ") + "@$rel "
+                    if (epoch == attachmentEpoch) {
+                        addAttachment(Attachments.relativePath(workspaceDir, file))
+                    }
                 }.onFailure { controller.notifyError("附件导入失败：${it.message}") }
             }
         }
@@ -458,10 +484,15 @@ fun ChatScreen(
                                             statusLine = statusLine,
                                             canEdit = !running && message.role == Role.USER,
                                             canRegenerate = !running && message.id == lastAssistantId,
+                                            attachmentDir = workspaceDir,
                                             onEdit = {
-                                                input = message.blocks
+                                                val raw = message.blocks
                                                     .filterIsInstance<Block.Text>()
                                                     .joinToString("\n") { it.text }
+                                                // Editing returns refs to the chip tray so the
+                                                // raw path never reappears in the field.
+                                                input = AttachmentRefs.strip(raw)
+                                                pendingAttachments = ArrayList(AttachmentRefs.refs(raw))
                                                 editingId = message.id
                                             },
                                             onRegenerate = {
@@ -564,7 +595,7 @@ fun ChatScreen(
             queued = queued,
             onCancelQueued = { controller.cancelQueued(it) },
             onSend = {
-                val text = input
+                val text = AttachmentRefs.append(input, pendingAttachments)
                 val editId = editingId
                 if (text.isNotBlank()) {
                     if (editId != null) {
@@ -572,22 +603,32 @@ fun ChatScreen(
                         // clearing first would lose both without sending anything.
                         if (controller.resendFrom(editId, text)) {
                             input = ""
+                            pendingAttachments = arrayListOf()
+                            attachmentEpoch++
                             editingId = null
                             followBottom = true
                         }
                     } else if (controller.send(text)) {
                         // Keep the draft if the queue is full (send returned false).
                         input = ""
+                        pendingAttachments = arrayListOf()
+                        attachmentEpoch++
                         followBottom = true
                     }
                 }
             },
             onStop = { controller.stop() },
             onAttach = { filePicker.launch(arrayOf("*/*")) },
+            attachments = attachmentItems,
+            onRemoveAttachment = { ref ->
+                pendingAttachments = ArrayList(pendingAttachments).apply { remove(ref) }
+            },
             editing = editingId != null,
             onCancelEdit = {
                 editingId = null
                 input = ""
+                pendingAttachments = arrayListOf()
+                attachmentEpoch++
             },
             focusRequester = composerFocus,
             slashCommands = slashCommands,
@@ -1036,11 +1077,17 @@ private fun MessageRow(
     statusLine: String,
     canEdit: Boolean,
     canRegenerate: Boolean,
+    attachmentDir: File,
     onEdit: () -> Unit,
     onRegenerate: () -> Unit,
 ) {
     when (message.role) {
-        Role.USER -> UserBubble(message, canEdit = canEdit, onEdit = onEdit)
+        Role.USER -> UserBubble(
+            message = message,
+            canEdit = canEdit,
+            attachmentDir = attachmentDir,
+            onEdit = onEdit,
+        )
 
         Role.ASSISTANT -> AssistantMessage(
             message = message,
@@ -1057,8 +1104,18 @@ private fun MessageRow(
 }
 
 @Composable
-private fun UserBubble(message: ChatMessage, canEdit: Boolean, onEdit: () -> Unit) {
-    val text = message.blocks.filterIsInstance<Block.Text>().joinToString("\n") { it.text }
+private fun UserBubble(
+    message: ChatMessage,
+    canEdit: Boolean,
+    attachmentDir: File,
+    onEdit: () -> Unit,
+) {
+    val raw = message.blocks.filterIsInstance<Block.Text>().joinToString("\n") { it.text }
+    // The prompt still carries `@attachments/...` for the CLI, but the bubble shows
+    // the picture itself: strip the refs and resolve them against the workspace.
+    val text = remember(raw) { AttachmentRefs.strip(raw) }
+    val refs = remember(raw) { AttachmentRefs.refs(raw) }
+    val attachments = remember(refs, attachmentDir) { resolveAttachments(attachmentDir, refs) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val maxBubbleWidth = maxWidth * 0.8f
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
@@ -1069,12 +1126,22 @@ private fun UserBubble(message: ChatMessage, canEdit: Boolean, onEdit: () -> Uni
                     .background(MaterialTheme.appColors.surface1)
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                SelectionContainer {
-                    Text(
-                        text = text,
-                        style = AppType.userBody,
-                        color = MaterialTheme.appColors.ink,
-                    )
+                Column {
+                    if (attachments.isNotEmpty()) {
+                        MessageAttachmentRow(attachments)
+                    }
+                    if (text.isNotEmpty()) {
+                        if (attachments.isNotEmpty()) {
+                            Spacer(Modifier.height(ClaudroidTheme.spacing.xs))
+                        }
+                        SelectionContainer {
+                            Text(
+                                text = text,
+                                style = AppType.userBody,
+                                color = MaterialTheme.appColors.ink,
+                            )
+                        }
+                    }
                 }
             }
             if (canEdit) {

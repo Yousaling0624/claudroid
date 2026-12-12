@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import app.claudroid.AppContainer
+import app.claudroid.core.AttachmentRefs
 import app.claudroid.core.Attachments
 import app.claudroid.data.AppSettings
 import app.claudroid.data.Block
@@ -69,6 +70,7 @@ import app.claudroid.ui.components.glassSource
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.components.rememberAiSuggestions
+import app.claudroid.ui.components.resolveAttachments
 import app.claudroid.ui.components.sessionTimeLabel
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.rememberPageGlass
@@ -118,6 +120,11 @@ fun HomeScreen(
     }
     val suggestions = rememberAiSuggestions(settings, resetKey)
     var input by rememberSaveable { mutableStateOf("") }
+    // Picked files stay beside the draft; send merges the `@attachments/...` line that
+    // the CLI and the remote uploader expect. Until then the composer draws chips, so
+    // the raw path never shows up in the text field.
+    var pendingAttachments by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var attachmentEpoch by remember { mutableStateOf(0) }
     var attachmentError by remember { mutableStateOf<String?>(null) }
     var showModelMenu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -156,19 +163,31 @@ fun HomeScreen(
     // "新对话" from the drawer/top bar must also drop a half-typed draft.
     LaunchedEffect(resetKey) {
         input = ""
+        pendingAttachments = arrayListOf()
+        attachmentEpoch++
         attachmentError = null
+    }
+
+    val workspaceDir = container.workspaces.activeDir()
+    val attachmentItems = remember(pendingAttachments, workspaceDir) {
+        resolveAttachments(workspaceDir, pendingAttachments)
     }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
+            val epoch = attachmentEpoch
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
-                    Attachments.import(context, uri, container.workspaces.activeDir())
+                    Attachments.import(context, uri, workspaceDir)
                 }
                 result.onSuccess { file ->
-                    val rel = Attachments.relativePath(container.workspaces.activeDir(), file)
-                    input = (if (input.isBlank()) "" else input.trimEnd() + " ") + "@$rel "
-                    attachmentError = null
+                    if (epoch == attachmentEpoch) {
+                        val rel = Attachments.relativePath(workspaceDir, file)
+                        if (rel !in pendingAttachments) {
+                            pendingAttachments = ArrayList(pendingAttachments).apply { add(rel) }
+                        }
+                        attachmentError = null
+                    }
                 }.onFailure {
                     attachmentError = "附件导入失败：${it.message ?: "请换一个文件重试"}"
                 }
@@ -177,9 +196,12 @@ fun HomeScreen(
     }
 
     fun submit() {
-        val text = input.trim()
-        if (text.isEmpty()) return
+        val text = AttachmentRefs.append(input, pendingAttachments)
+        if (text.isBlank()) return
         input = ""
+        pendingAttachments = arrayListOf()
+        attachmentEpoch++
+        attachmentError = null
         // Local sends carry null/null; a remote cwd is only meaningful with a host.
         onSend(text, hostId, remoteCwd.takeIf { hostId != null })
     }
@@ -320,6 +342,10 @@ fun HomeScreen(
                 onSend = ::submit,
                 onStop = {},
                 onAttach = { filePicker.launch(arrayOf("*/*")) },
+                attachments = attachmentItems,
+                onRemoveAttachment = { ref ->
+                    pendingAttachments = ArrayList(pendingAttachments).apply { remove(ref) }
+                },
                 slashCommands = BaseSlashCommands,
                 onSlashAction = { action ->
                     when (action) {

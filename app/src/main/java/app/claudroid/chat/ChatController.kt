@@ -1,6 +1,7 @@
 package app.claudroid.chat
 
 import app.claudroid.AppContainer
+import app.claudroid.core.AttachmentRefs
 import app.claudroid.core.Logx
 import app.claudroid.core.WebSources
 import app.claudroid.data.AppSettings
@@ -804,7 +805,9 @@ class ChatController(private val container: AppContainer, val sessionId: String)
 
         var session = _session.value ?: ChatSession(id = sessionId)
         if (session.title == "新对话") {
-            session = session.copy(title = userText.replace('\n', ' ').take(28))
+            // An attachment-only first message must not name the chat after a raw path.
+            val titleText = AttachmentRefs.strip(userText).replace('\n', ' ').take(28)
+            session = session.copy(title = titleText.ifBlank { "附件" })
             setTitle(session.title)
             titleIsTemporary = true
         }
@@ -1074,7 +1077,7 @@ class ChatController(private val container: AppContainer, val sessionId: String)
      * skipped (it may come from replaying history whose attachment is already remote).
      */
     private suspend fun uploadRemoteAttachments(hostId: String, remoteCwd: String, prompt: String) {
-        val names = ATTACHMENT_REF.findAll(prompt).map { it.groupValues[1] }.toSet()
+        val names = AttachmentRefs.names(prompt)
         if (names.isEmpty()) return
         val localDir = File(container.workspaces.activeDir(), "attachments")
         val remoteDir = remoteCwd.trimEnd('/')
@@ -1330,8 +1333,5 @@ class ChatController(private val container: AppContainer, val sessionId: String)
     private companion object {
         /** The Claude Code tool that carries questions for the user, not a tool call. */
         const val ASK_USER_QUESTION = "AskUserQuestion"
-
-        /** Same sanitised filenames `Attachments.import` produces (no spaces or slash). */
-        val ATTACHMENT_REF = Regex("""@attachments/([A-Za-z0-9._\-一-龥]+)""")
     }
 }

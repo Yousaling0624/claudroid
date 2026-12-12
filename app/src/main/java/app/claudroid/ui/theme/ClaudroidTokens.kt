@@ -216,6 +216,16 @@ data class ClaudroidSizes(
     val queueCancelIcon: Dp = 12.dp,
     val composerFocusBorder: Dp = 1.5.dp,
     val composerFootnoteGap: Dp = 5.dp,
+    /** Picked attachments: a square thumbnail in the composer tray, larger in a bubble. */
+    val attachmentTile: Dp = 56.dp,
+    val messageAttachmentTile: Dp = 64.dp,
+    val attachmentTileIcon: Dp = 22.dp,
+    /** A non-image chip stays readable without pushing the next attachment off-screen. */
+    val attachmentFileMaxWidth: Dp = 180.dp,
+    /** The × badge sitting on the tile's top-right corner. */
+    val attachmentRemove: Dp = 24.dp,
+    val attachmentRemoveIcon: Dp = 12.dp,
+    val attachmentRemoveInset: Dp = 3.dp,
     val slashPaletteMaxHeight: Dp = 300.dp,
     /** Inline remote-permission cards: the round glyph tile and the question list cap. */
     val permissionIconTile: Dp = 34.dp,
