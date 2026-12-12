@@ -37,7 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -66,6 +68,7 @@ import app.claudroid.engine.EngineManager
 import app.claudroid.engine.openai.ModelCatalog
 import app.claudroid.ui.components.CodeCard
 import app.claudroid.ui.components.GhostButton
+import app.claudroid.ui.components.GlassIconButton
 import app.claudroid.ui.components.ModelListSheet
 import app.claudroid.ui.components.PrimaryButton
 import app.claudroid.ui.components.SettingsGlassDialog
@@ -86,6 +89,10 @@ import app.claudroid.ui.settings.components.SettingsNoteTone
 import app.claudroid.ui.settings.components.SettingsOption
 import app.claudroid.ui.settings.components.SettingsScaffold
 import app.claudroid.ui.settings.components.SettingsSection
+import app.claudroid.ui.settings.components.filterLogLines
+import app.claudroid.ui.settings.components.networkProxyLabel
+import app.claudroid.ui.settings.components.validateClaudeWorkDir
+import app.claudroid.ui.settings.components.validateNetworkProxy
 import app.claudroid.ui.settings.remote.RemoteFilesPage
 import app.claudroid.ui.settings.remote.RemoteHostDetailPage
 import app.claudroid.ui.settings.remote.RemoteHostsPage
@@ -93,6 +100,7 @@ import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalReduceMotion
 import app.claudroid.ui.theme.SettingsType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -453,6 +461,7 @@ fun SettingsScreen(
                     scrollState = scrollState,
                     backLabel = pageBackLabel,
                     onBack = { goBack() },
+                    onClearLogs = { Logx.clear() },
                 )
 
                 SubPage.EXTRA_ENV -> EnvPage(
@@ -509,6 +518,7 @@ fun SettingsScreen(
                                 if (mode != EngineMode.PROOT) container.engine.probeRoot()
                             }
                         },
+                        onEdit = editSettings,
                         onInstall = { scope.launch { container.engine.install(force = true) } },
                         onCheckUpdate = {
                             scope.launch { container.engine.checkForUpdate(quiet = false) }
@@ -525,6 +535,9 @@ fun SettingsScreen(
                         onProbeRoot = {
                             container.engine.probeRoot()
                             container.engine.rootProbeReport()
+                        },
+                        onRefreshNetwork = {
+                            container.engine.ensureNetworkConfig(force = true)
                         },
                         onUninstall = { showUninstall = true },
                         onOpenPermissions = { openSub(SubPage.PERMISSIONS) },
@@ -621,6 +634,7 @@ fun SettingsScreen(
                         onBack = { goBack() },
                         onEdit = editSettings,
                         onOpenEnv = { openSub(SubPage.EXTRA_ENV) },
+                        onCompactSessions = { container.sessions.compactAll() },
                     )
 
                     SettingsDestination.ABOUT -> AboutPage(
@@ -1135,10 +1149,12 @@ private fun EnginePage(
     backLabel: String,
     onBack: () -> Unit,
     onEngineMode: (EngineMode) -> Unit,
+    onEdit: ((AppSettings) -> AppSettings) -> Unit,
     onInstall: () -> Unit,
     onCheckUpdate: () -> Unit,
     onSelfTest: () -> Unit,
     onProbeRoot: suspend () -> String,
+    onRefreshNetwork: suspend () -> EngineManager.NetworkRefreshResult,
     onUninstall: () -> Unit,
     onOpenPermissions: () -> Unit,
 ) {
@@ -1151,171 +1167,271 @@ private fun EnginePage(
     // leaking a stale report into the next visit.
     var rootReport by remember { mutableStateOf<String?>(null) }
     var probing by remember { mutableStateOf(false) }
+    // The proxy editor is a dialog because the stored value may contain credentials;
+    // the row only shows a redacted label. It stays a sibling of the scaffold so the
+    // in-window glass dialog is not constrained by the scrolling page column.
+    var showProxyEditor by remember { mutableStateOf(false) }
+    var refreshingNetwork by remember { mutableStateOf(false) }
+    var networkNotice by remember { mutableStateOf<String?>(null) }
+    var networkTone by remember { mutableStateOf(SettingsNoteTone.Neutral) }
     val rootStatus = when {
         engineState.rootGranted && engineState.chrootAvailable -> "root 已授权，chroot 可用"
         engineState.rootGranted -> "root 已授权，chroot 不可用（PRoot 降级）"
         else -> "未获得 root；不影响 PRoot 模式运行"
     }
-    SettingsScaffold(
-        title = "引擎与权限",
-        subtitle = "内置官方 CLI；PRoot 免 root，有 root 时可用 chroot。",
-        backLabel = backLabel,
-        scrollState = scrollState,
-        onBack = onBack,
-    ) {
-        SettingsSection(
-            "Claude Code 引擎",
-            "内置官方二进制，从 npm registry 跟随官方升级。",
+    Box(Modifier.fillMaxSize()) {
+        SettingsScaffold(
+            title = "引擎与权限",
+            subtitle = "内置官方 CLI；PRoot 免 root，有 root 时可用 chroot。",
+            backLabel = backLabel,
+            scrollState = scrollState,
+            onBack = onBack,
         ) {
-            SettingsCard {
-                SettingsItem(title = "已安装", value = engineState.installedVersion ?: "未安装")
-                SettingsItem(title = "官方最新", value = engineState.latestVersion ?: "未检查")
-                SettingsItem(title = "CPU 架构", value = engineState.arch ?: "未知")
-                SettingsItem(
-                    title = "安装位置",
-                    subtitle = engineState.jailPath ?: "尚未安装",
-                )
-                SettingsItem(
-                    title = "运行方式",
-                    subtitle = engineState.engineLabel(settings.engineMode),
-                )
-                SettingsItem(
-                    title = "PRoot 组件",
-                    value = if (engineState.prootAvailable) {
-                        "已打包（无需 root）"
-                    } else {
-                        "缺失（请安装正式 APK）"
-                    },
-                )
-                SettingsItem(
-                    title = "存储占用",
-                    subtitle = usage?.let {
-                        "工作区 ${formatBytes(it.workspaceBytes)} · 会话 ${formatBytes(it.sessionBytes)}"
-                    } ?: "安装引擎后可查看",
-                    value = usage?.let { formatBytes(it.totalBytes) },
-                )
-                SettingsDropdown(
-                    label = "引擎模式",
-                    value = settings.engineMode.name,
-                    enabled = engineState.phase != EngineManager.Phase.Working,
-                    options = EngineMode.entries.map { mode ->
-                        SettingsOption(
-                            value = mode.name,
-                            label = mode.label,
-                            description = mode.hint,
-                        )
-                    },
-                    onSelect = { name ->
-                        EngineMode.entries.firstOrNull { it.name == name }?.let(onEngineMode)
-                    },
-                    helper = settings.engineMode.hint,
-                )
-            }
-            if (engineState.phase == EngineManager.Phase.Working) {
-                Spacer(Modifier.height(spacing.sm))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(sizes.settingsProgressTrack)
-                        .clip(shapes.fullShape)
-                        .background(colors.surfaceRaised),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(engineState.fraction.coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .background(colors.accent),
+            SettingsSection(
+                "Claude Code 引擎",
+                "内置官方二进制，从 npm registry 跟随官方升级。",
+            ) {
+                SettingsCard {
+                    SettingsItem(title = "已安装", value = engineState.installedVersion ?: "未安装")
+                    SettingsItem(title = "官方最新", value = engineState.latestVersion ?: "未检查")
+                    SettingsItem(title = "CPU 架构", value = engineState.arch ?: "未知")
+                    SettingsItem(
+                        title = "安装位置",
+                        subtitle = engineState.jailPath ?: "尚未安装",
+                    )
+                    SettingsItem(
+                        title = "运行方式",
+                        subtitle = engineState.engineLabel(settings.engineMode),
+                    )
+                    SettingsItem(
+                        title = "PRoot 组件",
+                        value = if (engineState.prootAvailable) {
+                            "已打包（无需 root）"
+                        } else {
+                            "缺失（请安装正式 APK）"
+                        },
+                    )
+                    SettingsItem(
+                        title = "存储占用",
+                        subtitle = usage?.let {
+                            "工作区 ${formatBytes(it.workspaceBytes)} · 会话 ${formatBytes(it.sessionBytes)}"
+                        } ?: "安装引擎后可查看",
+                        value = usage?.let { formatBytes(it.totalBytes) },
+                    )
+                    SettingsDropdown(
+                        label = "引擎模式",
+                        value = settings.engineMode.name,
+                        enabled = engineState.phase != EngineManager.Phase.Working,
+                        options = EngineMode.entries.map { mode ->
+                            SettingsOption(
+                                value = mode.name,
+                                label = mode.label,
+                                description = mode.hint,
+                            )
+                        },
+                        onSelect = { name ->
+                            EngineMode.entries.firstOrNull { it.name == name }?.let(onEngineMode)
+                        },
+                        helper = settings.engineMode.hint,
                     )
                 }
-                Spacer(Modifier.height(spacing.xs))
-                Text(
-                    "${engineState.stage} ${engineState.detail}",
-                    style = SettingsType.rowSubtitle,
-                    color = colors.textSecondary,
-                )
+                if (engineState.phase == EngineManager.Phase.Working) {
+                    Spacer(Modifier.height(spacing.sm))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(sizes.settingsProgressTrack)
+                            .clip(shapes.fullShape)
+                            .background(colors.surfaceRaised),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(engineState.fraction.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .background(colors.accent),
+                        )
+                    }
+                    Spacer(Modifier.height(spacing.xs))
+                    Text(
+                        "${engineState.stage} ${engineState.detail}",
+                        style = SettingsType.rowSubtitle,
+                        color = colors.textSecondary,
+                    )
+                }
+                engineState.error?.let { error ->
+                    SettingsNote(
+                        "$error\n可点「升级 / 重装」重试，或检查网络后再试。",
+                        tone = SettingsNoteTone.Danger,
+                    )
+                }
             }
-            engineState.error?.let { error ->
+
+            SettingsSection(
+                "安装与维护",
+                "切换模式后需要点「升级 / 重装」，引擎才会装到对应位置。",
+            ) {
+                SettingsCard {
+                    SettingsItem(
+                        title = if (engineState.installedVersion == null) "安装 CLI" else "升级 / 重装",
+                        subtitle = "从 npm registry 安装官方二进制",
+                        enabled = engineState.phase != EngineManager.Phase.Working,
+                        onClick = onInstall,
+                    )
+                    SettingsItem(
+                        title = "检查更新",
+                        subtitle = "查询 npm registry 的官方最新版本",
+                        enabled = engineState.phase != EngineManager.Phase.Working,
+                        onClick = onCheckUpdate,
+                    )
+                    SettingsItem(
+                        title = "运行自检",
+                        subtitle = "检查 CLI、PRoot/chroot、路径与工作区",
+                        value = if (testingEngine) "进行中" else null,
+                        enabled = !testingEngine,
+                        onClick = onSelfTest,
+                    )
+                    SettingsItem(
+                        title = "卸载引擎",
+                        subtitle = "删除容器与 CLI；会话默认保留",
+                        destructive = true,
+                        // A chat turn does not move `phase` to Working, so it must be
+                        // checked separately: uninstall would otherwise delete the jail
+                        // under a live CLI.
+                        enabled = engineState.installedVersion != null &&
+                            engineState.phase != EngineManager.Phase.Working &&
+                            !turnBusy,
+                        onClick = onUninstall,
+                    )
+                }
+                engineState.selfTest?.let { CodeCard(it, label = "SELFTEST") }
+            }
+
+            SettingsSection(
+                "网络",
+                "留空自动使用系统代理。Clash 等按应用分流的 VPN 不会覆盖本应用：" +
+                    "把本应用加入 VPN 的分流列表，或在这里填它的 HTTP 代理端口" +
+                    "（Clash 默认 7890）。仅支持 HTTP/HTTPS。",
+            ) {
+                SettingsCard {
+                    SettingsItem(
+                        title = "网络代理",
+                        subtitle = "留空自动跟随系统代理",
+                        value = networkProxyLabel(settings.networkProxy),
+                        onClick = { showProxyEditor = true },
+                    )
+                    SettingsItem(
+                        title = if (refreshingNetwork) "正在刷新网络配置…" else "刷新网络配置",
+                        subtitle = "把当前网络的 DNS 写入容器；网络切换后也会自动刷新",
+                        icon = AppIcons.Refresh,
+                        value = if (refreshingNetwork) "进行中" else null,
+                        enabled = !refreshingNetwork,
+                        onClick = {
+                            if (!refreshingNetwork) {
+                                refreshingNetwork = true
+                                networkNotice = null
+                                probeScope.launch {
+                                    runCatching { onRefreshNetwork() }
+                                        .onSuccess { result ->
+                                            networkNotice = if (result.changed) {
+                                                "已更新：${result.dns}"
+                                            } else {
+                                                result.message
+                                            }
+                                            networkTone = if (result.changed) {
+                                                SettingsNoteTone.Success
+                                            } else {
+                                                SettingsNoteTone.Neutral
+                                            }
+                                        }
+                                        .onFailure { error ->
+                                            networkNotice =
+                                                "刷新失败：${error.message ?: "未知错误"}。" +
+                                                    "请检查网络后重试；若引擎尚未安装，请先完成安装。"
+                                            networkTone = SettingsNoteTone.Danger
+                                        }
+                                    refreshingNetwork = false
+                                }
+                            }
+                        },
+                    )
+                }
+                networkNotice?.let { SettingsNote(it, tone = networkTone) }
+            }
+
+            SettingsSection("Root 与权限") {
+                SettingsCard {
+                    SettingsItem(
+                        title = "Root 授权",
+                        subtitle = rootStatus,
+                        trailing = {
+                            GhostButton(
+                                if (engineState.rootGranted) "重新检查" else "申请授权",
+                                {
+                                    if (!probing) {
+                                        probing = true
+                                        rootReport = "检查中…"
+                                        probeScope.launch {
+                                            rootReport = runCatching { onProbeRoot() }
+                                                .getOrElse { "检查失败：${it.message ?: "未知错误"}" }
+                                            probing = false
+                                        }
+                                    }
+                                },
+                                enabled = !probing,
+                            )
+                        },
+                    )
+                    SettingsItem(
+                        title = "权限模式",
+                        subtitle = "${settings.permissionMode.label} · 点击选择 CLI 的工具权限",
+                        onClick = onOpenPermissions,
+                    )
+                }
+                rootReport?.let { CodeCard(it, label = "ROOT PROBE") }
                 SettingsNote(
-                    "$error\n可点「升级 / 重装」重试，或检查网络后再试。",
+                    "Root 模式会把 /system、/data、/sdcard 挂载进容器；只在需要修改系统时使用。",
                     tone = SettingsNoteTone.Danger,
                 )
             }
         }
 
-        SettingsSection(
-            "安装与维护",
-            "切换模式后需要点「升级 / 重装」，引擎才会装到对应位置。",
-        ) {
-            SettingsCard {
-                SettingsItem(
-                    title = if (engineState.installedVersion == null) "安装 CLI" else "升级 / 重装",
-                    subtitle = "从 npm registry 安装官方二进制",
-                    enabled = engineState.phase != EngineManager.Phase.Working,
-                    onClick = onInstall,
+        if (showProxyEditor) {
+            var proxyText by remember { mutableStateOf(settings.networkProxy) }
+            val proxyError = validateNetworkProxy(proxyText)
+            SettingsGlassDialog(
+                title = "网络代理",
+                message = "留空自动使用系统代理；仅支持 HTTP/HTTPS。",
+                onDismiss = { showProxyEditor = false },
+                frostedState = rememberPageGlass(),
+            ) {
+                SettingsInput(
+                    label = "代理地址",
+                    value = proxyText,
+                    onValueChange = { proxyText = it },
+                    placeholder = "http://127.0.0.1:7890",
+                    helper = "可带端口与凭据；Clash 请填混合端口（默认 7890）",
+                    error = proxyError,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    singleLine = true,
                 )
-                SettingsItem(
-                    title = "检查更新",
-                    subtitle = "查询 npm registry 的官方最新版本",
-                    enabled = engineState.phase != EngineManager.Phase.Working,
-                    onClick = onCheckUpdate,
-                )
-                SettingsItem(
-                    title = "运行自检",
-                    subtitle = "检查 CLI、PRoot/chroot、路径与工作区",
-                    value = if (testingEngine) "进行中" else null,
-                    enabled = !testingEngine,
-                    onClick = onSelfTest,
-                )
-                SettingsItem(
-                    title = "卸载引擎",
-                    subtitle = "删除容器与 CLI；会话默认保留",
-                    destructive = true,
-                    // A chat turn does not move `phase` to Working, so it must be
-                    // checked separately: uninstall would otherwise delete the jail
-                    // under a live CLI.
-                    enabled = engineState.installedVersion != null &&
-                        engineState.phase != EngineManager.Phase.Working &&
-                        !turnBusy,
-                    onClick = onUninstall,
-                )
+                Spacer(Modifier.height(spacing.md))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GhostButton("取消", { showProxyEditor = false })
+                    Spacer(Modifier.width(spacing.xs))
+                    PrimaryButton(
+                        "保存",
+                        {
+                            onEdit { it.copy(networkProxy = proxyText.trim()) }
+                            showProxyEditor = false
+                        },
+                        enabled = proxyError == null,
+                    )
+                }
             }
-            engineState.selfTest?.let { CodeCard(it, label = "SELFTEST") }
-        }
-
-        SettingsSection("Root 与权限") {
-            SettingsCard {
-                SettingsItem(
-                    title = "Root 授权",
-                    subtitle = rootStatus,
-                    trailing = {
-                        GhostButton(
-                            if (engineState.rootGranted) "重新检查" else "申请授权",
-                            {
-                                if (!probing) {
-                                    probing = true
-                                    rootReport = "检查中…"
-                                    probeScope.launch {
-                                        rootReport = runCatching { onProbeRoot() }
-                                            .getOrElse { "检查失败：${it.message ?: "未知错误"}" }
-                                        probing = false
-                                    }
-                                }
-                            },
-                            enabled = !probing,
-                        )
-                    },
-                )
-                SettingsItem(
-                    title = "权限模式",
-                    subtitle = "${settings.permissionMode.label} · 点击选择 CLI 的工具权限",
-                    onClick = onOpenPermissions,
-                )
-            }
-            rootReport?.let { CodeCard(it, label = "ROOT PROBE") }
-            SettingsNote(
-                "Root 模式会把 /system、/data、/sdcard 挂载进容器；只在需要修改系统时使用。",
-                tone = SettingsNoteTone.Danger,
-            )
         }
     }
 }
@@ -1537,7 +1653,12 @@ private fun AdvancedPage(
     onBack: () -> Unit,
     onEdit: ((AppSettings) -> AppSettings) -> Unit,
     onOpenEnv: () -> Unit,
+    onCompactSessions: suspend () -> Int,
 ) {
+    val scope = rememberCoroutineScope()
+    var compacting by remember { mutableStateOf(false) }
+    var compactNotice by remember { mutableStateOf<String?>(null) }
+    var compactTone by remember { mutableStateOf(SettingsNoteTone.Neutral) }
     SettingsScaffold(
         title = "高级",
         subtitle = "一般不需要改动；排障时可用。",
@@ -1582,6 +1703,31 @@ private fun AdvancedPage(
             }
         }
 
+        SettingsSection("工作目录", "本机 CLI 的工作目录；留空使用默认。") {
+            var workDirDraft by remember(settings.claudeWorkDir) {
+                mutableStateOf(settings.claudeWorkDir)
+            }
+            val workDirError = validateClaudeWorkDir(workDirDraft)
+            SettingsCard {
+                SettingsInput(
+                    label = "Claude 工作目录",
+                    value = workDirDraft,
+                    onValueChange = { value ->
+                        workDirDraft = value
+                        // Only persist a value the engine can actually resolve. The
+                        // resolver maps absolute paths back to the workspace root, so
+                        // saving one would silently discard what the user typed.
+                        if (validateClaudeWorkDir(value) == null) {
+                            onEdit { it.copy(claudeWorkDir = value.trim()) }
+                        }
+                    },
+                    placeholder = "例如 projects/api",
+                    helper = "工作区内的相对目录；留空 = /work（工作区根目录）。",
+                    error = workDirError,
+                )
+            }
+        }
+
         SettingsSection("运行限制", "0 = 使用 Claude Code 默认值。") {
             SettingsCard {
                 SettingsInput(
@@ -1595,6 +1741,63 @@ private fun AdvancedPage(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             }
+        }
+
+        SettingsSection("会话", "本机会话的整理策略；远程会话不受影响。") {
+            SettingsCard {
+                SettingsInput(
+                    label = "历史会话压缩（天，0 = 关闭）",
+                    value = if (settings.sessionCompressDays == 0) {
+                        ""
+                    } else {
+                        settings.sessionCompressDays.toString()
+                    },
+                    onValueChange = { value ->
+                        val days = value.filter { it.isDigit() }.take(3).toIntOrNull() ?: 0
+                        onEdit { it.copy(sessionCompressDays = days) }
+                    },
+                    placeholder = "30",
+                    helper = "闲置多少天后压缩本机会话（移除思考过程），0 = 关闭。",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                SettingsItem(
+                    title = if (compacting) "正在压缩…" else "立即压缩历史会话",
+                    subtitle = "移除思考过程并压缩本机会话；远程会话不受影响",
+                    icon = AppIcons.Layers,
+                    value = if (compacting) "进行中" else null,
+                    enabled = !compacting,
+                    onClick = {
+                        if (!compacting) {
+                            compacting = true
+                            compactNotice = null
+                            scope.launch {
+                                try {
+                                    val count = onCompactSessions()
+                                    compactNotice = if (count == 0) {
+                                        "没有需要压缩的历史会话。"
+                                    } else {
+                                        "已压缩 $count 个历史会话。"
+                                    }
+                                    compactTone = if (count == 0) {
+                                        SettingsNoteTone.Neutral
+                                    } else {
+                                        SettingsNoteTone.Success
+                                    }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Throwable) {
+                                    compactNotice =
+                                        "压缩失败：${e.message ?: "未知错误"}。可以稍后重试。"
+                                    compactTone = SettingsNoteTone.Danger
+                                } finally {
+                                    compacting = false
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+            compactNotice?.let { SettingsNote(it, tone = compactTone) }
         }
     }
 }
@@ -1785,10 +1988,26 @@ private fun EngineLogsPage(
     scrollState: ScrollState,
     backLabel: String,
     onBack: () -> Unit,
+    onClearLogs: () -> Unit,
 ) {
+    val colors = ClaudroidTheme.colors
     val sizes = ClaudroidTheme.sizes
-    val text = remember(logs) {
-        logs.joinToString("\n").ifBlank { "暂无日志" }
+    val spacing = ClaudroidTheme.spacing
+    val pageGlass = rememberPageGlass()
+    val clipboard = LocalClipboardManager.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1200)
+            copied = false
+        }
+    }
+    val visible = remember(logs, query) { filterLogLines(logs, query) }
+    val text = when {
+        logs.isEmpty() -> "暂无日志"
+        visible.isEmpty() -> "没有匹配的日志"
+        else -> visible.joinToString("\n")
     }
     SettingsScaffold(
         title = "引擎日志",
@@ -1796,8 +2015,61 @@ private fun EngineLogsPage(
         backLabel = backLabel,
         scrollState = scrollState,
         onBack = onBack,
+        trailing = {
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                if (logs.isNotEmpty()) {
+                    GlassIconButton(
+                        icon = if (copied) AppIcons.Check else AppIcons.Copy,
+                        label = "复制全部",
+                        onClick = {
+                            clipboard.setText(AnnotatedString(logs.joinToString("\n")))
+                            copied = true
+                        },
+                        frostedState = pageGlass,
+                        size = sizes.chromeButton,
+                        iconSize = sizes.chromeIcon,
+                        tint = colors.textSecondary,
+                    )
+                    GlassIconButton(
+                        icon = AppIcons.Trash,
+                        label = "清空日志",
+                        onClick = {
+                            query = ""
+                            onClearLogs()
+                        },
+                        frostedState = pageGlass,
+                        size = sizes.chromeButton,
+                        iconSize = sizes.chromeIcon,
+                        tint = colors.textSecondary,
+                    )
+                }
+            }
+        },
     ) {
-        SettingsSection("输出", "点右上角图标复制全部日志。") {
+        if (logs.isNotEmpty()) {
+            SettingsSection("过滤", "按关键字过滤日志，不区分大小写。") {
+                SettingsCard {
+                    SettingsInput(
+                        label = "关键字",
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = "例如 install、proot",
+                        singleLine = true,
+                    )
+                }
+                Text(
+                    if (query.isBlank()) {
+                        "${logs.size} 行"
+                    } else {
+                        "${visible.size} / ${logs.size} 行"
+                    },
+                    style = SettingsType.rowSubtitle,
+                    color = colors.textTertiary,
+                    modifier = Modifier.padding(start = spacing.xxs, top = spacing.xxs),
+                )
+            }
+        }
+        SettingsSection("输出", "右上角可复制全部或清空日志。") {
             CodeCard(
                 text,
                 label = "ENGINE LOG",
@@ -1981,10 +2253,19 @@ private fun SettingsEnginePreview() {
             backLabel = "返回设置",
             onBack = {},
             onEngineMode = {},
+            onEdit = {},
             onInstall = {},
             onCheckUpdate = {},
             onSelfTest = {},
             onProbeRoot = { "PRoot 可用；未请求 Root。" },
+            onRefreshNetwork = {
+                EngineManager.NetworkRefreshResult(
+                    changed = false,
+                    skipped = true,
+                    dns = "",
+                    message = "引擎尚未安装，网络配置会在安装完成后写入",
+                )
+            },
             onUninstall = {},
             onOpenPermissions = {},
         )
@@ -2100,6 +2381,7 @@ private fun SettingsAdvancedPreview() {
             onBack = {},
             onEdit = {},
             onOpenEnv = {},
+            onCompactSessions = { 0 },
         )
     }
 }
@@ -2197,6 +2479,7 @@ private fun SettingsEngineLogsPreview() {
             scrollState = rememberScrollState(),
             backLabel = "返回设置",
             onBack = {},
+            onClearLogs = {},
         )
     }
 }

@@ -72,6 +72,7 @@ import app.claudroid.ui.host.hostPhaseColor
 import app.claudroid.ui.host.normalizeHostId
 import app.claudroid.ui.host.sameHost
 import app.claudroid.ui.host.sessionsForHost
+import app.claudroid.ui.settings.components.SettingsInput
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalReduceMotion
@@ -129,6 +130,10 @@ fun AppDrawer(
                 onDeletedCurrent = onDeletedCurrent,
             )
         },
+        onRename = { session, title ->
+            // The store updates the StateFlow; the row title follows without local state.
+            container.scope.launch { container.sessions.rename(session.id, title) }
+        },
     )
 }
 
@@ -161,6 +166,7 @@ private fun DrawerBody(
     onClose: () -> Unit,
     onSelectHost: (String?) -> Unit,
     onDelete: (ChatSession) -> Unit,
+    onRename: (ChatSession, String) -> Unit,
 ) {
     val colors = ClaudroidTheme.colors
     val shapes = ClaudroidTheme.shapes
@@ -169,11 +175,17 @@ private fun DrawerBody(
     val haptic = LocalHapticFeedback.current
     var query by rememberSaveable { mutableStateOf("") }
     var footerMenuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteTargetId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // The drawer content stays composed while the sheet is closed, so a picker left
-    // open on the footer would reappear the next time the drawer is opened.
+    // The drawer content stays composed while the sheet is closed, so a picker or a
+    // row dialog left open on the footer would reappear the next time the drawer opens.
     LaunchedEffect(drawerOpen) {
-        if (!drawerOpen) footerMenuAnchor = null
+        if (!drawerOpen) {
+            footerMenuAnchor = null
+            renameTargetId = null
+            deleteTargetId = null
+        }
     }
 
     // Empty aborted sessions are litter, not history. Scoping comes first: the drawer
@@ -334,7 +346,8 @@ private fun DrawerBody(
                                 session = session,
                                 selected = session.id == currentSessionId,
                                 onClick = { onOpenSession(session.id) },
-                                onDelete = { onDelete(session) },
+                                onRename = { renameTargetId = session.id },
+                                onDelete = { deleteTargetId = session.id },
                             )
                         }
                     }
@@ -396,32 +409,72 @@ private fun DrawerBody(
                 },
             )
         }
-    }
-}
 
-/**
- * The drawer shows today / yesterday / earlier. [groupSessions] owns the four-bucket
- * split used by the transcript list, so the two older buckets are merged here instead
- * of changing that shared pure helper for one surface.
- */
-private data class DrawerGroup(val title: String, val sessions: List<ChatSession>)
-
-private fun drawerGroups(sessions: List<ChatSession>): List<DrawerGroup> {
-    val merged = mutableListOf<DrawerGroup>()
-    groupSessions(sessions).forEach { group ->
-        val title = when (group.bucket) {
-            SessionBucket.TODAY -> "今天"
-            SessionBucket.YESTERDAY -> "昨天"
-            else -> "更早"
+        val renameTarget = sessions.firstOrNull { it.id == renameTargetId }
+        if (renameTarget != null) {
+            var title by remember(renameTarget.id) { mutableStateOf(renameTarget.title) }
+            ClaudeDialog(
+                title = "重命名对话",
+                message = "给这段对话起个名字；标题不能为空。",
+                onDismiss = { renameTargetId = null },
+            ) {
+                SettingsInput(
+                    label = "标题",
+                    value = title,
+                    onValueChange = { title = it.take(80) },
+                    placeholder = "给这段对话起个名字",
+                    singleLine = true,
+                )
+                Spacer(Modifier.height(spacing.md))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GhostButton("取消", { renameTargetId = null })
+                    Spacer(Modifier.width(spacing.xs))
+                    PrimaryButton(
+                        "保存",
+                        {
+                            val trimmed = title.trim()
+                            if (trimmed.isNotEmpty() && trimmed != renameTarget.title) {
+                                onRename(renameTarget, trimmed)
+                            }
+                            renameTargetId = null
+                        },
+                        enabled = title.isNotBlank(),
+                    )
+                }
+            }
         }
-        val last = merged.lastOrNull()
-        if (last != null && last.title == title) {
-            merged[merged.lastIndex] = last.copy(sessions = last.sessions + group.sessions)
-        } else {
-            merged.add(DrawerGroup(title, group.sessions))
+
+        val deleteTarget = sessions.firstOrNull { it.id == deleteTargetId }
+        if (deleteTarget != null) {
+            val title = deleteTarget.title.ifBlank { "新对话" }
+            ClaudeDialog(
+                title = "删除对话？",
+                message = "「$title」及其消息会从本机删除，无法恢复。",
+                onDismiss = { deleteTargetId = null },
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GhostButton("取消", { deleteTargetId = null })
+                    Spacer(Modifier.width(spacing.xs))
+                    PrimaryButton(
+                        "删除",
+                        {
+                            deleteTargetId = null
+                            onDelete(deleteTarget)
+                        },
+                        destructive = true,
+                    )
+                }
+            }
         }
     }
-    return merged
 }
 
 @Composable
@@ -491,6 +544,7 @@ private fun DrawerSessionRow(
     session: ChatSession,
     selected: Boolean,
     onClick: () -> Unit,
+    onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = ClaudroidTheme.colors
@@ -565,6 +619,16 @@ private fun DrawerSessionRow(
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("重命名", color = colors.textPrimary) },
+                leadingIcon = {
+                    Icon(AppIcons.Edit, contentDescription = null, tint = colors.textSecondary)
+                },
+                onClick = {
+                    menu = false
+                    onRename()
+                },
+            )
             DropdownMenuItem(
                 text = { Text("删除对话", color = colors.danger) },
                 leadingIcon = {
@@ -792,6 +856,7 @@ private fun SessionDrawerPreview() {
                 onClose = {},
                 onSelectHost = {},
                 onDelete = {},
+                onRename = { _, _ -> },
             )
         }
     }

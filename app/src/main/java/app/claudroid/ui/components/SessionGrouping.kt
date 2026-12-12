@@ -22,6 +22,15 @@ enum class SessionBucket(val label: String) {
 
 data class SessionGroup(val bucket: SessionBucket, val sessions: List<ChatSession>)
 
+/**
+ * One titled section in the session drawer. The drawer and the transcript list share
+ * the same four buckets; the title comes straight from [SessionBucket.label].
+ */
+internal data class DrawerGroup(val title: String, val sessions: List<ChatSession>)
+
+internal fun drawerGroups(sessions: List<ChatSession>): List<DrawerGroup> =
+    groupSessions(sessions).map { group -> DrawerGroup(group.bucket.label, group.sessions) }
+
 fun groupSessions(
     sessions: List<ChatSession>,
     now: Long = System.currentTimeMillis(),
