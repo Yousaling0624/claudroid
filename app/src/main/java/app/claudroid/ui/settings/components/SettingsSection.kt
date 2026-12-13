@@ -42,15 +42,12 @@ import app.claudroid.ui.theme.SettingsType
 /**
  * The solid hairline used by cards, fields and dropdown triggers.
  *
- * `glassBorder` is a rim light tuned for translucent surfaces: warm sand in light
- * mode, warm white in dark. A solid card cannot take the dark value at full strength,
- * so the dark edge is the same token at 14% — the weight the glass rims already use.
+ * Delegates to [ClaudroidColors.solidBorder], the shared role for opaque surfaces;
+ * `glassBorder` alone is a rim light for translucent material and reads as a white
+ * frame on a card in dark mode.
  */
 @Composable
-internal fun settingsBorderColor(): Color {
-    val colors = ClaudroidTheme.colors
-    return if (colors.dark) colors.glassBorder.copy(alpha = 0.14f) else colors.glassBorder
-}
+internal fun settingsBorderColor(): Color = ClaudroidTheme.colors.solidBorder
 
 /**
  * One labelled group of settings. The eyebrow lives above the card instead of inside

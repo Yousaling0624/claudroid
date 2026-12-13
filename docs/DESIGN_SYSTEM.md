@@ -42,6 +42,7 @@
 | `surface` | 卡片、输入框、抽屉面 |
 | `surfaceRaised` | 选中行、用户气泡、次级填充 |
 | `glassTint` / `glassBorder` / `glassHighlight` | 玻璃体色、1dp 边、顶部高光 |
+| `solidBorder` | 实色卡片 / 字段 / 缩略图的 1dp 发丝边（深色为 `glassBorder` 14%，避免白框；玻璃仍用 `glassBorder`） |
 | `textPrimary` / `textSecondary` / `textTertiary` | 主/次/三级文字 |
 | `accent` / `accentSoft` / `onAccent` | 焦点、发送/停止、品牌标记；`accentSoft` 只做小面积底 |
 | `danger` / `success` | 错误、危险动作 / 在线状态点（success 不用于正文） |

@@ -834,7 +834,7 @@ private fun ChatSearchBar(
                 .height(sizes.drawerSearchHeight)
                 .clip(shapes.fullShape)
                 .background(colors.surface)
-                .border(sizes.hairline, colors.glassBorder, shapes.fullShape)
+                .border(sizes.hairline, colors.solidBorder, shapes.fullShape)
                 .padding(horizontal = spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {

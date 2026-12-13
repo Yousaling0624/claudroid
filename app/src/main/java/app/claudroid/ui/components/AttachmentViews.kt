@@ -126,7 +126,7 @@ private fun AttachmentTile(item: AttachmentItem, tileSize: Dp) {
                 .size(tileSize)
                 .clip(shape)
                 .background(colors.surfaceRaised)
-                .border(ClaudroidTheme.sizes.hairline, colors.glassBorder, shape)
+                .border(ClaudroidTheme.sizes.hairline, colors.solidBorder, shape)
                 .clickable { viewerOpen = true },
         ) {
             SubcomposeAsyncImage(
@@ -173,7 +173,7 @@ private fun FileAttachmentChip(item: AttachmentItem, shape: Shape, modifier: Mod
         modifier
             .clip(shape)
             .background(colors.surfaceRaised)
-            .border(sizes.hairline, colors.glassBorder, shape)
+            .border(sizes.hairline, colors.solidBorder, shape)
             .padding(start = ClaudroidTheme.spacing.xs, end = sizes.attachmentRemove),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ClaudroidTheme.spacing.xxs),
@@ -205,7 +205,7 @@ private fun RemoveBadge(name: String, onRemove: () -> Unit, modifier: Modifier =
             .size(sizes.attachmentRemove)
             .clip(shapes.fullShape)
             .background(colors.background)
-            .border(sizes.hairline, colors.glassBorder, shapes.fullShape)
+            .border(sizes.hairline, colors.solidBorder, shapes.fullShape)
             .clickable(onClick = onRemove),
         contentAlignment = Alignment.Center,
     ) {

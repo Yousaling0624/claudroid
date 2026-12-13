@@ -67,7 +67,19 @@ data class ClaudroidColors(
     /** Bottom of the page gradient; a few RGB points darker, never a visible band. */
     val backgroundGradientBottom: Color,
     val dark: Boolean,
-)
+) {
+    /**
+     * The 1dp hairline for solid content: cards, chips, fields and thumbnails.
+     *
+     * [glassBorder] is a rim light tuned for translucent material — warm sand in
+     * light mode, pure white in dark. Painted at full strength on an opaque surface
+     * in dark mode it reads as a hard white frame, so solid content takes the same
+     * token at the weight the glass rims already use (14%). Light mode keeps the
+     * sand edge as-is. Glass itself must keep [glassBorder] and its own alpha.
+     */
+    val solidBorder: Color
+        get() = if (dark) glassBorder.copy(alpha = 0.14f) else glassBorder
+}
 
 internal val LightClaudroidColors = ClaudroidColors(
     background = Color(0xFFF8F4ED),

@@ -475,7 +475,7 @@ private fun SuggestionChip(text: String, onClick: () -> Unit) {
             .pressFeedback(shape = shapes.fullShape)
             .clip(shapes.fullShape)
             .background(colors.surface)
-            .border(sizes.hairline, colors.glassBorder, shapes.fullShape)
+            .border(sizes.hairline, colors.solidBorder, shapes.fullShape)
             .quietClickable(onClick = onClick)
             .padding(horizontal = spacing.sm, vertical = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -508,7 +508,7 @@ private fun RecentSessionCard(session: ChatSession, onClick: () -> Unit) {
             .pressFeedback(shape = shapes.mediumShape)
             .clip(shapes.mediumShape)
             .background(colors.surface)
-            .border(sizes.hairline, colors.glassBorder, shapes.mediumShape)
+            .border(sizes.hairline, colors.solidBorder, shapes.mediumShape)
             .quietClickable(onClick = onClick)
             .padding(horizontal = spacing.sm, vertical = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,

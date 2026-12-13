@@ -491,7 +491,7 @@ private fun DrawerSearch(value: String, onValueChange: (String) -> Unit) {
             .height(sizes.drawerSearchHeight)
             .clip(shapes.fullShape)
             .background(colors.surfaceRaised)
-            .border(sizes.hairline, colors.glassBorder, shapes.fullShape)
+            .border(sizes.hairline, colors.solidBorder, shapes.fullShape)
             .padding(horizontal = spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
