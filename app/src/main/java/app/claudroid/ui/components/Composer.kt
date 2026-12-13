@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -46,6 +47,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +68,38 @@ import app.claudroid.ui.theme.AppType
 import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalReduceMotion
 
+/** What the composer does with a hardware Enter key press. */
+internal enum class ComposerEnterAction {
+    /** Not Enter, a key-up, or Shift+Enter: let the field handle it (newline). */
+    PassThrough,
+
+    /** Enter but nothing to send (or the slash palette is open): swallow it. */
+    Consume,
+
+    /** Enter with a ready draft: send it. */
+    Send,
+}
+
+/**
+ * Enter sends the draft; Shift+Enter keeps the newline. The slash palette wins over
+ * sending so a half-typed `/mod` never reaches the model, and an empty composer
+ * consumes Enter instead of inserting a blank line.
+ */
+internal fun composerEnterAction(
+    key: Key,
+    type: KeyEventType,
+    shiftPressed: Boolean,
+    canSend: Boolean,
+    paletteOpen: Boolean,
+): ComposerEnterAction = when {
+    type != KeyEventType.KeyDown -> ComposerEnterAction.PassThrough
+    key != Key.Enter && key != Key.NumPadEnter -> ComposerEnterAction.PassThrough
+    shiftPressed -> ComposerEnterAction.PassThrough
+    paletteOpen -> ComposerEnterAction.Consume
+    canSend -> ComposerEnterAction.Send
+    else -> ComposerEnterAction.Consume
+}
+
 /**
  * The one composer shared by the landing page and the transcript.
  *
@@ -73,10 +112,11 @@ import app.claudroid.ui.theme.LocalReduceMotion
  * palette is a separate floating card above it for the same reason.
  *
  * The surface uses the medium shape rather than [ClaudroidTheme.shapes.fullShape]: a
- * capsule's radius is always half the current height, so once the field grows to
- * several lines the two 40dp action buttons at the 6dp inset fall inside the bottom
- * corner arc and get clipped. The medium radius stays clear of those buttons at the
- * single-line height while still reading as a soft capsule on one line.
+ * capsule's radius is always half the current height, so the two 40dp action buttons
+ * at the 6dp inset fall inside the corner arc and get clipped. The medium radius stays
+ * clear of those buttons at the single-line height while still reading as a soft
+ * capsule on one line. The action row centers the buttons vertically, so a growing
+ * field keeps them balanced instead of pinning them to the bottom corner.
  */
 @Composable
 fun ClaudeComposer(
@@ -148,6 +188,12 @@ fun ClaudeComposer(
     )
     val sendInteraction = remember { MutableInteractionSource() }
     val focusModifier = if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
+
+    // Shared by the IME action key and hardware Enter so both feel like the send button.
+    fun sendFromKeyboard() {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        onSend()
+    }
 
     Column(
         modifier
@@ -326,7 +372,9 @@ fun ClaudeComposer(
             }
             Row(
                 Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
+                // At one line the row is exactly the action height; centering only
+                // moves the buttons when a multi-line draft grows the field.
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Fixed 40dp target on the wrapper; the glass fills it.
                 Box(Modifier.size(sizes.composerAction)) {
@@ -367,7 +415,14 @@ fun ClaudeComposer(
                         textStyle = AppType.userBody.copy(color = colors.textPrimary),
                         cursorBrush = SolidColor(colors.accent),
                         maxLines = 7,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                        // Soft keyboards show a Send action; hardware Enter is
+                        // intercepted below so one key press never fires both paths.
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = {
+                                if (!showSlashPalette && hasContent) sendFromKeyboard()
+                            },
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
@@ -375,6 +430,24 @@ fun ClaudeComposer(
                                 vertical = sizes.composerFieldVertical,
                             )
                             .then(focusModifier)
+                            .onPreviewKeyEvent { event ->
+                                when (
+                                    composerEnterAction(
+                                        key = event.key,
+                                        type = event.type,
+                                        shiftPressed = event.isShiftPressed,
+                                        canSend = hasContent,
+                                        paletteOpen = showSlashPalette,
+                                    )
+                                ) {
+                                    ComposerEnterAction.Send -> {
+                                        sendFromKeyboard()
+                                        true
+                                    }
+                                    ComposerEnterAction.Consume -> true
+                                    ComposerEnterAction.PassThrough -> false
+                                }
+                            }
                             .onFocusChanged { focused = it.isFocused },
                     )
                 }
