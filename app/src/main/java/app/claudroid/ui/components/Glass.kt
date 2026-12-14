@@ -27,7 +27,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import app.claudroid.ui.glass.blurForLevel
 import app.claudroid.ui.theme.AppColors
+import app.claudroid.ui.theme.LocalGlassBlurLevel
+import app.claudroid.ui.theme.LocalGlassEnabled
 import app.claudroid.ui.theme.appColors
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -117,8 +120,13 @@ fun Modifier.glass(
     val dark = colors.dark
     val materialAlpha = alpha?.coerceIn(0f, 1f) ?: 1f
     val rim = glassRim(colors, materialAlpha)
+    // This legacy wrapper is still used by a few surfaces (workspace, slash palette,
+    // model sheets, settings chrome). It must obey the same global switch and blur
+    // level as glassSurface; otherwise 外观 → 模糊 would silently skip those panes.
+    val glassEnabled = LocalGlassEnabled.current
+    val blurLevel = LocalGlassBlurLevel.current
 
-    if (state != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    if (state != null && glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         // In dark mode a white wash lifts the pane off the near-black page; paper would
         // only make it a slightly lighter grey. Light mode keeps the warm paper tint.
         val body = tint ?: if (dark) {
@@ -134,9 +142,9 @@ fun Modifier.glass(
                     vibrancy()
                     blur(
                         radius = when (style) {
-                            GlassStyle.regular -> 18.dp.toPx()
-                            GlassStyle.clear -> 9.dp.toPx()
-                        }
+                            GlassStyle.regular -> 18.dp
+                            GlassStyle.clear -> 9.dp
+                        }.blurForLevel(blurLevel).toPx()
                     )
                     // Refraction is a RuntimeShader effect (API 33+); Backdrop skips it
                     // automatically on older versions. Height/amount scale with the

@@ -8,6 +8,22 @@ import org.junit.Test
 class AppSettingsTest {
 
     @Test
+    fun `blur migration keeps old light medium strong instead of shifting to off`() {
+        // Old installs had 0=轻 / 1=中 / 2=强 and no "off"; those become 低/中/高.
+        assertEquals(1, resolveBlurLevel(newValue = null, legacyValue = 0))
+        assertEquals(2, resolveBlurLevel(newValue = null, legacyValue = 1))
+        assertEquals(3, resolveBlurLevel(newValue = null, legacyValue = 2))
+        // A fresh install (neither key) keeps the 中 default.
+        assertEquals(2, resolveBlurLevel(newValue = null, legacyValue = null))
+        // The v2 key always wins, including the new explicit "off".
+        assertEquals(0, resolveBlurLevel(newValue = 0, legacyValue = 2))
+        assertEquals(3, resolveBlurLevel(newValue = 3, legacyValue = 0))
+        // Old installs that hand-edited an out-of-range value still settle inside 1..3.
+        assertEquals(1, resolveBlurLevel(newValue = null, legacyValue = -9))
+        assertEquals(3, resolveBlurLevel(newValue = null, legacyValue = 99))
+    }
+
+    @Test
     fun `normalizes base urls that already contain the messages endpoint`() {
         assertEquals(
             "https://api.example.com",

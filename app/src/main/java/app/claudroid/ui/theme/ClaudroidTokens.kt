@@ -307,6 +307,15 @@ data class ClaudroidSizes(
  */
 val LocalGlassEnabled = staticCompositionLocalOf { true }
 
+/**
+ * Blur strength for every glass surface: 0 关、1 低、2 中、3 高.
+ *
+ * This is a composition local rather than a parameter on each call site so a change
+ * in 设置 → 外观 recomposes the root theme and every already-visible pane updates
+ * without recreating the screen or the activity.
+ */
+val LocalGlassBlurLevel = staticCompositionLocalOf { 2 }
+
 internal val LocalClaudroidColors = staticCompositionLocalOf { LightClaudroidColors }
 internal val LocalClaudroidShapes = staticCompositionLocalOf { ClaudroidShapes() }
 internal val LocalClaudroidSpacing = staticCompositionLocalOf { ClaudroidSpacing() }

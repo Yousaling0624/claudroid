@@ -11,9 +11,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import app.claudroid.ui.theme.ClaudroidColors
 import app.claudroid.ui.theme.ClaudroidTheme
+import app.claudroid.ui.theme.LocalGlassBlurLevel
 import app.claudroid.ui.theme.LocalGlassEnabled
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -88,6 +90,7 @@ fun Modifier.glassSurface(
 ): Modifier {
     val colors = ClaudroidTheme.colors
     val tokens = glassTokens(style, colors.dark)
+    val blurLevel = LocalGlassBlurLevel.current
     val backdrop = if (!forceFallback && LocalGlassEnabled.current) {
         LocalPaneBackdrop.current ?: LocalRootGlassBackdrop.current
     } else {
@@ -95,7 +98,7 @@ fun Modifier.glassSurface(
     }
 
     val material = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Modifier.glassBackdrop(backdrop, colors, tokens, shape)
+        Modifier.glassBackdrop(backdrop, colors, tokens, shape, tokens.blurRadius.blurForLevel(blurLevel))
     } else {
         Modifier.glassFallback(colors, tokens, shape)
     }
@@ -114,12 +117,13 @@ private fun Modifier.glassBackdrop(
     colors: ClaudroidColors,
     tokens: GlassStyleTokens,
     shape: Shape,
+    blurRadius: Dp,
 ): Modifier = drawBackdrop(
     backdrop = backdrop,
     shape = { shape },
     effects = {
         if (tokens.vibrancy) vibrancy()
-        blur(radius = tokens.blurRadius.toPx())
+        blur(radius = blurRadius.toPx())
         // Refraction is a RuntimeShader effect (API 33+); Backdrop skips it on older
         // versions. Scale by the shortest side so a 46dp pill still bends its edge
         // while a tall sheet does not become a fisheye.

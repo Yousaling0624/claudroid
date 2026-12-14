@@ -165,7 +165,7 @@ private const val ProviderCustom = "custom"
 private const val TierDefault = "DEFAULT"
 
 private val ThemeLabels = listOf("跟随系统", "浅色", "深色")
-private val BlurLabels = listOf("轻", "中", "强")
+private val BlurLabels = listOf("关", "低", "中", "高")
 
 private fun destinationTitle(destination: SettingsDestination): String = when (destination) {
     SettingsDestination.ROOT -> "设置"
@@ -1470,7 +1470,10 @@ private fun AppearancePage(
             }
         }
 
-        SettingsSection("玻璃与模糊", "偏好保存在本机；当前玻璃材质统一使用标准强度。") {
+        SettingsSection(
+            "玻璃与模糊",
+            "切换后立即生效。「关」会降级为半透明实色面板；低/中/高对应不同的背景模糊半径。",
+        ) {
             SettingsCard {
                 SettingsDropdown(
                     label = "模糊强度",

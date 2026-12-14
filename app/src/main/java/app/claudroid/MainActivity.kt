@@ -64,7 +64,15 @@ class MainActivity : ComponentActivity() {
         container.backupScheduler.sync(container.backup.savedConfig())
         setContent {
             val settings by container.settings.flow.collectAsState(initial = AppSettings())
-            ClaudroidTheme(themeMode = settings.themeMode) {
+            // Blur is a live preference: the flow-backed state recomposes the theme,
+            // and every glass pane reads the level from composition. Level 0 is the
+            // same solid fallback as "glass disabled", so "关" is visible instead of
+            // silently leaving a fixed-strength blur in place.
+            ClaudroidTheme(
+                themeMode = settings.themeMode,
+                glassEnabled = settings.blurLevel > 0,
+                glassBlurLevel = settings.blurLevel,
+            ) {
                 AppRoot(container)
             }
         }

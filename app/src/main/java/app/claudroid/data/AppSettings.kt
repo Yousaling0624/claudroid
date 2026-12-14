@@ -76,8 +76,11 @@ data class AppSettings(
      */
     val sessionCompressDays: Int = 30,
     val themeMode: Int = 0, // 0 system, 1 light, 2 dark
-    /** 顶栏磨砂的模糊强度：0 轻、1 中、2 强。全局一个值，所有页面共用。 */
-    val blurLevel: Int = 1,
+    /**
+     * 玻璃背景的模糊强度：0 关、1 低、2 中、3 高。全局一个值，所有页面共用；
+     * 0 同时关闭玻璃材质（降级为半透明实色 + 1dp 描边）。
+     */
+    val blurLevel: Int = 2,
     val extraSystemPrompt: String = "",
     val extraEnv: String = "",
     /**
@@ -218,6 +221,19 @@ data class AppSettings(
         const val AUTO_MODEL = "AUTO"
     }
 }
+
+/**
+ * Resolves the persisted blur preference across the 4-level migration.
+ *
+ * Older installs stored 0=轻 / 1=中 / 2=强 under `blur_level`, with no "off" state.
+ * The new key `blur_level_v2` stores 0=关 / 1=低 / 2=中 / 3=高. Mapping the old
+ * values by index would silently turn an old "轻" into "关", so legal legacy values
+ * shift up by one; a missing value keeps the default (中). The new key always wins.
+ */
+fun resolveBlurLevel(newValue: Int?, legacyValue: Int?): Int =
+    newValue?.coerceIn(0, 3)
+        ?: legacyValue?.let { (it + 1).coerceIn(1, 3) }
+        ?: 2
 
 /** One-tap provider setup. Keeps the existing API key when applied. */
 data class ProviderPreset(

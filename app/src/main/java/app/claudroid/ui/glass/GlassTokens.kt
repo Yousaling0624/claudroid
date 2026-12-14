@@ -233,3 +233,18 @@ internal fun glassTokens(style: GlassSurfaceStyle, dark: Boolean): GlassStyleTok
         GlassSurfaceStyle.Panel -> if (dark) PanelDark else PanelLight
         GlassSurfaceStyle.Popup -> if (dark) PopupDark else PopupLight
     }
+
+/**
+ * Applies the user's blur choice to a style's baseline radius.
+ *
+ * The four levels have to differ visibly on a real screen, not just in code: 0 is
+ * handled before this (solid fallback), while 1/2/3 scale the token by 0.7/1/1.35.
+ * Chrome's 18dp base therefore becomes 12.6 / 18 / 24.3dp, which is the range where
+ * page text turns from legible-to-the-edge into a soft field.
+ */
+internal fun Dp.blurForLevel(level: Int): Dp = when (level.coerceIn(0, 3)) {
+    0 -> 0.dp
+    1 -> this * 0.70f
+    3 -> this * 1.35f
+    else -> this
+}
