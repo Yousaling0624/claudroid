@@ -245,6 +245,12 @@ data class RemoteHostProfile(
     val permissionMode: String = RemotePermissionModes.DEFAULT,
     /** Last health capability, kept so the detail page stays correct after a restart. */
     val allowBypassPermissions: Boolean = false,
+    /**
+     * The model the host's Claude is configured to use, last reported by `/health`.
+     * Persisted so the model pill can still name the remote model after a restart or
+     * while the host is offline; null/blank means the host has not reported one.
+     */
+    val defaultModel: String? = null,
 )
 
 @Serializable

@@ -127,6 +127,7 @@ import app.claudroid.ui.components.FloatingTopBar
 import app.claudroid.ui.components.FloatingTopBarHeight
 import app.claudroid.ui.components.MessageAttachmentRow
 import app.claudroid.ui.components.ModelDropdownMenu
+import app.claudroid.ui.components.RemoteModelMenu
 import app.claudroid.ui.components.OrganicHalo
 import app.claudroid.ui.components.Motion
 import app.claudroid.ui.components.RotatingChevron
@@ -136,6 +137,8 @@ import app.claudroid.ui.components.chatSlashCommands
 import app.claudroid.ui.components.resolveAttachments
 import app.claudroid.data.chatModelLabel
 import app.claudroid.data.composerModelLabel
+import app.claudroid.data.hasRemoteModel
+import app.claudroid.data.remoteModelLabel
 import app.claudroid.ui.components.glassSource
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
@@ -190,6 +193,18 @@ fun ChatScreen(
     val settings by container.settings.flow.collectAsState(initial = AppSettings())
     val remoteState by container.remote.state.collectAsState()
     val remoteHostId = session?.hostId
+    val remoteHost = remoteState.hosts.firstOrNull { it.id == remoteHostId }
+
+    // A session bound to a host must name that host's model, not the phone's. Health is
+    // normally fetched when the turn starts; for a resumed session or a fresh app start
+    // the runtime map may still be empty, so fetch it once and show "加载中…"/"未获取"
+    // instead of ever falling back to the local model label.
+    LaunchedEffect(remoteHostId) {
+        val hostId = remoteHostId ?: return@LaunchedEffect
+        if (hasRemoteModel(hostId, remoteState)) return@LaunchedEffect
+        if (remoteState.runtime[hostId]?.phase == RemotePhase.CONNECTING) return@LaunchedEffect
+        runCatching { container.remote.test(hostId) }
+    }
 
     var input by rememberSaveable(sessionId) { mutableStateOf("") }
     // Picked files live beside the draft instead of inside it: the field keeps only
@@ -360,7 +375,9 @@ fun ChatScreen(
         if (messages.isEmpty() && searching) closeSearch()
     }
 
-    val model = chatModelLabel(settings)
+    val model = remoteHostId
+        ?.let { remoteModelLabel(it, remoteState) }
+        ?: chatModelLabel(settings)
     val statusLine = chatStatusLine(running = running, rawStatus = status, model = model)
     val lastAssistantId = messages.lastOrNull { it.role == Role.ASSISTANT }?.id
     val slashCommands = remember(running, lastAssistantId, remoteHostId) {
@@ -668,7 +685,9 @@ fun ChatScreen(
         FloatingTopBar(
             title = title,
             subtitle = if (running) statusLine else null,
-            modelLabel = composerModelLabel(settings),
+            modelLabel = remoteHostId
+                ?.let { remoteModelLabel(it, remoteState) }
+                ?: composerModelLabel(settings),
             running = running,
             onOpenDrawer = onOpenDrawer,
             onModelClick = { showModelMenu = !showModelMenu },
@@ -715,23 +734,35 @@ fun ChatScreen(
                 }
             },
             modelMenu = { offset ->
-                ModelDropdownMenu(
-                    expanded = showModelMenu,
-                    settings = settings,
-                    offset = offset,
-                    onSelectTier = { tier ->
-                        scope.launch {
-                            container.settings.edit { it.copy(activeTier = tier?.name ?: "") }
-                        }
-                    },
-                    onSelectAuto = {
-                        scope.launch {
-                            container.settings.edit { it.copy(activeTier = AppSettings.AUTO_MODEL) }
-                        }
-                    },
-                    onManageTiers = onOpenSettings,
-                    onDismiss = { showModelMenu = false },
-                )
+                if (remoteHostId != null) {
+                    // Remote turns use the host's own Claude config; showing the local
+                    // tier picker here would imply a choice that has no effect.
+                    RemoteModelMenu(
+                        expanded = showModelMenu,
+                        modelLabel = remoteModelLabel(remoteHostId, remoteState),
+                        hostName = remoteHost?.name,
+                        offset = offset,
+                        onDismiss = { showModelMenu = false },
+                    )
+                } else {
+                    ModelDropdownMenu(
+                        expanded = showModelMenu,
+                        settings = settings,
+                        offset = offset,
+                        onSelectTier = { tier ->
+                            scope.launch {
+                                container.settings.edit { it.copy(activeTier = tier?.name ?: "") }
+                            }
+                        },
+                        onSelectAuto = {
+                            scope.launch {
+                                container.settings.edit { it.copy(activeTier = AppSettings.AUTO_MODEL) }
+                            }
+                        },
+                        onManageTiers = onOpenSettings,
+                        onDismiss = { showModelMenu = false },
+                    )
+                }
             },
         )
 
@@ -1201,8 +1232,12 @@ private fun AssistantMessage(
                 color = MaterialTheme.appColors.ink,
             )
             Spacer(Modifier.width(7.dp))
+            // The turn records the model that actually produced it. Prefer that over
+            // the screen-level label so a remote answer keeps its host model even after
+            // the user switches the active host back to local.
+            val replyModel = message.model?.takeIf { it.isNotBlank() } ?: model
             Text(
-                if (message.streaming) statusLine else model,
+                if (message.streaming) statusLine else replyModel,
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
                 color = MaterialTheme.appColors.stone,
                 maxLines = 1,

@@ -2,6 +2,8 @@ package app.claudroid.data
 
 import app.claudroid.data.AppSettings
 import app.claudroid.data.ModelTier
+import app.claudroid.remote.RemoteHostsState
+import app.claudroid.remote.RemotePhase
 
 /**
  * Text shown on the composer chip. A selected tier leads with its label so the user
@@ -60,4 +62,35 @@ fun activeTierSummary(settings: AppSettings): String {
     val tier = settings.resolvedActiveTier
         ?: return "默认 / 路由组 · ${settings.model.ifBlank { "未设置" }}"
     return "${tier.label} · ${tierMappingLabel(settings, tier)}"
+}
+
+/**
+ * Model name for the active execution target.
+ *
+ * A remote session must never fall back to the phone's `AppSettings.model`: the host
+ * owns its Claude login and model config, so showing a local id is factually wrong
+ * (and was the reported bug). The host's live `/health` wins, then the last value
+ * persisted with the host profile; only when neither exists do we say "加载中…" or
+ * "未获取". `hasRemoteModel` lets the screen decide whether a health refresh is
+ * still needed without duplicating that precedence.
+ */
+fun remoteModelLabel(hostId: String, state: RemoteHostsState): String {
+    knownRemoteModel(hostId, state)?.let { return it }
+    return when (state.runtime[hostId]?.phase) {
+        null, RemotePhase.CONNECTING -> "加载中…"
+        RemotePhase.ONLINE, RemotePhase.ERROR, RemotePhase.OFFLINE -> "未获取"
+    }
+}
+
+/** True when the host has a usable model id, live or from its last health snapshot. */
+fun hasRemoteModel(hostId: String, state: RemoteHostsState): Boolean =
+    knownRemoteModel(hostId, state) != null
+
+private fun knownRemoteModel(hostId: String, state: RemoteHostsState): String? {
+    val live = state.runtime[hostId]?.health?.defaultModel?.trim().orEmpty()
+    if (live.isNotEmpty()) return live
+    return state.hosts.firstOrNull { it.id == hostId }
+        ?.defaultModel
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
 }

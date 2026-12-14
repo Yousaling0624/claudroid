@@ -54,6 +54,8 @@ import app.claudroid.data.ChatMessage
 import app.claudroid.data.ChatSession
 import app.claudroid.data.Role
 import app.claudroid.data.composerModelLabel
+import app.claudroid.data.hasRemoteModel
+import app.claudroid.data.remoteModelLabel
 import app.claudroid.engine.EngineManager
 import app.claudroid.remote.RemoteHostProfile
 import app.claudroid.remote.RemotePhase
@@ -64,6 +66,7 @@ import app.claudroid.ui.components.FloatingTopBar
 import app.claudroid.ui.components.FloatingTopBarHeight
 import app.claudroid.ui.components.GlassState
 import app.claudroid.ui.components.ModelDropdownMenu
+import app.claudroid.ui.components.RemoteModelMenu
 import app.claudroid.ui.components.OrganicHalo
 import app.claudroid.ui.components.SlashAction
 import app.claudroid.ui.components.glassSource
@@ -139,12 +142,27 @@ fun HomeScreen(
     // draft-local value: it resets whenever the host actually changes.
     val hostId = normalizeHostId(remoteState.defaultHostId)
     val selectedHost = remoteState.hosts.firstOrNull { sameHost(it.id, hostId) }
+    // Drafts follow the persisted default host, so the pill must name that host's
+    // Claude model; only local mode reads AppSettings. While a remote health probe is
+    // still in flight the label says "加载中…" and never decays to a local model id.
+    val modelLabel = hostId
+        ?.let { remoteModelLabel(it, remoteState) }
+        ?: composerModelLabel(settings)
     var remoteCwd by rememberSaveable { mutableStateOf<String?>(null) }
     var lastHostId by rememberSaveable { mutableStateOf<String?>(null) }
     var hostPillBounds by remember { mutableStateOf<Rect?>(null) }
     var cwdPillBounds by remember { mutableStateOf<Rect?>(null) }
     var hostPickerOpen by remember { mutableStateOf(false) }
     var cwdPickerOpen by remember { mutableStateOf(false) }
+
+    // Switching hosts clears remoteCwd above; the model label needs a health probe to
+    // fill in. Fetch once per host when no persisted model exists yet.
+    LaunchedEffect(hostId) {
+        val id = hostId ?: return@LaunchedEffect
+        if (hasRemoteModel(id, remoteState)) return@LaunchedEffect
+        if (remoteState.runtime[id]?.phase == RemotePhase.CONNECTING) return@LaunchedEffect
+        runCatching { container.remote.test(id) }
+    }
 
     LaunchedEffect(hostId, remoteState.hosts) {
         if (lastHostId == hostId) return@LaunchedEffect
@@ -215,7 +233,7 @@ fun HomeScreen(
             FloatingTopBar(
                 title = "Claudroid",
                 subtitle = null,
-                modelLabel = composerModelLabel(settings),
+                modelLabel = modelLabel,
                 running = false,
                 onOpenDrawer = onOpenDrawer,
                 onModelClick = { showModelMenu = !showModelMenu },
@@ -223,23 +241,35 @@ fun HomeScreen(
                 modifier = Modifier.align(Alignment.TopCenter),
                 modelMenuOpen = showModelMenu,
                 modelMenu = { offset ->
-                    ModelDropdownMenu(
-                        expanded = showModelMenu,
-                        settings = settings,
-                        offset = offset,
-                        onSelectTier = { tier ->
-                            scope.launch {
-                                container.settings.edit { it.copy(activeTier = tier?.name ?: "") }
-                            }
-                        },
-                        onSelectAuto = {
-                            scope.launch {
-                                container.settings.edit { it.copy(activeTier = AppSettings.AUTO_MODEL) }
-                            }
-                        },
-                        onManageTiers = onOpenSettings,
-                        onDismiss = { showModelMenu = false },
-                    )
+                    if (hostId != null) {
+                        // The host's Claude config picks the model; local tiers do
+                        // not apply to this draft.
+                        RemoteModelMenu(
+                            expanded = showModelMenu,
+                            modelLabel = remoteModelLabel(hostId, remoteState),
+                            hostName = selectedHost?.name,
+                            offset = offset,
+                            onDismiss = { showModelMenu = false },
+                        )
+                    } else {
+                        ModelDropdownMenu(
+                            expanded = showModelMenu,
+                            settings = settings,
+                            offset = offset,
+                            onSelectTier = { tier ->
+                                scope.launch {
+                                    container.settings.edit { it.copy(activeTier = tier?.name ?: "") }
+                                }
+                            },
+                            onSelectAuto = {
+                                scope.launch {
+                                    container.settings.edit { it.copy(activeTier = AppSettings.AUTO_MODEL) }
+                                }
+                            },
+                            onManageTiers = onOpenSettings,
+                            onDismiss = { showModelMenu = false },
+                        )
+                    }
                 },
             )
         },

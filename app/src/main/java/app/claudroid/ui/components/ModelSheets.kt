@@ -199,6 +199,59 @@ fun ModelDropdownMenu(
     }
 }
 
+/**
+ * Read-only model info for a remote session.
+ *
+ * The daemon reports one configured default model, not a selectable catalogue, and
+ * the phone must never write local tier settings into a remote turn. This panel is
+ * therefore informational: it names the host model and says where it comes from.
+ */
+@Composable
+fun RemoteModelMenu(
+    expanded: Boolean,
+    modelLabel: String,
+    hostName: String?,
+    offset: DpOffset,
+    onDismiss: () -> Unit,
+) {
+    val colors = ClaudroidTheme.colors
+    val spacing = ClaudroidTheme.spacing
+    FloatingMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        width = ModelMenuWidth,
+        offset = offset,
+    ) {
+        Column(Modifier.padding(horizontal = spacing.md, vertical = spacing.sm)) {
+            Text(
+                "远程主机模型",
+                style = AppType.captionMedium,
+                color = colors.textTertiary,
+            )
+            Text(
+                modelLabel,
+                style = AppType.menuHeader,
+                color = colors.textPrimary,
+                modifier = Modifier.padding(top = spacing.xxs),
+            )
+            if (!hostName.isNullOrBlank()) {
+                Text(
+                    "主机：$hostName",
+                    style = SettingsType.rowSubtitle,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(top = spacing.xs),
+                )
+            }
+            Text(
+                "由远程主机的 Claude 配置决定；本机的模型档位对它不生效。",
+                style = SettingsType.rowSubtitle,
+                color = colors.textTertiary,
+                modifier = Modifier.padding(top = spacing.xxs),
+            )
+        }
+    }
+}
+
 @Composable
 private fun ModelMenuItem(
     title: String,

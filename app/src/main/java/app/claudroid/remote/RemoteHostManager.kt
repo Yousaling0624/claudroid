@@ -139,6 +139,9 @@ class RemoteHostManager(
             // phone is not asked to confirm every tool invocation.
             permissionMode = existing?.permissionMode ?: RemotePermissionModes.AUTO,
             allowBypassPermissions = response.host.allowBypassPermissions,
+            // Re-pairing must not drop a model the host reported earlier: old daemons
+            // omit this field from the pair response entirely.
+            defaultModel = response.host.defaultModel ?: existing?.defaultModel,
         )
         store.upsert(profile)
         if (store.state.value.defaultHostId.isBlank()) store.setDefault(profile.id)
@@ -727,6 +730,9 @@ class RemoteHostManager(
             workspaceRoots = health.workspaceRoots,
             tunnel = health.tunnel,
             allowBypassPermissions = health.allowBypassPermissions,
+            // The model lives on the host, not in the phone settings. Persisting the
+            // last reported value is what lets the UI keep naming it across restarts.
+            defaultModel = health.defaultModel,
             lastSeenAt = System.currentTimeMillis(),
         )
 
