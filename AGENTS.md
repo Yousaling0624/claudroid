@@ -21,7 +21,7 @@
 | 引擎 / PRoot / chroot / jail / CLI | `docs/subsystems/engine.md` | `docs/ARCHITECTURE.md` §2–9、§11 |
 | OpenAI 兼容 / 协议翻译 | `docs/subsystems/proxy.md` | `docs/ARCHITECTURE.md` §10；`OpenAiMappingTest` |
 | Kotlin 数据 / 会话 / 平台通道 | `docs/subsystems/app.md` | `docs/BRIDGE_CONTRACT.md`、`docs/BACKUP.md` |
-| 新增 UI / 视觉改动 | `docs/DESIGN_SYSTEM.md` | `docs/DESIGN.md`、`app/src/main/java/app/claudroid/ui/theme/` |
+| 新增 UI / 视觉改动 | `.claude/skills/compose-dev/SKILL.md`、`docs/DESIGN_SYSTEM.md` | `docs/DESIGN.md`、`app/src/main/java/app/claudroid/ui/theme/` |
 | Flutter UI / 交互 | `docs/subsystems/flutter.md` | `docs/DESIGN_FLUTTER.md`、`docs/BRIDGE_CONTRACT.md` |
 | bridge / 远程主机 | `docs/subsystems/bridge.md` | `docs/REMOTE_HOST.md`、`docs/BRIDGE_CONTRACT.md` |
 | 构建 / CI / 发布 | `docs/subsystems/release.md` | `.github/workflows/` |
