@@ -41,6 +41,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +63,7 @@ import app.claudroid.ui.settings.components.settingsBorderColor
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
 import app.claudroid.ui.theme.ClaudroidTheme
+import app.claudroid.ui.theme.LocalHapticsEnabled
 import app.claudroid.ui.theme.MonoFamily
 import app.claudroid.ui.theme.SettingsType
 import kotlinx.coroutines.delay
@@ -559,14 +562,22 @@ private fun QuestionOptionRow(
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
     val spacing = ClaudroidTheme.spacing
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val interaction = remember { MutableInteractionSource() }
+    fun tick() {
+        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
     val toggle = if (multiSelect) {
         Modifier.toggleable(
             value = selected,
             interactionSource = interaction,
             indication = null,
             role = Role.Checkbox,
-            onValueChange = { onClick() },
+            onValueChange = {
+                tick()
+                onClick()
+            },
         )
     } else {
         Modifier.selectable(
@@ -574,7 +585,10 @@ private fun QuestionOptionRow(
             interactionSource = interaction,
             indication = null,
             role = Role.RadioButton,
-            onClick = onClick,
+            onClick = {
+                tick()
+                onClick()
+            },
         )
     }
     Row(

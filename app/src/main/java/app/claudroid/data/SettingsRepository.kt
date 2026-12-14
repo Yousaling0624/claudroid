@@ -39,6 +39,7 @@ class SettingsRepository(private val context: Context) {
         val blurLevel = intPreferencesKey("blur_level")
         val blurLevelV2 = intPreferencesKey("blur_level_v2")
         val glassEffect = booleanPreferencesKey("glass_effect_enabled")
+        val hapticsEnabled = booleanPreferencesKey("haptics_enabled")
         val extraSystemPrompt = stringPreferencesKey("extra_system_prompt")
         val extraEnv = stringPreferencesKey("extra_env")
         // Missing on old installs; blank means "follow the system HTTP proxy".
@@ -83,6 +84,7 @@ class SettingsRepository(private val context: Context) {
             themeMode = p[K.themeMode] ?: d.themeMode,
             blurLevel = resolveBlurLevel(p[K.blurLevelV2], p[K.blurLevel]),
             glassEffect = p[K.glassEffect] ?: d.glassEffect,
+            hapticsEnabled = p[K.hapticsEnabled] ?: d.hapticsEnabled,
             extraSystemPrompt = p[K.extraSystemPrompt] ?: d.extraSystemPrompt,
             extraEnv = p[K.extraEnv] ?: d.extraEnv,
             networkProxy = p[K.networkProxy] ?: d.networkProxy,
@@ -131,6 +133,7 @@ class SettingsRepository(private val context: Context) {
             p[K.themeMode] = next.themeMode
             p[K.blurLevelV2] = next.blurLevel.coerceIn(0, 3)
             p[K.glassEffect] = next.glassEffect
+            p[K.hapticsEnabled] = next.hapticsEnabled
             p[K.extraSystemPrompt] = next.extraSystemPrompt
             p[K.extraEnv] = next.extraEnv
             p[K.networkProxy] = next.networkProxy

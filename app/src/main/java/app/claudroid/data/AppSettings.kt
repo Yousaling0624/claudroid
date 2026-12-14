@@ -88,6 +88,8 @@ data class AppSettings(
      * be disabled without losing the user's blur preference.
      */
     val glassEffect: Boolean = true,
+    /** Light tap feedback on every custom control. OEM system haptics still win. */
+    val hapticsEnabled: Boolean = true,
     val extraSystemPrompt: String = "",
     val extraEnv: String = "",
     /**

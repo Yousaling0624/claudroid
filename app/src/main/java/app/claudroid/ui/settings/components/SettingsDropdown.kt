@@ -39,14 +39,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
@@ -56,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import app.claudroid.ui.components.Motion
+import app.claudroid.ui.components.hapticClickable
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.glass.GlassSurfaceStyle
@@ -101,7 +100,6 @@ fun SettingsDropdown(
     val shapes = ClaudroidTheme.shapes
     val host = LocalSettingsMenuHost.current
     val focusManager = LocalFocusManager.current
-    val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val bounds = remember { TriggerBounds() }
     val selected = options.firstOrNull { it.value == value }
@@ -117,16 +115,14 @@ fun SettingsDropdown(
             // subtracts its own origin before placing the menu.
             .onGloballyPositioned { bounds.rect = it.boundsInWindow() }
             .pressFeedback(enabled = canOpen, shape = shapes.smallShape)
-            .clickable(
+            .hapticClickable(
                 interactionSource = interaction,
-                indication = null,
                 enabled = canOpen,
                 onClickLabel = "选择$label",
                 role = Role.Button,
             ) {
                 val anchor = bounds.rect
                 if (anchor != null) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     // Tapping a choice should not leave the keyboard over the menu.
                     focusManager.clearFocus()
                     host?.show(
@@ -285,7 +281,6 @@ internal fun SettingsDropdownOverlay(
     val shapes = ClaudroidTheme.shapes
     val density = LocalDensity.current
     val reduceMotion = LocalReduceMotion.current
-    val haptic = LocalHapticFeedback.current
     var rootBounds by remember { mutableStateOf<Rect?>(null) }
     var menuSize by remember { mutableStateOf(IntSize.Zero) }
     var measured by remember { mutableStateOf(false) }
@@ -401,7 +396,6 @@ internal fun SettingsDropdownOverlay(
                             option = option,
                             selected = option.value == request.selectedValue,
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 request.onSelect(option.value)
                                 onDismiss()
                             },

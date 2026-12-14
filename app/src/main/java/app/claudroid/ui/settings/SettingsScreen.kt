@@ -1499,12 +1499,21 @@ private fun AppearancePage(
             }
         }
 
-        SettingsSection("动效", "跟随系统的无障碍开关，不单独保存。") {
+        SettingsSection("动效与触感", "动效跟随系统的无障碍开关；触感反馈单独保存。") {
             SettingsCard {
                 SettingsItem(
                     title = "界面动效",
                     subtitle = "系统开启「移除动画」时自动减弱",
                     value = if (reduceMotion) "已减弱" else "完整",
+                )
+                SettingsItem(
+                    title = "触感反馈",
+                    subtitle = "点击模型、发送、附件、会话和设置项时轻振；部分系统关闭触感后不再振动",
+                    trailing = {
+                        WarmSwitch(settings.hapticsEnabled) { enabled ->
+                            onEdit { it.copy(hapticsEnabled = enabled) }
+                        }
+                    },
                 )
             }
         }

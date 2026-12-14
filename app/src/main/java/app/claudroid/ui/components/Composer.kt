@@ -13,8 +13,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -66,6 +64,7 @@ import app.claudroid.ui.glass.glassSurface
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
 import app.claudroid.ui.theme.ClaudroidTheme
+import app.claudroid.ui.theme.LocalHapticsEnabled
 import app.claudroid.ui.theme.LocalReduceMotion
 
 /** What the composer does with a hardware Enter key press. */
@@ -144,6 +143,7 @@ fun ClaudeComposer(
 ) {
     var focused by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val colors = ClaudroidTheme.colors
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
@@ -186,12 +186,11 @@ fun ClaudeComposer(
         animationSpec = tween(Motion.MEDIUM, easing = Motion.EaseChrome),
         label = "send-color",
     )
-    val sendInteraction = remember { MutableInteractionSource() }
     val focusModifier = if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
 
     // Shared by the IME action key and hardware Enter so both feel like the send button.
     fun sendFromKeyboard() {
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onSend()
     }
 
@@ -276,7 +275,7 @@ fun ClaudeComposer(
                     Modifier
                         .size(sizes.queueCancel)
                         .clip(fullShape)
-                        .clickable(onClick = onCancelEdit),
+                        .hapticClickable(onClick = onCancelEdit),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -331,7 +330,7 @@ fun ClaudeComposer(
                             Modifier
                                 .size(sizes.queueCancel)
                                 .clip(fullShape)
-                                .clickable { onCancelQueued(item.id) },
+                                .hapticClickable { onCancelQueued(item.id) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -460,12 +459,7 @@ fun ClaudeComposer(
                         .pressFeedback(shape = fullShape, dragMorph = true)
                         .clip(fullShape)
                         .background(sendColor)
-                        .clickable(
-                            interactionSource = sendInteraction,
-                            indication = null,
-                            enabled = enabled,
-                        ) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        .hapticClickable(enabled = enabled) {
                             if (showStop) onStop() else onSend()
                         },
                     contentAlignment = Alignment.Center,

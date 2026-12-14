@@ -30,10 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -127,7 +125,6 @@ fun GlassSelectRow(
     sheetTitle: String = title,
 ) {
     val picker = LocalGlassPicker.current
-    val haptic = LocalHapticFeedback.current
     val reduceMotion = LocalReduceMotion.current
     val interaction = remember { MutableInteractionSource() }
     // Window coordinates rather than local ones: the picker overlay is mounted at the
@@ -185,13 +182,11 @@ fun GlassSelectRow(
                 .onGloballyPositioned { metrics.buttonBounds = it.boundsInWindow() }
                 .clip(Radii.smShape)
                 .background(buttonBackground)
-                .clickable(
+                .hapticClickable(
                     interactionSource = interaction,
-                    indication = null,
                     onClickLabel = "选择$title",
                     role = Role.Button,
                 ) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     picker?.show(
                         GlassPickerRequest(
                             title = sheetTitle,

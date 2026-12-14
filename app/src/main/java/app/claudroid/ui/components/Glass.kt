@@ -21,9 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -259,16 +257,12 @@ fun GlassIconButton(
     iconSize: Dp = 20.dp,
     tint: Color = MaterialTheme.appColors.graphite,
 ) {
-    val haptic = LocalHapticFeedback.current
     Box(
         modifier
             .size(size)
             .pressFeedback(shape = CircleShape, dragMorph = true)
             .glass(frostedState, CircleShape)
-            .quietClickable {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            },
+            .quietClickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

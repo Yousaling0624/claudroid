@@ -34,10 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -180,7 +178,6 @@ private fun TopBarButton(
     label: String,
     onClick: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val colors = ClaudroidTheme.colors
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
@@ -192,10 +189,7 @@ private fun TopBarButton(
                 .fillMaxSize()
                 .pressFeedback(shape = shapes.fullShape, dragMorph = true)
                 .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-                .quietClickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onClick()
-                },
+                .quietClickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -343,7 +337,6 @@ private fun ModelPill(
     maxWidth: Dp,
     onClick: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val colors = ClaudroidTheme.colors
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
@@ -360,10 +353,7 @@ private fun ModelPill(
                 .fillMaxHeight()
                 .pressFeedback(shape = shapes.fullShape, dragMorph = true)
                 .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-                .quietClickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onClick()
-                }
+                .quietClickable(onClick = onClick)
                 .padding(horizontal = sizes.modelPillHorizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {

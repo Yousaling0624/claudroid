@@ -75,6 +75,7 @@ import app.claudroid.ui.host.sessionsForHost
 import app.claudroid.ui.settings.components.SettingsInput
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.ClaudroidTheme
+import app.claudroid.ui.theme.LocalHapticsEnabled
 import app.claudroid.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.launch
 
@@ -265,10 +266,7 @@ private fun DrawerBody(
                     .pressFeedback(shape = shapes.mediumShape)
                     .clip(shapes.mediumShape)
                     .background(colors.accent)
-                    .quietClickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onNewChat()
-                    }
+                    .quietClickable(onClick = onNewChat)
                     .padding(horizontal = spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -552,6 +550,7 @@ private fun DrawerSessionRow(
     val sizes = ClaudroidTheme.sizes
     val spacing = ClaudroidTheme.spacing
     val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val reduceMotion = LocalReduceMotion.current
     val interaction = remember { MutableInteractionSource() }
     var menu by remember { mutableStateOf(false) }
@@ -577,9 +576,16 @@ private fun DrawerSessionRow(
                 .combinedClickable(
                     interactionSource = interaction,
                     indication = null,
-                    onClick = onClick,
+                    onClick = {
+                        if (hapticsEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onClick()
+                    },
                     onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (hapticsEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
                         menu = true
                     },
                 )
@@ -604,10 +610,7 @@ private fun DrawerSessionRow(
                 Modifier
                     .size(sizes.drawerMoreButton)
                     .clip(shapes.fullShape)
-                    .quietClickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        menu = true
-                    },
+                    .quietClickable { menu = true },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -706,7 +709,6 @@ private fun DrawerStatusPill(
                 .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
                 .quietClickable {
                     val anchor = bounds ?: return@quietClickable
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onOpen(anchor)
                 }
                 .padding(horizontal = spacing.sm),
@@ -750,10 +752,7 @@ private fun DrawerFooterAction(
                 .fillMaxSize()
                 .pressFeedback(shape = shapes.fullShape)
                 .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-                .quietClickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onClick()
-                },
+                .quietClickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

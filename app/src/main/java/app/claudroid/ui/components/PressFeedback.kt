@@ -30,13 +30,17 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import app.claudroid.ui.theme.LocalHapticsEnabled
 import app.claudroid.ui.theme.LocalReduceMotion
 import app.claudroid.ui.theme.appColors
 import kotlinx.coroutines.Job
@@ -128,21 +132,49 @@ internal fun dragMorphOrigin(target: DragMorphTarget): TransformOrigin {
 }
 
 /**
- * `clickable` without Material's ripple. The visible feedback is [pressFeedback], so
- * paper never shows a spreading ink circle underneath the quiet scale/wash.
+ * `clickable` without Material's ripple, with one light haptic tap on press.
+ *
+ * This is the single interception point for custom controls: every `quietClickable`
+ * call site, and the raw clickables that were migrated to this modifier, respect
+ * 设置 → 触感反馈 without threading the preference through each composable. The
+ * feedback type is `TextHandleMove`, the lightest stock tick; `LongPress` reads as a
+ * confirmation and is reserved for actual long-press menus.
  */
-fun Modifier.quietClickable(
+fun Modifier.hapticClickable(
     enabled: Boolean = true,
+    hapticType: HapticFeedbackType = HapticFeedbackType.TextHandleMove,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    /** Callers that drive their own press animation keep sharing this source. */
+    interactionSource: MutableInteractionSource? = null,
     onClick: () -> Unit,
 ): Modifier = composed {
-    val interaction = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
+    val interaction = interactionSource ?: remember { MutableInteractionSource() }
     clickable(
         interactionSource = interaction,
         indication = null,
         enabled = enabled,
-        onClick = onClick,
-    )
+        onClickLabel = onClickLabel,
+        role = role,
+    ) {
+        if (hapticsEnabled) haptic.performHapticFeedback(hapticType)
+        onClick()
+    }
 }
+
+/**
+ * `clickable` without Material's ripple. The visible feedback is [pressFeedback], so
+ * paper never shows a spreading ink circle underneath the quiet scale/wash.
+ *
+ * Kept as the familiar name for the existing call sites; the haptic lives in
+ * [hapticClickable] so there is one implementation and one setting.
+ */
+fun Modifier.quietClickable(
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+): Modifier = hapticClickable(enabled = enabled, onClick = onClick)
 
 /**
  * One shared "touch physics" modifier for clickable rows, chips, buttons and cards.

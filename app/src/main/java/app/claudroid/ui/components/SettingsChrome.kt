@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.claudroid.ui.theme.AppIcons
+import app.claudroid.ui.theme.LocalHapticsEnabled
 import app.claudroid.ui.theme.LocalReduceMotion
 import app.claudroid.ui.theme.Radii
 import app.claudroid.ui.theme.SettingsType
@@ -182,7 +183,7 @@ fun SettingsCategoryCard(
             .clip(CircleShape)
             .background(colors.paper)
             .border(1.dp, colors.sand.copy(alpha = 0.85f), CircleShape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .hapticClickable(interactionSource = interaction, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -239,6 +240,7 @@ fun SettingsOptionRow(
 ) {
     val colors = MaterialTheme.appColors
     val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val reduceMotion = LocalReduceMotion.current
     val interaction = remember { MutableInteractionSource() }
     val background by animateColorAsState(
@@ -265,7 +267,7 @@ fun SettingsOptionRow(
                 indication = null,
                 role = Role.RadioButton,
             ) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
             .padding(horizontal = 12.dp, vertical = 14.dp),
@@ -441,7 +443,6 @@ fun GlassOptionSheet(
 ) {
     val colors = MaterialTheme.appColors
     val reduceMotion = LocalReduceMotion.current
-    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val touchSlop = LocalViewConfiguration.current.touchSlop
@@ -963,7 +964,6 @@ fun GlassOptionSheet(
                 ) {
                     items(request.options) { option ->
                         GlassOptionRow(option) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             // Commit before the retract starts, so the new value is
                             // already visible on the page behind the moving glass.
                             option.onSelect()
@@ -1001,6 +1001,8 @@ private data class MorphShape(val radiusX: Float, val radiusY: Float) : Shape {
 @Composable
 private fun GlassOptionRow(option: GlassOption, onClick: () -> Unit) {
     val colors = MaterialTheme.appColors
+    val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
     val interaction = remember { MutableInteractionSource() }
     // The settings write lands before the retract starts, so the old and new rows swap
     // selection while the glass is still on screen. Animating the fill and the check
@@ -1027,7 +1029,10 @@ private fun GlassOptionRow(option: GlassOption, onClick: () -> Unit) {
                 interactionSource = interaction,
                 indication = null,
                 role = Role.RadioButton,
-                onClick = onClick,
+                onClick = {
+                    if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
             )
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

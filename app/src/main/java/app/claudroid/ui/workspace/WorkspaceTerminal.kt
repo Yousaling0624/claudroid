@@ -46,9 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -443,7 +441,6 @@ private fun TerminalInput(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.appColors
-    val haptic = LocalHapticFeedback.current
     val shape = Radii.mdShape
     val enabled = running || value.isNotBlank()
 
@@ -487,7 +484,6 @@ private fun TerminalInput(
                 .clip(CircleShape)
                 .background(if (enabled) colors.orange else colors.surface2)
                 .quietClickable(enabled = enabled) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     if (running) onStop() else onSubmit()
                 },
             contentAlignment = Alignment.Center,

@@ -49,10 +49,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -198,9 +196,8 @@ fun SettingsRow(
             .background(background)
             .then(
                 if (onClick != null) {
-                    Modifier.clickable(
+                    Modifier.hapticClickable(
                         interactionSource = interaction,
-                        indication = null,
                         onClick = onClick,
                     )
                 } else Modifier
@@ -354,7 +351,6 @@ fun PillChip(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val reduceMotion = LocalReduceMotion.current
     val colorSpec = tween<Color>(
         durationMillis = if (reduceMotion) 0 else Motion.MEDIUM,
@@ -389,10 +385,7 @@ fun PillChip(
             .clip(CircleShape)
             .background(background)
             .border(1.dp, border, CircleShape)
-            .quietClickable(enabled = enabled) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            }
+            .quietClickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
             .heightIn(min = 44.dp),
         contentAlignment = Alignment.Center,
@@ -416,7 +409,6 @@ fun PrimaryButton(
     enabled: Boolean = true,
     destructive: Boolean = false,
 ) {
-    val haptic = LocalHapticFeedback.current
     val colors = MaterialTheme.appColors
     val reduceMotion = LocalReduceMotion.current
     val shape = CircleShape
@@ -495,14 +487,11 @@ fun PrimaryButton(
             // Brightening the rim on press reads as a material response even while the
             // fill is a gradient that cannot itself be tweened.
             .border(1.dp, rimPulse, shape)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
+            .hapticClickable(
                 enabled = enabled,
-            ) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            }
+                interactionSource = interaction,
+                onClick = onClick,
+            )
             .heightIn(min = 50.dp)
             .padding(horizontal = 22.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
@@ -527,7 +516,6 @@ fun GhostButton(
     enabled: Boolean = true,
     destructive: Boolean = false,
 ) {
-    val haptic = LocalHapticFeedback.current
     val colors = MaterialTheme.appColors
     val reduceMotion = LocalReduceMotion.current
     val shape = CircleShape
@@ -575,14 +563,11 @@ fun GhostButton(
             .background(fill)
             .border(1.dp, rim, shape)
             .border(1.dp, rimPulse, shape)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
+            .hapticClickable(
                 enabled = enabled,
-            ) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            }
+                interactionSource = interaction,
+                onClick = onClick,
+            )
             .heightIn(min = 50.dp)
             .padding(horizontal = 22.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
@@ -602,7 +587,6 @@ fun GhostButton(
 /** Hand-drawn switch; stock M3 Switch reads too cool next to the paper palette. */
 @Composable
 fun WarmSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val haptic = LocalHapticFeedback.current
     val reduceMotion = LocalReduceMotion.current
     val track by animateColorAsState(
         targetValue = if (checked) MaterialTheme.appColors.ink else MaterialTheme.appColors.surface2,
@@ -621,10 +605,7 @@ fun WarmSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
             .clip(CircleShape)
             .background(track)
             .border(1.dp, MaterialTheme.appColors.sand.copy(alpha = 0.55f), CircleShape)
-            .quietClickable {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onCheckedChange(!checked)
-            },
+            .quietClickable { onCheckedChange(!checked) },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(
@@ -683,7 +664,6 @@ fun CodeCard(
     maxHeight: androidx.compose.ui.unit.Dp = 280.dp,
 ) {
     val clipboard = LocalClipboardManager.current
-    val haptic = LocalHapticFeedback.current
     var copied by remember(text) { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -724,7 +704,6 @@ fun CodeCard(
                     .clip(CircleShape)
                     .quietClickable {
                         clipboard.setText(AnnotatedString(text))
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         copied = true
                     },
                 contentAlignment = Alignment.Center,

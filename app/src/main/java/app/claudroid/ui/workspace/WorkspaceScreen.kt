@@ -106,6 +106,7 @@ import app.claudroid.ui.components.ClaudeMark
 import app.claudroid.ui.components.ClaudeTopBar
 import app.claudroid.ui.components.GhostButton
 import app.claudroid.ui.components.Motion
+import app.claudroid.ui.components.hapticClickable
 import app.claudroid.ui.components.PrimaryButton
 import app.claudroid.ui.md.MarkdownText
 import app.claudroid.ui.theme.AppIcons
@@ -373,9 +374,8 @@ private fun EntryCard(entry: WorkspaceEntry, onClick: () -> Unit) {
             .clip(shape)
             .background(background)
             .border(1.dp, MaterialTheme.appColors.sand, shape)
-            .clickable(
+            .hapticClickable(
                 interactionSource = interaction,
-                indication = null,
                 onClick = onClick,
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),

@@ -206,7 +206,7 @@ private fun RemoveBadge(name: String, onRemove: () -> Unit, modifier: Modifier =
             .clip(shapes.fullShape)
             .background(colors.background)
             .border(sizes.hairline, colors.solidBorder, shapes.fullShape)
-            .clickable(onClick = onRemove),
+            .hapticClickable(onClick = onRemove),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -231,7 +231,7 @@ private fun AttachmentImageDialog(file: File, name: String, onDismiss: () -> Uni
             Modifier
                 .fillMaxSize()
                 .background(colors.background.copy(alpha = 0.96f))
-                .clickable(interactionSource = interaction, indication = null, onClick = onDismiss)
+                .hapticClickable(interactionSource = interaction, onClick = onDismiss)
                 .padding(ClaudroidTheme.spacing.md),
             contentAlignment = Alignment.Center,
         ) {

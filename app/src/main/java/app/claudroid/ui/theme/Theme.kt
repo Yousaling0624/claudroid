@@ -355,6 +355,7 @@ fun ClaudroidTheme(
     themeMode: Int = 0,
     glassEnabled: Boolean = true,
     glassBlurLevel: Int = 2,
+    hapticsEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -386,6 +387,7 @@ fun ClaudroidTheme(
         LocalClaudroidSizes provides sizes,
         LocalGlassEnabled provides glassEnabled,
         LocalGlassBlurLevel provides glassBlurLevel.coerceIn(0, 3),
+        LocalHapticsEnabled provides hapticsEnabled,
         LocalReduceMotion provides rememberReduceMotion(),
     ) {
         MaterialTheme(colorScheme = colors, typography = AppTypography, shapes = AppShapes, content = content)

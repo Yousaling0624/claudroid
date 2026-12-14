@@ -316,6 +316,13 @@ val LocalGlassEnabled = staticCompositionLocalOf { true }
  */
 val LocalGlassBlurLevel = staticCompositionLocalOf { 2 }
 
+/**
+ * Global switch for the light tap feedback on custom controls. Settings → 触感反馈
+ * flips it; individual OEMs may still suppress vibration when their own system
+ * haptics setting is off, which is expected and not something the app overrides.
+ */
+val LocalHapticsEnabled = staticCompositionLocalOf { true }
+
 internal val LocalClaudroidColors = staticCompositionLocalOf { LightClaudroidColors }
 internal val LocalClaudroidShapes = staticCompositionLocalOf { ClaudroidShapes() }
 internal val LocalClaudroidSpacing = staticCompositionLocalOf { ClaudroidSpacing() }

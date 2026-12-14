@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 glassEnabled = settings.glassEffect && settings.blurLevel > 0 && !lowRam,
                 glassBlurLevel = settings.blurLevel,
+                hapticsEnabled = settings.hapticsEnabled,
             ) {
                 AppRoot(container)
             }

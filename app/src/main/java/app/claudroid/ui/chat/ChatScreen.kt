@@ -146,6 +146,7 @@ import app.claudroid.ui.md.MarkdownText
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
 import app.claudroid.ui.theme.ClaudroidTheme
+import app.claudroid.ui.theme.LocalHapticsEnabled
 import app.claudroid.ui.theme.LocalReduceMotion
 import app.claudroid.ui.theme.Radii
 import app.claudroid.ui.theme.appColors
@@ -220,6 +221,7 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
+    val hapticsEnabled = LocalHapticsEnabled.current
 
     fun toast(message: String) {
         android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
@@ -338,7 +340,7 @@ fun ChatScreen(
             return
         }
         clipboard.setText(AnnotatedString(text))
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         toast("对话已复制")
     }
 
@@ -1348,7 +1350,6 @@ private fun MessageAction(
 @Composable
 private fun CopyAction(text: String) {
     val clipboard = LocalClipboardManager.current
-    val haptic = LocalHapticFeedback.current
     var copied by remember(text) { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -1362,7 +1363,6 @@ private fun CopyAction(text: String) {
         tint = if (copied) MaterialTheme.appColors.accentInk else MaterialTheme.appColors.stone,
         onClick = {
             clipboard.setText(AnnotatedString(text))
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             copied = true
         },
     )
