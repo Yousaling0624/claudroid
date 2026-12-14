@@ -73,7 +73,9 @@ fun SettingsSection(
             Text(
                 description,
                 style = SettingsType.rowSubtitle,
-                color = colors.textTertiary,
+                // Secondary, not tertiary: helper copy must stay above 4.5:1 even on
+                // the dark card surface, and tertiary sits at the edge of that.
+                color = colors.textSecondary,
                 modifier = Modifier.padding(start = spacing.xxs, top = spacing.xxs),
             )
         }
@@ -239,7 +241,7 @@ fun SettingsItem(
                 Text(
                     subtitle,
                     style = SettingsType.rowSubtitle,
-                    color = colors.textTertiary,
+                    color = colors.textSecondary,
                     modifier = Modifier.padding(top = spacing.xxs),
                     maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis,

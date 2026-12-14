@@ -5,7 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -20,12 +20,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,6 +47,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -56,11 +60,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.DpOffset
 import app.claudroid.chat.PendingMessage
 import app.claudroid.core.AttachmentRefs
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.GlassSurfaceStyle
 import app.claudroid.ui.glass.glassSurface
+import app.claudroid.ui.text.MiddleEllipsisText
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
 import app.claudroid.ui.theme.ClaudroidTheme
@@ -138,6 +144,15 @@ fun ClaudeComposer(
     focusRequester: FocusRequester? = null,
     slashCommands: List<SlashCommand> = emptyList(),
     onSlashAction: (SlashAction) -> Unit = {},
+    /**
+     * Model currently used by this draft. Null hides the pill (previews, screens
+     * without a model). The pill sits above the panel so the top bar keeps three
+     * controls, and the choice reads next to the text it will affect.
+     */
+    modelLabel: String? = null,
+    modelMenuOpen: Boolean = false,
+    onModelClick: (() -> Unit)? = null,
+    modelMenu: (@Composable (DpOffset) -> Unit)? = null,
     /** Legacy glass state for the slash palette; the panel itself uses the root page glass. */
     frostedState: GlassState? = null,
 ) {
@@ -165,10 +180,15 @@ fun ClaudeComposer(
     // route handler. Sheets and dialogs elsewhere follow the same last-registered rule.
     BackHandler(enabled = showSlashPalette) { slashOpen = false }
 
-    val focusAlpha by animateFloatAsState(
-        targetValue = if (focused) 1f else 0f,
-        animationSpec = tween(Motion.FAST, easing = Motion.EaseChrome),
-        label = "composer-focus",
+    val borderColor by animateColorAsState(
+        targetValue = if (focused) colors.accent else colors.solidBorder,
+        animationSpec = tween(Motion.MEDIUM, easing = Motion.EaseChrome),
+        label = "composer-border",
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (focused) sizes.composerFocusBorder else sizes.hairline,
+        animationSpec = tween(Motion.MEDIUM, easing = Motion.EaseChrome),
+        label = "composer-border-width",
     )
 
     // While a turn runs, an empty field still means Stop; as soon as there is text
@@ -345,15 +365,21 @@ fun ClaudeComposer(
             }
         }
 
+        if (modelLabel != null) {
+            ComposerModelPill(
+                label = modelLabel,
+                menuOpen = modelMenuOpen,
+                onClick = { onModelClick?.invoke() },
+                menu = modelMenu,
+                modifier = Modifier.padding(bottom = spacing.xs),
+            )
+        }
+
         Column(
             Modifier
                 .fillMaxWidth()
                 .glassSurface(GlassSurfaceStyle.Panel, shape)
-                .border(
-                    sizes.composerFocusBorder,
-                    colors.accent.copy(alpha = focusAlpha),
-                    shape,
-                )
+                .border(borderWidth, borderColor, shape)
                 .animateContentSize()
                 .padding(sizes.composerInset)
                 .heightIn(min = sizes.composerMinHeight),
@@ -371,9 +397,9 @@ fun ClaudeComposer(
             }
             Row(
                 Modifier.fillMaxWidth(),
-                // At one line the row is exactly the action height; centering only
-                // moves the buttons when a multi-line draft grows the field.
-                verticalAlignment = Alignment.CenterVertically,
+                // Buttons pin to the bottom corner while a multi-line draft grows
+                // upward, so send never drifts to the middle of a tall field.
+                verticalAlignment = Alignment.Bottom,
             ) {
                 // Fixed 40dp target on the wrapper; the glass fills it.
                 Box(Modifier.size(sizes.composerAction)) {
@@ -413,7 +439,9 @@ fun ClaudeComposer(
                         onValueChange = ::handleValueChange,
                         textStyle = AppType.userBody.copy(color = colors.textPrimary),
                         cursorBrush = SolidColor(colors.accent),
-                        maxLines = 7,
+                        // About five lines: enough for a normal prompt, capped so the
+                        // composer never swallows the transcript; the field scrolls.
+                        maxLines = 5,
                         // Soft keyboards show a Send action; hardware Enter is
                         // intercepted below so one key press never fires both paths.
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -494,6 +522,65 @@ fun ClaudeComposer(
     }
 }
 
+/**
+ * Compact model capsule above the composer panel.
+ *
+ * Anchored to its own measured width so the dropdown right-aligns with the pill's
+ * trailing edge; M3 clamps the negative offset when the menu is wider than the pill.
+ */
+@Composable
+private fun ComposerModelPill(
+    label: String,
+    menuOpen: Boolean,
+    onClick: () -> Unit,
+    menu: (@Composable (DpOffset) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
+    val density = LocalDensity.current
+    var pillWidth by remember { mutableStateOf(sizes.zero) }
+    Box(
+        modifier
+            .height(sizes.hostPillHeight)
+            .widthIn(max = sizes.modelPillMaxWidth)
+            .onSizeChanged { pillWidth = with(density) { it.width.toDp() } },
+    ) {
+        Row(
+            Modifier
+                .fillMaxHeight()
+                .pressFeedback(shape = shapes.fullShape, dragMorph = true)
+                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
+                .quietClickable(onClick = onClick)
+                .padding(horizontal = sizes.modelPillHorizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ClaudeMark(size = sizes.hostPillIcon, color = colors.accent)
+            Spacer(Modifier.width(spacing.xxs))
+            MiddleEllipsisText(
+                text = label,
+                style = AppType.modelPill,
+                color = colors.textSecondary,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.width(spacing.xxs))
+            RotatingChevron(
+                expanded = menuOpen,
+                tint = colors.textTertiary,
+                size = sizes.modelPillChevron,
+            )
+        }
+        menu?.invoke(
+            DpOffset(
+                (pillWidth - ModelMenuWidth).coerceAtMost(sizes.zero),
+                sizes.titleMenuVerticalOffset,
+            )
+        )
+    }
+}
+
 @Preview(
     name = "输入栏 · 浅色",
     widthDp = 360,
@@ -518,6 +605,7 @@ private fun ComposerPreview() {
                 onSend = {},
                 onStop = {},
                 onAttach = {},
+                modelLabel = "Opus · claude-opus-4-5-20251101",
             )
         }
     }

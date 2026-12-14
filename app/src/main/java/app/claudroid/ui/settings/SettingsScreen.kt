@@ -61,6 +61,7 @@ import app.claudroid.data.ProviderPreset
 import app.claudroid.data.Providers
 import app.claudroid.data.ReleaseCheck
 import app.claudroid.data.ReleaseStatus
+import app.claudroid.data.UiDensity
 import app.claudroid.data.activeProviderPreset
 import app.claudroid.data.activeTierSummary
 import app.claudroid.data.tierMappingLabel
@@ -847,7 +848,7 @@ private fun ConfigHero(
             Text(
                 meta,
                 style = SettingsType.rowSubtitle,
-                color = colors.textTertiary,
+                color = colors.textSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1493,6 +1494,23 @@ private fun AppearancePage(
                     onSelect = { value ->
                         value.toIntOrNull()?.let { level ->
                             onEdit { it.copy(blurLevel = level) }
+                        }
+                    },
+                )
+            }
+        }
+
+        SettingsSection("界面密度", "影响对话列表与会话抽屉的行距和字号；切换后立即生效。") {
+            SettingsCard {
+                SettingsDropdown(
+                    label = "界面密度",
+                    value = settings.uiDensity.name,
+                    options = UiDensity.entries.map { density ->
+                        SettingsOption(value = density.name, label = density.label)
+                    },
+                    onSelect = { value ->
+                        UiDensity.entries.firstOrNull { it.name == value }?.let { next ->
+                            onEdit { it.copy(uiDensity = next) }
                         }
                     },
                 )

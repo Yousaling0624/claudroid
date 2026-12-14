@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
                 glassEnabled = settings.glassEffect && settings.blurLevel > 0 && !lowRam,
                 glassBlurLevel = settings.blurLevel,
                 hapticsEnabled = settings.hapticsEnabled,
+                uiDensity = settings.uiDensity,
             ) {
                 AppRoot(container)
             }
@@ -193,6 +194,9 @@ private fun AppRoot(container: AppContainer) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 gesturesEnabled = route != "settings",
+                // The drawer face is nearly opaque; the scrim keeps the page behind
+                // from reading as a second live layer while the sheet is open.
+                scrimColor = ClaudroidTheme.colors.shadow.copy(alpha = 0.30f),
                 drawerContent = {
                     // The sheet samples a pane backdrop (canvas + page) instead of just
                     // the page layer, so its blur stays opaque over the composer and

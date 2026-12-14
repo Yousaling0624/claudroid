@@ -77,6 +77,8 @@ import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalHapticsEnabled
 import app.claudroid.ui.theme.LocalReduceMotion
+import app.claudroid.ui.theme.LocalUiDensity
+import app.claudroid.ui.theme.listScale
 import kotlinx.coroutines.launch
 
 /**
@@ -137,6 +139,12 @@ fun AppDrawer(
         },
     )
 }
+
+/**
+ * Opaque share of the drawer body. The pane keeps a little glass at the rim, but the
+ * page behind it must not read through while the user scans history.
+ */
+private const val DrawerSurfaceAlpha = 0.88f
 
 private fun onOpenSessionDelete(
     container: AppContainer,
@@ -210,6 +218,10 @@ private fun DrawerBody(
             Modifier
                 .fillMaxSize()
                 .glassSurface(GlassSurfaceStyle.Panel, drawerShape)
+                // The pane is a reading surface, not a decoration: at 88% paper the
+                // page text behind the drawer no longer shows through, while the
+                // remaining translucency still reads as glass at the rim.
+                .background(colors.surface.copy(alpha = DrawerSurfaceAlpha), drawerShape)
         ) {
         Column(
             Modifier
@@ -552,6 +564,7 @@ private fun DrawerSessionRow(
     val haptic = LocalHapticFeedback.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val reduceMotion = LocalReduceMotion.current
+    val density = LocalUiDensity.current
     val interaction = remember { MutableInteractionSource() }
     var menu by remember { mutableStateOf(false) }
     val background by animateColorAsState(
@@ -569,7 +582,7 @@ private fun DrawerSessionRow(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = spacing.xs)
-                .height(sizes.drawerRowHeight)
+                .height(density.drawerRowHeight)
                 .pressFeedback(shape = shapes.mediumShape)
                 .clip(shapes.mediumShape)
                 .background(background)
@@ -594,7 +607,7 @@ private fun DrawerSessionRow(
         ) {
             Text(
                 session.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.listScale(density.listFontScale),
                 color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -603,22 +616,27 @@ private fun DrawerSessionRow(
             Spacer(Modifier.width(spacing.xs))
             Text(
                 sessionTimeLabel(session.updatedAt),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.listScale(density.listFontScale),
                 color = colors.textTertiary,
             )
-            Box(
-                Modifier
-                    .size(sizes.drawerMoreButton)
-                    .clip(shapes.fullShape)
-                    .quietClickable { menu = true },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    AppIcons.More,
-                    contentDescription = "对话选项",
-                    tint = colors.textTertiary,
-                    modifier = Modifier.size(sizes.drawerRowIcon),
-                )
+            // The row menu is a secondary action: it only takes space on the
+            // selected conversation or while the long-press menu is open, so the
+            // title gets the full width everywhere else.
+            if (selected || menu) {
+                Box(
+                    Modifier
+                        .size(sizes.drawerMoreButton)
+                        .clip(shapes.fullShape)
+                        .quietClickable { menu = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        AppIcons.More,
+                        contentDescription = "对话选项",
+                        tint = colors.textTertiary,
+                        modifier = Modifier.size(sizes.drawerRowIcon),
+                    )
+                }
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

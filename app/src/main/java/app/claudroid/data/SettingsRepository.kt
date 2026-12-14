@@ -35,6 +35,7 @@ class SettingsRepository(private val context: Context) {
         val maxTurns = intPreferencesKey("max_turns")
         val sessionCompressDays = intPreferencesKey("session_compress_days")
         val themeMode = intPreferencesKey("theme_mode")
+        val uiDensity = stringPreferencesKey("ui_density")
         // Old 3-level preference; kept only to migrate 0=轻/1=中/2=强.
         val blurLevel = intPreferencesKey("blur_level")
         val blurLevelV2 = intPreferencesKey("blur_level_v2")
@@ -82,6 +83,8 @@ class SettingsRepository(private val context: Context) {
             maxTurns = p[K.maxTurns] ?: d.maxTurns,
             sessionCompressDays = (p[K.sessionCompressDays] ?: d.sessionCompressDays).coerceAtLeast(0),
             themeMode = p[K.themeMode] ?: d.themeMode,
+            uiDensity = p[K.uiDensity]?.let { runCatching { UiDensity.valueOf(it) }.getOrNull() }
+                ?: d.uiDensity,
             blurLevel = resolveBlurLevel(p[K.blurLevelV2], p[K.blurLevel]),
             glassEffect = p[K.glassEffect] ?: d.glassEffect,
             hapticsEnabled = p[K.hapticsEnabled] ?: d.hapticsEnabled,
@@ -131,6 +134,7 @@ class SettingsRepository(private val context: Context) {
             p[K.maxTurns] = next.maxTurns
             p[K.sessionCompressDays] = next.sessionCompressDays
             p[K.themeMode] = next.themeMode
+            p[K.uiDensity] = next.uiDensity.name
             p[K.blurLevelV2] = next.blurLevel.coerceIn(0, 3)
             p[K.glassEffect] = next.glassEffect
             p[K.hapticsEnabled] = next.hapticsEnabled

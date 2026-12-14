@@ -151,6 +151,7 @@ import app.claudroid.ui.theme.AppType
 import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalHapticsEnabled
 import app.claudroid.ui.theme.LocalReduceMotion
+import app.claudroid.ui.theme.LocalUiDensity
 import app.claudroid.ui.theme.Radii
 import app.claudroid.ui.theme.appColors
 import kotlinx.coroutines.Dispatchers
@@ -484,7 +485,9 @@ fun ChatScreen(
                                     },
                                     bottom = 24.dp,
                                 ),
-                                verticalArrangement = Arrangement.spacedBy(32.dp),
+                                verticalArrangement = Arrangement.spacedBy(
+                                    LocalUiDensity.current.chatMessageGap
+                                ),
                             ) {
                                 items(visibleMessages, key = { it.id }) { message ->
                                     Box(
@@ -678,6 +681,42 @@ fun ChatScreen(
                     SlashAction.HELP -> showSlashHelp = true
                 }
             },
+            modelLabel = remoteHostId
+                ?.let { remoteModelLabel(it, remoteState) }
+                ?: composerModelLabel(settings),
+            modelMenuOpen = showModelMenu,
+            onModelClick = { showModelMenu = !showModelMenu },
+            modelMenu = { offset ->
+                if (remoteHostId != null) {
+                    // Remote turns use the host's own Claude config; showing the local
+                    // tier picker here would imply a choice that has no effect.
+                    RemoteModelMenu(
+                        expanded = showModelMenu,
+                        modelLabel = remoteModelLabel(remoteHostId, remoteState),
+                        hostName = remoteHost?.name,
+                        offset = offset,
+                        onDismiss = { showModelMenu = false },
+                    )
+                } else {
+                    ModelDropdownMenu(
+                        expanded = showModelMenu,
+                        settings = settings,
+                        offset = offset,
+                        onSelectTier = { tier ->
+                            scope.launch {
+                                container.settings.edit { it.copy(activeTier = tier?.name ?: "") }
+                            }
+                        },
+                        onSelectAuto = {
+                            scope.launch {
+                                container.settings.edit { it.copy(activeTier = AppSettings.AUTO_MODEL) }
+                            }
+                        },
+                        onManageTiers = onOpenSettings,
+                        onDismiss = { showModelMenu = false },
+                    )
+                }
+            },
             frostedState = pageGlass,
         )
         }
@@ -685,16 +724,11 @@ fun ChatScreen(
         FloatingTopBar(
             title = title,
             subtitle = if (running) statusLine else null,
-            modelLabel = remoteHostId
-                ?.let { remoteModelLabel(it, remoteState) }
-                ?: composerModelLabel(settings),
             running = running,
             onOpenDrawer = onOpenDrawer,
-            onModelClick = { showModelMenu = !showModelMenu },
             onNewChat = onNewChat,
             modifier = Modifier.align(Alignment.TopCenter),
             titleMenuOpen = menuOpen,
-            modelMenuOpen = showModelMenu,
             onTitleClick = { menuOpen = !menuOpen },
             titleMenu = { offset ->
                 FloatingMenu(
@@ -731,37 +765,6 @@ fun ChatScreen(
                         menuOpen = false
                         controller.regenerateTitle()
                     }
-                }
-            },
-            modelMenu = { offset ->
-                if (remoteHostId != null) {
-                    // Remote turns use the host's own Claude config; showing the local
-                    // tier picker here would imply a choice that has no effect.
-                    RemoteModelMenu(
-                        expanded = showModelMenu,
-                        modelLabel = remoteModelLabel(remoteHostId, remoteState),
-                        hostName = remoteHost?.name,
-                        offset = offset,
-                        onDismiss = { showModelMenu = false },
-                    )
-                } else {
-                    ModelDropdownMenu(
-                        expanded = showModelMenu,
-                        settings = settings,
-                        offset = offset,
-                        onSelectTier = { tier ->
-                            scope.launch {
-                                container.settings.edit { it.copy(activeTier = tier?.name ?: "") }
-                            }
-                        },
-                        onSelectAuto = {
-                            scope.launch {
-                                container.settings.edit { it.copy(activeTier = AppSettings.AUTO_MODEL) }
-                            }
-                        },
-                        onManageTiers = onOpenSettings,
-                        onDismiss = { showModelMenu = false },
-                    )
                 }
             },
         )
@@ -1429,21 +1432,26 @@ private fun ShareAction(text: String) {
 
 @Composable
 private fun ErrorNotice(text: String) {
-    val error = MaterialTheme.appColors.error
+    val colors = ClaudroidTheme.colors
+    val shapes = ClaudroidTheme.shapes
+    val sizes = ClaudroidTheme.sizes
+    val spacing = ClaudroidTheme.spacing
+    // A dedicated alert role: the muted `danger` used inside settings rows is too
+    // quiet for a banner, and a 12% fill carries the red through the whole card.
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp)
-            .clip(Radii.smShape)
-            .background(error.copy(alpha = 0.06f))
-            .border(1.dp, error.copy(alpha = 0.28f), Radii.smShape)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(top = spacing.xs)
+            .clip(shapes.smallShape)
+            .background(colors.alert.copy(alpha = 0.12f))
+            .border(sizes.hairline, colors.alert.copy(alpha = 0.55f), shapes.smallShape)
+            .padding(horizontal = spacing.sm, vertical = spacing.xs)
     ) {
         SelectionContainer {
             Text(
                 text,
-                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-                color = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.alert,
             )
         }
     }

@@ -8,8 +8,10 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 
 /**
  * The new-generation color roles.
@@ -59,6 +61,12 @@ data class ClaudroidColors(
     val accentSoft: Color,
     val onAccent: Color,
     val danger: Color,
+    /**
+     * High-signal red for error banners. [danger] stays the muted text/icon role used
+     * inside cards and destructive menu rows; an error notice needs a colour that still
+     * reads as an alert on a 12% tinted fill, which the muted role does not.
+     */
+    val alert: Color,
     /** Ready / online dots. Text never uses this role. */
     val success: Color,
     val shadow: Color,
@@ -95,6 +103,7 @@ internal val LightClaudroidColors = ClaudroidColors(
     accentSoft = Color(0xFFF2DDD0),
     onAccent = Color(0xFFFFFBF7),
     danger = Color(0xFFA8412F),
+    alert = Color(0xFFE5534B),
     success = Color(0xFF5F8F53),
     shadow = Color(0xFF2D2520),
     backgroundGradientTop = Color(0xFFF8F4ED),
@@ -120,6 +129,9 @@ internal val DarkClaudroidColors = ClaudroidColors(
     accentSoft = Color(0xFF4A352A),
     onAccent = Color(0xFF2A1209),
     danger = Color(0xFFE9A08F),
+    // Same hue, lifted for dark surfaces: #E5534B on a 12% tinted near-black fill
+    // lands under 4.5:1, so the banner text would fail exactly where it matters.
+    alert = Color(0xFFF08A7E),
     success = Color(0xFF8FBF83),
     shadow = Color(0xFF000000),
     backgroundGradientTop = Color(0xFF22201E),
@@ -229,9 +241,9 @@ data class ClaudroidSizes(
     val composerFocusBorder: Dp = 1.5.dp,
     val composerFootnoteGap: Dp = 5.dp,
     /** Picked attachments: a square thumbnail in the composer tray, larger in a bubble. */
-    val attachmentTile: Dp = 56.dp,
+    val attachmentTile: Dp = 48.dp,
     val messageAttachmentTile: Dp = 64.dp,
-    val attachmentTileIcon: Dp = 22.dp,
+    val attachmentTileIcon: Dp = 20.dp,
     /** A non-image chip stays readable without pushing the next attachment off-screen. */
     val attachmentFileMaxWidth: Dp = 180.dp,
     /** The × badge sitting on the tile's top-right corner. */
@@ -302,10 +314,44 @@ data class ClaudroidSizes(
 )
 
 /**
+ * Spacing used by long lists, derived once from the user's 界面密度 choice.
+ *
+ * Kept as a composition local instead of sprinkling `if (compact)` through list rows:
+ * the drawer, the transcript and any future list read the same resolved numbers, and
+ * the setting only has to reach the root theme.
+ */
+@Immutable
+data class ClaudroidDensity(
+    val compact: Boolean = false,
+    /** Gap between transcript messages; compact trades air for visible turns. */
+    val chatMessageGap: Dp = if (compact) 20.dp else 32.dp,
+    val drawerRowHeight: Dp = if (compact) 46.dp else 52.dp,
+    /** Multiplier for list-row titles and timestamps; 1.0 keeps the base type scale. */
+    val listFontScale: Float = if (compact) 0.92f else 1f,
+)
+
+/**
  * App-wide glass switch. `false` makes every new glass surface fall back to the
  * translucent-solid material; it also covers devices without RenderEffect.
  */
 val LocalGlassEnabled = staticCompositionLocalOf { true }
+
+/** Resolved list density from 设置 → 外观 → 界面密度. */
+val LocalUiDensity = staticCompositionLocalOf { ClaudroidDensity() }
+
+/**
+ * Applies the density multiplier to a list-row style. Only the size changes: family,
+ * weight and letter spacing stay so compact rows still read as the same UI.
+ */
+internal fun TextStyle.listScale(scale: Float): TextStyle =
+    if (scale == 1f) {
+        this
+    } else {
+        copy(
+            fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
+            lineHeight = if (lineHeight.isSpecified) lineHeight * scale else lineHeight,
+        )
+    }
 
 /**
  * Blur strength for every glass surface: 0 关、1 低、2 中、3 高.

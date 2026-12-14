@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import app.claudroid.data.UiDensity
 
 /**
  * The app's visual vocabulary: flat warm paper, one terracotta accent, hairline
@@ -262,11 +263,11 @@ object SettingsType {
     /** Supporting sentence under H1 and H2. */
     val intro = base(13.5f, 20f, family = SansFamily)
     /** Row and option titles: heavier than M3 titleMedium, still compact. */
-    val rowTitle = base(15.5f, 21f, family = SansFamily, weight = FontWeight.SemiBold, letterSpacing = -0.1f)
+    val rowTitle = base(17f, 23f, family = SansFamily, weight = FontWeight.SemiBold, letterSpacing = -0.1f)
     /** Field label above an input or a dropdown trigger. */
     val fieldLabel = base(12f, 16f, family = SansFamily, weight = FontWeight.Medium)
     /** Row subtitles, helper copy and validation messages. */
-    val rowSubtitle = base(12.5f, 17f, family = SansFamily)
+    val rowSubtitle = base(13f, 18f, family = SansFamily)
     /** The current value inside a field, dropdown trigger or trailing slot. */
     val value = base(14f, 20f, family = SansFamily)
     /** Root hero headline. */
@@ -356,6 +357,7 @@ fun ClaudroidTheme(
     glassEnabled: Boolean = true,
     glassBlurLevel: Int = 2,
     hapticsEnabled: Boolean = true,
+    uiDensity: UiDensity = UiDensity.STANDARD,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -369,6 +371,7 @@ fun ClaudroidTheme(
     val shapes = remember { ClaudroidShapes() }
     val spacing = remember { ClaudroidSpacing() }
     val sizes = remember { ClaudroidSizes() }
+    val density = remember(uiDensity) { ClaudroidDensity(compact = uiDensity == UiDensity.COMPACT) }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -388,6 +391,7 @@ fun ClaudroidTheme(
         LocalGlassEnabled provides glassEnabled,
         LocalGlassBlurLevel provides glassBlurLevel.coerceIn(0, 3),
         LocalHapticsEnabled provides hapticsEnabled,
+        LocalUiDensity provides density,
         LocalReduceMotion provides rememberReduceMotion(),
     ) {
         MaterialTheme(colorScheme = colors, typography = AppTypography, shapes = AppShapes, content = content)

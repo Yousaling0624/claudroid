@@ -233,44 +233,10 @@ fun HomeScreen(
             FloatingTopBar(
                 title = "Claudroid",
                 subtitle = null,
-                modelLabel = modelLabel,
                 running = false,
                 onOpenDrawer = onOpenDrawer,
-                onModelClick = { showModelMenu = !showModelMenu },
                 onNewChat = onNewChat,
                 modifier = Modifier.align(Alignment.TopCenter),
-                modelMenuOpen = showModelMenu,
-                modelMenu = { offset ->
-                    if (hostId != null) {
-                        // The host's Claude config picks the model; local tiers do
-                        // not apply to this draft.
-                        RemoteModelMenu(
-                            expanded = showModelMenu,
-                            modelLabel = remoteModelLabel(hostId, remoteState),
-                            hostName = selectedHost?.name,
-                            offset = offset,
-                            onDismiss = { showModelMenu = false },
-                        )
-                    } else {
-                        ModelDropdownMenu(
-                            expanded = showModelMenu,
-                            settings = settings,
-                            offset = offset,
-                            onSelectTier = { tier ->
-                                scope.launch {
-                                    container.settings.edit { it.copy(activeTier = tier?.name ?: "") }
-                                }
-                            },
-                            onSelectAuto = {
-                                scope.launch {
-                                    container.settings.edit { it.copy(activeTier = AppSettings.AUTO_MODEL) }
-                                }
-                            },
-                            onManageTiers = onOpenSettings,
-                            onDismiss = { showModelMenu = false },
-                        )
-                    }
-                },
             )
         },
         content = {
@@ -390,6 +356,40 @@ fun HomeScreen(
                         SlashAction.PERMISSIONS,
                         SlashAction.HELP,
                         -> Unit
+                    }
+                },
+                modelLabel = modelLabel,
+                modelMenuOpen = showModelMenu,
+                onModelClick = { showModelMenu = !showModelMenu },
+                modelMenu = { offset ->
+                    if (hostId != null) {
+                        // The host's Claude config picks the model; local tiers do
+                        // not apply to this draft.
+                        RemoteModelMenu(
+                            expanded = showModelMenu,
+                            modelLabel = remoteModelLabel(hostId, remoteState),
+                            hostName = selectedHost?.name,
+                            offset = offset,
+                            onDismiss = { showModelMenu = false },
+                        )
+                    } else {
+                        ModelDropdownMenu(
+                            expanded = showModelMenu,
+                            settings = settings,
+                            offset = offset,
+                            onSelectTier = { tier ->
+                                scope.launch {
+                                    container.settings.edit { it.copy(activeTier = tier?.name ?: "") }
+                                }
+                            },
+                            onSelectAuto = {
+                                scope.launch {
+                                    container.settings.edit { it.copy(activeTier = AppSettings.AUTO_MODEL) }
+                                }
+                            },
+                            onManageTiers = onOpenSettings,
+                            onDismiss = { showModelMenu = false },
+                        )
                     }
                 },
                 frostedState = pageGlass,
@@ -661,10 +661,8 @@ private fun HomePreview() {
                 FloatingTopBar(
                     title = "Claudroid",
                     subtitle = null,
-                    modelLabel = "Opus · claude-opus-4-5-20251101",
                     running = false,
                     onOpenDrawer = {},
-                    onModelClick = {},
                     onNewChat = {},
                     modifier = Modifier.align(Alignment.TopCenter),
                 )

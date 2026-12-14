@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,30 +18,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.GlassSurfaceStyle
 import app.claudroid.ui.glass.glassSurface
-import app.claudroid.ui.text.MiddleEllipsisText
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
 import app.claudroid.ui.theme.ClaudroidSizes
@@ -58,41 +49,34 @@ val TitleMenuWidth: Dp = ClaudroidSizes().titleMenuWidth
 val ModelMenuWidth: Dp = ClaudroidSizes().modelMenuWidth
 
 /**
- * Four detached glass capsules instead of a full-width app bar: a round drawer
- * button, the long title pill, the model switcher and a round new-chat button.
+ * Three detached glass capsules instead of a full-width app bar: a round drawer
+ * button, the title pill and a round new-chat button. The model switcher now lives
+ * above the composer, directly next to the text it affects, which also gives the
+ * title the whole middle of the bar.
  *
  * Each pill is a real glass pane (`glassSurface` + the root page backdrop) rather
  * than a paper sticker: the content under the bar blurs and refracts through it, and
  * the gaps between the pills stay open so the page remains visible. The bar is a
  * sibling of each screen's captured content, never inside it.
  *
- * Both pills own a downward dropdown anchored to their own bounds. The slots receive
- * the already-computed offset so the screens only declare menu content; title menus
- * centre under the pill (negative offsets are allowed when the pill is narrower than
- * the menu) and model menus right-align to it. M3's popup position provider clamps
- * both to the window.
+ * The title pill owns a downward dropdown anchored to its own bounds. The slot
+ * receives the already-computed offset so the screens only declare menu content;
+ * title menus centre under the pill (negative offsets are allowed when the pill is
+ * narrower than the menu) and M3's popup position provider clamps it to the window.
  */
 @Composable
 fun FloatingTopBar(
     title: String,
     subtitle: String?,
-    modelLabel: String,
     running: Boolean,
     onOpenDrawer: () -> Unit,
-    onModelClick: () -> Unit,
     onNewChat: () -> Unit,
     modifier: Modifier = Modifier,
     titleMenuOpen: Boolean = false,
-    modelMenuOpen: Boolean = false,
     onTitleClick: (() -> Unit)? = null,
     titleMenu: (@Composable (DpOffset) -> Unit)? = null,
-    modelMenu: (@Composable (DpOffset) -> Unit)? = null,
 ) {
     val sizes = ClaudroidTheme.sizes
-    val density = LocalDensity.current
-    // The model pill is content-sized, so its measured width (not the row's remaining
-    // maxWidth) is what right-aligns the dropdown to the pill's trailing edge.
-    var modelPillWidth by remember { mutableStateOf(sizes.zero) }
 
     BoxWithConstraints(
         modifier
@@ -103,9 +87,6 @@ fun FloatingTopBar(
                 vertical = sizes.topBarVerticalPadding,
             )
     ) {
-        // A long mapped model id must not starve the title: the model pill may grow to
-        // its token cap, but never past this share of the bar.
-        val modelCap = minOf(sizes.modelPillMaxWidth, maxWidth * 0.40f)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -139,26 +120,6 @@ fun FloatingTopBar(
                 )
             }
 
-            BoxWithConstraints(
-                modifier = Modifier
-                    .height(sizes.chromeButton)
-                    .onSizeChanged { modelPillWidth = with(density) { it.width.toDp() } },
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                ModelPill(
-                    label = modelLabel,
-                    menuOpen = modelMenuOpen,
-                    maxWidth = modelCap,
-                    onClick = onModelClick,
-                )
-                modelMenu?.invoke(
-                    DpOffset(
-                        (modelPillWidth - ModelMenuWidth).coerceAtMost(sizes.zero),
-                        sizes.titleMenuVerticalOffset,
-                    )
-                )
-            }
-
             TopBarButton(
                 icon = AppIcons.Plus,
                 label = "新对话",
@@ -166,6 +127,19 @@ fun FloatingTopBar(
             )
         }
     }
+}
+
+/** Max characters kept in the top-bar title before the ellipsis takes over. */
+internal const val TopBarTitleMaxChars = 10
+
+/**
+ * One glanceable line is all the title pill has room for. A long generated title
+ * ("修复 PRoot 下 unzip 硬链接失效的问题") would otherwise squeeze against both
+ * round buttons; the full title still lives in the drawer and the menu.
+ */
+internal fun topBarTitle(title: String): String {
+    val clean = title.replace('\n', ' ').trim()
+    return if (clean.length > TopBarTitleMaxChars) clean.take(TopBarTitleMaxChars) + "…" else clean
 }
 
 /**
@@ -295,7 +269,7 @@ private fun TitlePill(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                title,
+                topBarTitle(title),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = AppType.pillTitle,
@@ -330,51 +304,6 @@ private fun TitlePill(
     }
 }
 
-@Composable
-private fun ModelPill(
-    label: String,
-    menuOpen: Boolean,
-    maxWidth: Dp,
-    onClick: () -> Unit,
-) {
-    val colors = ClaudroidTheme.colors
-    val shapes = ClaudroidTheme.shapes
-    val sizes = ClaudroidTheme.sizes
-    val spacing = ClaudroidTheme.spacing
-    // The wrapper fixes the pill's height and max width; the glass fills it so the
-    // pill lines up with the 44dp round buttons beside it.
-    Box(
-        Modifier
-            .height(sizes.chromeButton)
-            .widthIn(max = maxWidth)
-    ) {
-        Row(
-            Modifier
-                .fillMaxHeight()
-                .pressFeedback(shape = shapes.fullShape, dragMorph = true)
-                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-                .quietClickable(onClick = onClick)
-                .padding(horizontal = sizes.modelPillHorizontalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ClaudeMark(size = sizes.modelPillMark, color = colors.accent)
-            Spacer(Modifier.width(spacing.xxs))
-            MiddleEllipsisText(
-                text = label,
-                style = AppType.modelPill,
-                color = colors.textSecondary,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Spacer(Modifier.width(spacing.xxs))
-            RotatingChevron(
-                expanded = menuOpen,
-                tint = colors.textTertiary,
-                size = sizes.modelPillChevron,
-            )
-        }
-    }
-}
-
 @Preview(
     name = "顶栏 · 浅色",
     widthDp = 360,
@@ -392,12 +321,10 @@ private fun FloatingTopBarPreview() {
     GlassPreviewHost {
         Box(Modifier.fillMaxSize()) {
             FloatingTopBar(
-                title = "Claudroid",
+                title = "修复 PRoot 下硬链接失效",
                 subtitle = "正在生成标题…",
-                modelLabel = "Opus · claude-opus-4-5-20251101",
                 running = true,
                 onOpenDrawer = {},
-                onModelClick = {},
                 onNewChat = {},
                 modifier = Modifier.align(Alignment.TopCenter),
             )

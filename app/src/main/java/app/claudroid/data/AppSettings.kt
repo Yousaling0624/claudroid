@@ -44,6 +44,12 @@ enum class EngineMode(val label: String, val hint: String) {
     ROOT("Root", "始终使用 root + chroot；未授权时任务无法运行"),
 }
 
+/** List density: how much air rows keep and how large their text is. */
+enum class UiDensity(val label: String, val hint: String) {
+    STANDARD("标准", "常规行距与字号，阅读更舒展"),
+    COMPACT("紧凑", "更紧的行距和略小字号，同屏显示更多内容"),
+}
+
 @Serializable
 data class AppSettings(
     val apiFlavor: ApiFlavor = ApiFlavor.ANTHROPIC,
@@ -76,6 +82,8 @@ data class AppSettings(
      */
     val sessionCompressDays: Int = 30,
     val themeMode: Int = 0, // 0 system, 1 light, 2 dark
+    /** List density for the transcript and the session drawer. */
+    val uiDensity: UiDensity = UiDensity.STANDARD,
     /**
      * 玻璃背景的模糊强度：0 关、1 低、2 中、3 高。全局一个值，所有页面共用；
      * 0 同时关闭玻璃材质（降级为半透明实色 + 1dp 描边）。
