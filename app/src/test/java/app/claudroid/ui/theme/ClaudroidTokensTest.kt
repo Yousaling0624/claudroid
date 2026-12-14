@@ -2,7 +2,9 @@ package app.claudroid.ui.theme
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.claudroid.ui.glass.GlassSurfaceStyle
 import app.claudroid.ui.glass.glassTokens
 import org.junit.Assert.assertEquals
@@ -37,6 +39,35 @@ class ClaudroidTokensTest {
         assertEquals(Color(0xFF1C1B1A), background)
         assertTrue("red must dominate blue in a warm charcoal", background.red > background.blue)
         assertTrue("must not collapse to pure black", background.red > 0.02f)
+    }
+
+    @Test
+    fun alertIsItsOwnHighSignalRole() {
+        assertEquals(Color(0xFFE5534B), LightClaudroidColors.alert)
+        // The banner must not reuse the muted destructive text role.
+        assertNotEquals(LightClaudroidColors.alert, LightClaudroidColors.danger)
+        // Dark mode lifts the red so 12sp text stays readable on the tinted fill.
+        assertTrue(DarkClaudroidColors.alert.red > LightClaudroidColors.alert.red)
+    }
+
+    @Test
+    fun compactDensityTightensRowsAndType() {
+        val standard = ClaudroidDensity()
+        val compact = ClaudroidDensity(compact = true)
+        assertEquals(32.dp, standard.chatMessageGap)
+        assertEquals(20.dp, compact.chatMessageGap)
+        assertEquals(52.dp, standard.drawerRowHeight)
+        assertEquals(46.dp, compact.drawerRowHeight)
+        assertTrue(compact.listFontScale < standard.listFontScale)
+    }
+
+    @Test
+    fun listScaleKeepsTheFamilyAndOnlyShrinksSpecifiedMetrics() {
+        val style = TextStyle(fontSize = 16.sp, lineHeight = 24.sp)
+        val scaled = style.listScale(0.5f)
+        assertEquals(8.sp, scaled.fontSize)
+        assertEquals(12.sp, scaled.lineHeight)
+        assertEquals(16.sp, style.listScale(1f).fontSize)
     }
 
     @Test
