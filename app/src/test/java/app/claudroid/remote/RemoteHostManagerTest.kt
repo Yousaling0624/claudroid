@@ -113,4 +113,55 @@ class RemoteHostManagerTest {
         assertNull(RemotePermissionModes.unsupportedReason("legacy", "auto", emptyList()))
         assertNull(RemotePermissionModes.unsupportedReason("legacy", "plan", emptyList()))
     }
+
+    @Test
+    fun `turn timeout slides with progress and survives the old fixed cap`() {
+        val minute = 60_000L
+        // A turn still reporting events well past 30 minutes is not timed out.
+        assertNull(
+            turnTimeoutReason(
+                nowMs = 35 * minute,
+                deadlineMs = 120 * minute,
+                lastEventAtMs = 34 * minute,
+                idleMs = 10 * minute,
+            ),
+        )
+        // Just before the idle window elapses it keeps waiting.
+        assertNull(
+            turnTimeoutReason(
+                nowMs = 43 * minute,
+                deadlineMs = 120 * minute,
+                lastEventAtMs = 34 * minute,
+                idleMs = 10 * minute,
+            ),
+        )
+    }
+
+    @Test
+    fun `turn timeout fires once the host goes silent for the idle window`() {
+        val minute = 60_000L
+        assertEquals(
+            TurnTimeout.Idle,
+            turnTimeoutReason(
+                nowMs = 44 * minute,
+                deadlineMs = 120 * minute,
+                lastEventAtMs = 34 * minute,
+                idleMs = 10 * minute,
+            ),
+        )
+    }
+
+    @Test
+    fun `turn timeout absolute cap wins even while events keep arriving`() {
+        val minute = 60_000L
+        assertEquals(
+            TurnTimeout.Max,
+            turnTimeoutReason(
+                nowMs = 120 * minute,
+                deadlineMs = 120 * minute,
+                lastEventAtMs = 119 * minute,
+                idleMs = 10 * minute,
+            ),
+        )
+    }
 }

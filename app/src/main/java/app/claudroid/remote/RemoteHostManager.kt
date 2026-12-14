@@ -22,6 +22,25 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
+/** Why the client stopped waiting for a remote turn; null while it keeps waiting. */
+internal enum class TurnTimeout { Idle, Max }
+
+/**
+ * Sliding-window guard for a turn: [idleMs] of silence means the host (or the tunnel)
+ * stopped reporting progress, while [deadlineMs] is the absolute cap. Max wins so a
+ * turn that keeps streaming cannot run forever.
+ */
+internal fun turnTimeoutReason(
+    nowMs: Long,
+    deadlineMs: Long,
+    lastEventAtMs: Long,
+    idleMs: Long,
+): TurnTimeout? = when {
+    nowMs >= deadlineMs -> TurnTimeout.Max
+    nowMs - lastEventAtMs >= idleMs -> TurnTimeout.Idle
+    else -> null
+}
+
 /**
  * Owns paired hosts, their per-host SSE connection and the remote turns.
  *
@@ -320,13 +339,21 @@ class RemoteHostManager(
                 runCatching { client.cancelTurn(snapshot.turnId) }
                 return@withContext -2
             }
-            val code = withTimeoutOrNull(TURN_TIMEOUT_MS) { collector.done.await() }
-            if (code == null) {
-                onFailed("等待主机响应超时，已请求停止本轮。")
-                runCatching { client.cancelTurn(snapshot.turnId) }
-                -1
-            } else {
-                code
+            when (val end = awaitTurnEnd(collector)) {
+                is TurnEnd.Finished -> end.code
+                is TurnEnd.TimedOut -> {
+                    onFailed(
+                        when (end.reason) {
+                            TurnTimeout.Idle ->
+                                "已连续 ${TURN_IDLE_TIMEOUT_MS / MINUTE_MS} 分钟没有收到主机的进展，" +
+                                    "已请求停止本轮。"
+                            TurnTimeout.Max ->
+                                "本轮已运行超过 ${TURN_MAX_MS / HOUR_MS} 小时的上限，已请求停止本轮。"
+                        },
+                    )
+                    runCatching { client.cancelTurn(snapshot.turnId) }
+                    -1
+                }
             }
         } catch (e: RemoteException) {
             onFailed(e.message ?: "无法在主机上启动任务。")
@@ -559,6 +586,39 @@ class RemoteHostManager(
         }
     }
 
+    private sealed interface TurnEnd {
+        data class Finished(val code: Int) : TurnEnd
+
+        data class TimedOut(val reason: TurnTimeout) : TurnEnd
+    }
+
+    /**
+     * Waits for the turn to settle while it keeps reporting progress: every event
+     * slides the idle window, so a long agentic turn survives instead of dying at a
+     * fixed wall-clock mark. [TURN_MAX_MS] still bounds a turn that streams forever.
+     */
+    private suspend fun awaitTurnEnd(collector: TurnCollector): TurnEnd {
+        val deadline = System.currentTimeMillis() + TURN_MAX_MS
+        while (true) {
+            val now = System.currentTimeMillis()
+            val wait = minOf(
+                deadline - now,
+                collector.millisSinceLastEvent() + TURN_IDLE_TIMEOUT_MS,
+            )
+            if (wait > 0L) {
+                val code = withTimeoutOrNull(wait) { collector.done.await() }
+                if (code != null) return TurnEnd.Finished(code)
+            }
+            val reason = turnTimeoutReason(
+                nowMs = System.currentTimeMillis(),
+                deadlineMs = deadline,
+                lastEventAtMs = collector.lastEventAtMillis(),
+                idleMs = TURN_IDLE_TIMEOUT_MS,
+            ) ?: continue
+            return TurnEnd.TimedOut(reason)
+        }
+    }
+
     private fun resetSeq(hostId: String) = synchronized(seqLock) {
         lastSeq.remove(hostId)
     }
@@ -709,6 +769,9 @@ class RemoteHostManager(
         @Synchronized
         fun millisSinceLastEvent(): Long = System.currentTimeMillis() - lastEventAt
 
+        @Synchronized
+        fun lastEventAtMillis(): Long = lastEventAt
+
         private fun noteEvent() {
             val now = System.currentTimeMillis()
             if (firstEventAt == 0L) firstEventAt = now
@@ -772,8 +835,18 @@ class RemoteHostManager(
     companion object {
         const val PROTOCOL_VERSION = 1
 
-        /** Last-resort cap; the daemon normally settles long before this. */
-        private const val TURN_TIMEOUT_MS = 30 * 60_000L
+        private const val MINUTE_MS = 60_000L
+        private const val HOUR_MS = 60 * MINUTE_MS
+
+        /**
+         * A turn is abandoned only after this long without a single event; every event
+         * slides the window. Long agentic turns can be quiet while a tool runs, so this
+         * is deliberately generous — the transport watchdogs handle dead connections.
+         */
+        private const val TURN_IDLE_TIMEOUT_MS = 10 * MINUTE_MS
+
+        /** Absolute cap; keeps a turn that streams forever from holding the phone. */
+        private const val TURN_MAX_MS = 2 * HOUR_MS
 
         /** How long a working SSE may stay silent before polling takes over. */
         private const val SSE_FIRST_EVENT_GRACE_MS = 3_000L
