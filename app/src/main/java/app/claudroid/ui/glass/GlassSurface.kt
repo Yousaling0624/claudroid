@@ -2,15 +2,20 @@ package app.claudroid.ui.glass
 
 import android.os.Build
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import app.claudroid.ui.theme.ClaudroidColors
@@ -21,8 +26,8 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
@@ -109,7 +114,58 @@ fun Modifier.glassSurface(
     return this
         .then(material)
         .clip(shape)
-        .border(tokens.borderWidth, colors.glassBorder.copy(alpha = tokens.borderAlpha), shape)
+        .glassRimBorder(shape, tokens)
+}
+
+/**
+ * 1dp specular rim: white at the top-left, nearly clear at the bottom-right.
+ *
+ * A flat border makes a pane read as a cut-out sticker. The diagonal ramp is what
+ * sells a lit glass edge even when the backdrop behind it is a flat colour, and it
+ * survives the API<31 fallback because it is drawn outside the material.
+ */
+private fun Modifier.glassRimBorder(shape: Shape, tokens: GlassStyleTokens): Modifier =
+    drawWithContent {
+        drawContent()
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val path = Path().apply { addOutline(outline) }
+        val brush = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = tokens.rimStartAlpha),
+                Color.White.copy(alpha = tokens.rimMidAlpha),
+                Color.White.copy(alpha = tokens.rimEndAlpha),
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height),
+        )
+        drawPath(path, brush = brush, style = Stroke(width = tokens.borderWidth.toPx()))
+    }
+
+/**
+ * The two details that make the pane feel like a slab rather than a gradient: a
+ * hairline of light at the very top and a very faint dark band at the bottom.
+ * Both are painted into the material, under the content.
+ */
+private fun DrawScope.drawGlassEdges(colors: ClaudroidColors, tokens: GlassStyleTokens) {
+    val topHeight = GlassTokens.TopLineHeight.toPx()
+    drawRect(
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = tokens.topLineAlpha),
+            1f to Color.Transparent,
+            startY = 0f,
+            endY = topHeight,
+        )
+    )
+    val bottomHeight = (size.height * GlassTokens.BottomEdgeFraction)
+        .coerceIn(1f, GlassTokens.BottomEdgeMaxHeight.toPx())
+    drawRect(
+        Brush.verticalGradient(
+            0f to Color.Transparent,
+            1f to colors.shadow.copy(alpha = tokens.bottomEdgeAlpha),
+            startY = size.height - bottomHeight,
+            endY = size.height,
+        )
+    )
 }
 
 private fun Modifier.glassBackdrop(
@@ -122,7 +178,10 @@ private fun Modifier.glassBackdrop(
     backdrop = backdrop,
     shape = { shape },
     effects = {
-        if (tokens.vibrancy) vibrancy()
+        // Saturation first: a blurred-but-unsaturated backdrop is the grey film the
+        // old material suffered from. `colorControls` replaces `vibrancy()`; stacking
+        // both would oversaturate twice.
+        colorControls(brightness = 1f, contrast = 1f, saturation = tokens.saturation)
         blur(radius = blurRadius.toPx())
         // Refraction is a RuntimeShader effect (API 33+); Backdrop skips it on older
         // versions. Scale by the shortest side so a 46dp pill still bends its edge
@@ -131,6 +190,7 @@ private fun Modifier.glassBackdrop(
         lens(
             refractionHeight = min(tokens.lensHeight.toPx(), shortest * tokens.lensHeightFraction),
             refractionAmount = min(tokens.lensAmount.toPx(), shortest * tokens.lensAmountFraction),
+            depthEffect = tokens.lensDepth,
             chromaticAberration = tokens.lensChromaticAberration,
         )
     },
@@ -170,6 +230,7 @@ private fun Modifier.glassBackdrop(
                 endY = size.height * tokens.sheenHeightFraction,
             )
         )
+        drawGlassEdges(colors, tokens)
     },
 )
 
@@ -217,4 +278,10 @@ private fun Modifier.glassFallback(
             ),
             shape = shape,
         )
+        // The fallback keeps the same thick slab cues as the sampled material: a top
+        // hairline and a bottom inner edge. They sit behind the content, not over it.
+        .drawWithContent {
+            drawGlassEdges(colors, tokens)
+            drawContent()
+        }
 }

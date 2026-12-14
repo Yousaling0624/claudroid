@@ -81,6 +81,13 @@ data class AppSettings(
      * 0 同时关闭玻璃材质（降级为半透明实色 + 1dp 描边）。
      */
     val blurLevel: Int = 2,
+    /**
+     * Whether floating chrome uses the sampled liquid-glass material. Off (or a
+     * low-RAM device) keeps the same silhouette but paints an opaque-ish solid, which
+     * is cheaper and always readable. Independent of [blurLevel] so the material can
+     * be disabled without losing the user's blur preference.
+     */
+    val glassEffect: Boolean = true,
     val extraSystemPrompt: String = "",
     val extraEnv: String = "",
     /**

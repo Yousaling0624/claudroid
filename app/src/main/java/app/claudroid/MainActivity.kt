@@ -1,6 +1,8 @@
 package app.claudroid
 
 import android.Manifest
+import android.app.ActivityManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,13 +67,19 @@ class MainActivity : ComponentActivity() {
         container.backupScheduler.sync(container.backup.savedConfig())
         setContent {
             val settings by container.settings.flow.collectAsState(initial = AppSettings())
+            // A low-RAM device keeps the silhouette but skips per-frame RenderEffect
+            // work; the solid fallback is the designed degradation, not an error path.
+            val lowRam = remember {
+                val manager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                manager?.isLowRamDevice == true
+            }
             // Blur is a live preference: the flow-backed state recomposes the theme,
             // and every glass pane reads the level from composition. Level 0 is the
             // same solid fallback as "glass disabled", so "关" is visible instead of
             // silently leaving a fixed-strength blur in place.
             ClaudroidTheme(
                 themeMode = settings.themeMode,
-                glassEnabled = settings.blurLevel > 0,
+                glassEnabled = settings.glassEffect && settings.blurLevel > 0 && !lowRam,
                 glassBlurLevel = settings.blurLevel,
             ) {
                 AppRoot(container)

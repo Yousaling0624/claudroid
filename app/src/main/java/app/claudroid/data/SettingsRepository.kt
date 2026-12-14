@@ -38,6 +38,7 @@ class SettingsRepository(private val context: Context) {
         // Old 3-level preference; kept only to migrate 0=轻/1=中/2=强.
         val blurLevel = intPreferencesKey("blur_level")
         val blurLevelV2 = intPreferencesKey("blur_level_v2")
+        val glassEffect = booleanPreferencesKey("glass_effect_enabled")
         val extraSystemPrompt = stringPreferencesKey("extra_system_prompt")
         val extraEnv = stringPreferencesKey("extra_env")
         // Missing on old installs; blank means "follow the system HTTP proxy".
@@ -81,6 +82,7 @@ class SettingsRepository(private val context: Context) {
             sessionCompressDays = (p[K.sessionCompressDays] ?: d.sessionCompressDays).coerceAtLeast(0),
             themeMode = p[K.themeMode] ?: d.themeMode,
             blurLevel = resolveBlurLevel(p[K.blurLevelV2], p[K.blurLevel]),
+            glassEffect = p[K.glassEffect] ?: d.glassEffect,
             extraSystemPrompt = p[K.extraSystemPrompt] ?: d.extraSystemPrompt,
             extraEnv = p[K.extraEnv] ?: d.extraEnv,
             networkProxy = p[K.networkProxy] ?: d.networkProxy,
@@ -128,6 +130,7 @@ class SettingsRepository(private val context: Context) {
             p[K.sessionCompressDays] = next.sessionCompressDays
             p[K.themeMode] = next.themeMode
             p[K.blurLevelV2] = next.blurLevel.coerceIn(0, 3)
+            p[K.glassEffect] = next.glassEffect
             p[K.extraSystemPrompt] = next.extraSystemPrompt
             p[K.extraEnv] = next.extraEnv
             p[K.networkProxy] = next.networkProxy

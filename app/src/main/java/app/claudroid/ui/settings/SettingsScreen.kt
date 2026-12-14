@@ -1472,9 +1472,18 @@ private fun AppearancePage(
 
         SettingsSection(
             "玻璃与模糊",
-            "切换后立即生效。「关」会降级为半透明实色面板；低/中/高对应不同的背景模糊半径。",
+            "切换后立即生效。「关」或关闭玻璃效果会降级为半透明实色面板；低/中/高对应不同的背景模糊半径。",
         ) {
             SettingsCard {
+                SettingsItem(
+                    title = "玻璃效果",
+                    subtitle = "关闭或低内存设备上使用半透明实色 + 1dp 描边，更省电也更清晰",
+                    trailing = {
+                        WarmSwitch(settings.glassEffect) { enabled ->
+                            onEdit { it.copy(glassEffect = enabled) }
+                        }
+                    },
+                )
                 SettingsDropdown(
                     label = "模糊强度",
                     value = settings.blurLevel.coerceIn(0, BlurLabels.lastIndex).toString(),

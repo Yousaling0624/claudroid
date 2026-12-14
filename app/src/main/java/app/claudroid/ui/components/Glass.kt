@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import app.claudroid.ui.glass.GlassTokens
 import app.claudroid.ui.glass.blurForLevel
 import app.claudroid.ui.theme.AppColors
 import app.claudroid.ui.theme.LocalGlassBlurLevel
@@ -40,8 +41,8 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
@@ -139,11 +140,13 @@ fun Modifier.glass(
                 backdrop = state,
                 shape = { shape },
                 effects = {
-                    vibrancy()
+                    // Same saturation path and order as glassSurface, so this legacy
+                    // wrapper cannot drift into the old grey, unsaturated material.
+                    colorControls(brightness = 1f, contrast = 1f, saturation = GlassTokens.Saturation)
                     blur(
                         radius = when (style) {
-                            GlassStyle.regular -> 18.dp
-                            GlassStyle.clear -> 9.dp
+                            GlassStyle.regular -> 22.dp
+                            GlassStyle.clear -> 11.dp
                         }.blurForLevel(blurLevel).toPx()
                     )
                     // Refraction is a RuntimeShader effect (API 33+); Backdrop skips it
@@ -152,9 +155,10 @@ fun Modifier.glass(
                     // do not warp their whole interior.
                     val shortest = min(size.width, size.height)
                     lens(
-                        refractionHeight = min(15.dp.toPx(), shortest * 0.32f),
-                        refractionAmount = min(26.dp.toPx(), shortest * 0.55f),
-                        chromaticAberration = true,
+                        refractionHeight = min(18.dp.toPx(), shortest * 0.34f),
+                        refractionAmount = min(38.dp.toPx(), shortest * 0.70f),
+                        depthEffect = true,
+                        chromaticAberration = style == GlassStyle.regular,
                     )
                 },
                 highlight = {

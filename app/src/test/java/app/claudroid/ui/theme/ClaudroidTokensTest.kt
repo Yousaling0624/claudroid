@@ -84,20 +84,25 @@ class ClaudroidTokensTest {
     }
 
     @Test
-    fun darkGlassDropsGlowAndSoftensLens() {
+    fun darkGlassUsesRimInsteadOfCastGlow() {
         GlassSurfaceStyle.values().forEach { style ->
             val light = glassTokens(style, dark = false)
             val dark = glassTokens(style, dark = true)
 
             assertEquals("dark glass must not cast a glow shadow", 0f, dark.shadowAlpha, 0f)
-            assertEquals("dark glass must not draw a perimeter halo", 0f, dark.highlightAlpha, 0f)
             assertEquals(0.dp, dark.fallbackShadowElevation)
             assertTrue("dark lens height must not exceed light", dark.lensHeight <= light.lensHeight)
             assertTrue("dark lens amount must not exceed light", dark.lensAmount <= light.lensAmount)
-            assertTrue(
-                "1dp border must sit in the 8–12% range, was ${dark.borderAlpha}",
-                dark.borderAlpha >= 0.08f && dark.borderAlpha <= 0.12f,
-            )
+            // Dark depth comes from the top-left rim and the top/bottom edges, not a
+            // perimeter halo. The rim may glow, but only in the 1dp border band.
+            assertTrue("dark rim must stay visible", dark.rimStartAlpha in 0.18f..0.35f)
+            assertTrue("dark rim must fade out", dark.rimEndAlpha in 0.02f..0.06f)
+            assertTrue("dark rim must dominate its fade", dark.rimStartAlpha > dark.rimEndAlpha * 3f)
+            assertTrue("dark pane keeps a top light line", dark.topLineAlpha > 0f)
+            assertTrue("dark pane keeps a bottom inner edge", dark.bottomEdgeAlpha > 0f)
+            assertTrue("blur radius stays in the 20–28dp band", dark.blurRadius in 20.dp..28.dp)
+            assertTrue("light blur radius stays in the 20–28dp band", light.blurRadius in 20.dp..28.dp)
+            assertEquals(1.30f, dark.saturation, 0.0001f)
         }
     }
 }
