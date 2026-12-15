@@ -85,8 +85,11 @@
 2. 只改必要文件；保持现有风格；不夹带无关重构。
 3. 可测试的纯逻辑（协议翻译、路径/参数拼装、解析、设置迁移）必须补单测。
 4. 按 §2.3 的验证矩阵跑对应命令。
-5. 提交前 `git status` 确认只有预期文件；完成后直接 commit + push `main`
-   （长期授权），推送走 `~/bot/loops/bin/push.sh main`（加锁 + rebase）。
+5. 提交前 `git status` 确认只有预期文件；验证通过后**直接 commit 并推送到 GitHub `main`**
+   （长期授权，每次都要推送，不需要等用户提醒）。主 checkout 走
+   `~/bot/loops/bin/push.sh main`（加锁 + rebase）；在独立 worktree（如
+   `.claude/worktrees/...`）里先 `git fetch origin && git rebase origin/main`，再把当前
+   分支与 `origin/main` 一起推送（`git push origin HEAD:main`，仅快进，禁止 force push）。
 6. 验证失败不提交；修不好就如实说明失败项和原因。不要用 `--no-verify`、跳过测试、
    删测试或改 CI 阈值来「通过」。
 
@@ -216,6 +219,7 @@
 
 - [ ] 只改必要文件；提交内容/密钥/版本号符合 §4、§8、§11。
 - [ ] 按 §2.3 验证通过；新增纯逻辑有测试，未删/跳测试。
+- [ ] 已 commit 并推送到 GitHub `main`（不等用户提醒）；未 force push。
 - [ ] 真机项标「待真机验证」，未把 MuMu 冒烟说成 arm64/root 已验证。
 
 ## 11. 自主维护循环（loop）

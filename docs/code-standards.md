@@ -13,7 +13,9 @@
 - [ ] 不提交 `jniLibs/`、APK、`build/`、`local.properties`、`attachments/`、keystore、`.env`
       （`AGENTS.md` §1、§8）。
 - [ ] 不 `git add -A` / `git add .`；先 `git add -u`，新文件逐个显式添加（L06）。
-- [ ] 不 force push；推送走 `~/bot/loops/bin/push.sh <branch>`（L12）。
+- [ ] 验证通过后直接 commit 并推送到 GitHub `main`（长期授权，每次都要推送，不等用户提醒）；
+      不 force push；主 checkout 走 `~/bot/loops/bin/push.sh main`，worktree 快进推送
+      `git push origin HEAD:main`（L12、`AGENTS.md` §2）。
 - [ ] 不删 / 不跳测试，不改 CI 阈值来「通过」；验证失败不提交（`AGENTS.md` §2、§9）。
 - [ ] 密钥只放 GitHub Secrets；仓库、日志、回复里不出现真实 Key / token / App Secret（`AGENTS.md` §8）。
 
