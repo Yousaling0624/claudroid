@@ -114,11 +114,11 @@ private fun AppRoot(container: AppContainer) {
     // LocalRootGlassBackdrop and mount it only on their content node; the floating
     // chrome samples that node instead of sitting inside its own source.
     val pageGlass = rememberGlassState()
-    // The drawer sheet covers the whole window, but a page layer only covers its
-    // content node: ChatScreen's source stops above the composer. The sheet's thin
-    // tint (Panel is 0.11 in dark) then let the sharp composer read through at the
-    // bottom, so the footer capsules sat on the live input bar — two UIs in one band.
-    // The pane backdrop puts an opaque canvas base under the captured page.
+    // The drawer sheet covers the whole window, but a page layer only records the
+    // scrolling content; floating chrome (composer, top bar) is a sibling and never
+    // enters the layer. The sheet's thin tint (Panel is 0.11 in dark) would then let
+    // the live chrome read through from the window behind the sheet, so the pane
+    // backdrop puts an opaque canvas base under the captured page.
     val drawerGlass = rememberPaneBackdrop(pageGlass)
     val reduceMotion = LocalReduceMotion.current
 

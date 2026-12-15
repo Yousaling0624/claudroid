@@ -84,12 +84,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
@@ -306,10 +309,21 @@ fun ChatScreen(
             if (!scrolling && !listState.canScrollForward) followBottom = true
         }
     }
-    LaunchedEffect(messages.size, lastContentLength) {
+    // The bottom stack (permission cards + composer) floats over the transcript with
+    // no background of its own, the way the top bar capsules float over it. Measuring
+    // the stack lets the transcript and its jump-to-bottom button clear it instead of
+    // the composer pushing the list up as a docked footer.
+    val density = LocalDensity.current
+    val zero = ClaudroidTheme.sizes.zero
+    val overlayFade = ClaudroidTheme.sizes.composerOverlayFade
+    val overlayFadeColor = ClaudroidTheme.colors.backgroundGradientBottom
+    var bottomChromeHeight by remember { mutableStateOf(zero) }
+    LaunchedEffect(messages.size, lastContentLength, bottomChromeHeight) {
         if (!searching && messages.isNotEmpty() && followBottom) {
             // Wait for the new text to be measured; scrolling against the previous
-            // layout leaves a one-frame gap that reads as jitter.
+            // layout leaves a one-frame gap that reads as jitter. bottomChromeHeight is
+            // a key because the first frame measures the floating composer at zero
+            // padding; once its real height arrives the tail must settle above it.
             withFrameNanos { }
             listState.scrollToBottom()
         }
@@ -412,16 +426,16 @@ fun ChatScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        Column(Modifier.fillMaxSize()) {
         GlassSourceBox(
             pageGlass,
             Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 // Keep the composer outside the sampled layer: its slash palette is a
                 // glass surface, and a glass child must not live inside its source.
                 // The page gradient/blooms live inside the source so the glass has an
-                // actual ramp to blur and refract instead of a flat canvas fill.
+                // actual ramp to blur and refract instead of a flat canvas fill. The
+                // source fills the screen so the transcript scrolls under the composer
+                // just as it does under the top bar.
                 .claudroidBackground()
         ) {
             Column(Modifier.fillMaxSize()) {
@@ -450,7 +464,10 @@ fun ChatScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .padding(top = if (hostIssue != null) spacing.xs else headerHeight),
+                            .padding(
+                                top = if (hostIssue != null) spacing.xs else headerHeight,
+                                bottom = bottomChromeHeight,
+                            ),
                         onPick = { input = it },
                     )
                 } else {
@@ -483,7 +500,10 @@ fun ChatScreen(
                                     } else {
                                         headerHeight + 10.dp
                                     },
-                                    bottom = 24.dp,
+                                    // Clear the floating composer stack so the tail can
+                                    // scroll above it; the message itself can still pass
+                                    // behind the glass while scrolling.
+                                    bottom = bottomChromeHeight + spacing.xs,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(
                                     LocalUiDensity.current.chatMessageGap
@@ -535,190 +555,215 @@ fun ChatScreen(
                             onClick = { jumpToBottom() },
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(end = 16.dp, bottom = 10.dp),
+                                .padding(
+                                    end = 16.dp,
+                                    bottom = bottomChromeHeight + spacing.xs,
+                                ),
                         )
                     }
                 }
             }
         }
 
-        val firstPermission = pendingPermissions.firstOrNull()
-        if (firstPermission != null) {
-            val askInput = remember(firstPermission.requestId, firstPermission.inputJson) {
-                if (firstPermission.toolName == PendingPermissionFormat.ASK_USER_QUESTION) {
-                    AskUserQuestionInput.tryParse(firstPermission.inputJson)
-                } else {
-                    null
+        // The bottom stack floats over the transcript the way the top bar does: no
+        // background of its own, only the glass panels on top, so the transcript
+        // stays visible around and behind it.
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                // Fade the transcript into the page colour behind the footnote and the
+                // gaps around the glass, so text scrolling under the stack never sits
+                // sharply behind the caption. The panels still sample the raw page layer.
+                .drawBehind {
+                    val fadePx = overlayFade.toPx()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, overlayFadeColor),
+                            startY = (size.height - fadePx).coerceAtLeast(0f),
+                            endY = size.height,
+                        )
+                    )
                 }
-            }
-            BoxWithConstraints(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
-            ) {
-                // The question list scrolls inside its card; capping it against the
-                // available height keeps the composer reachable when the keyboard is up.
-                val questionMaxHeight = minOf(
-                    ClaudroidTheme.sizes.permissionQuestionsMaxHeight,
-                    maxHeight * 0.45f,
-                )
-                Column(Modifier.fillMaxWidth()) {
-                    key(firstPermission.requestId) {
-                        if (firstPermission.toolName == PendingPermissionFormat.ASK_USER_QUESTION) {
-                            QuestionCard(
-                                permission = firstPermission,
-                                input = askInput,
-                                onSubmit = { answers ->
-                                    controller.respondPermission(
-                                        firstPermission.requestId,
-                                        allow = true,
-                                        answers = answers,
-                                    )
-                                },
-                                onSkip = {
-                                    controller.respondPermission(firstPermission.requestId, allow = false)
-                                },
-                                questionsMaxHeight = questionMaxHeight,
-                            )
-                        } else {
-                            PermissionCard(
-                                permission = firstPermission,
-                                onRespond = { allow, always ->
-                                    controller.respondPermission(
-                                        firstPermission.requestId,
-                                        allow = allow,
-                                        always = always,
-                                    )
-                                },
+                .onSizeChanged { bottomChromeHeight = with(density) { it.height.toDp() } },
+        ) {
+            val firstPermission = pendingPermissions.firstOrNull()
+            if (firstPermission != null) {
+                val askInput = remember(firstPermission.requestId, firstPermission.inputJson) {
+                    if (firstPermission.toolName == PendingPermissionFormat.ASK_USER_QUESTION) {
+                        AskUserQuestionInput.tryParse(firstPermission.inputJson)
+                    } else {
+                        null
+                    }
+                }
+                BoxWithConstraints(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                ) {
+                    // The question list scrolls inside its card; capping it against the
+                    // available height keeps the composer reachable when the keyboard is up.
+                    val questionMaxHeight = minOf(
+                        ClaudroidTheme.sizes.permissionQuestionsMaxHeight,
+                        maxHeight * 0.45f,
+                    )
+                    Column(Modifier.fillMaxWidth()) {
+                        key(firstPermission.requestId) {
+                            if (firstPermission.toolName == PendingPermissionFormat.ASK_USER_QUESTION) {
+                                QuestionCard(
+                                    permission = firstPermission,
+                                    input = askInput,
+                                    onSubmit = { answers ->
+                                        controller.respondPermission(
+                                            firstPermission.requestId,
+                                            allow = true,
+                                            answers = answers,
+                                        )
+                                    },
+                                    onSkip = {
+                                        controller.respondPermission(firstPermission.requestId, allow = false)
+                                    },
+                                    questionsMaxHeight = questionMaxHeight,
+                                )
+                            } else {
+                                PermissionCard(
+                                    permission = firstPermission,
+                                    onRespond = { allow, always ->
+                                        controller.respondPermission(
+                                            firstPermission.requestId,
+                                            allow = allow,
+                                            always = always,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        if (pendingPermissions.size > 1) {
+                            Text(
+                                "还有 ${pendingPermissions.size - 1} 个请求在等待处理",
+                                style = AppType.caption,
+                                color = MaterialTheme.appColors.stone,
+                                modifier = Modifier.padding(start = 4.dp, top = 5.dp),
                             )
                         }
                     }
-                    if (pendingPermissions.size > 1) {
-                        Text(
-                            "还有 ${pendingPermissions.size - 1} 个请求在等待处理",
-                            style = AppType.caption,
-                            color = MaterialTheme.appColors.stone,
-                            modifier = Modifier.padding(start = 4.dp, top = 5.dp),
-                        )
-                    }
                 }
             }
-        }
 
-        ClaudeComposer(
-            value = input,
-            onValueChange = { input = it },
-            placeholder = when {
-                editingId != null -> "修改这条消息…"
-                running -> "输入消息，发送后排队…"
-                else -> "输入回答…"
-            },
-            running = running,
-            queued = queued,
-            onCancelQueued = { controller.cancelQueued(it) },
-            onSend = {
-                val text = AttachmentRefs.append(input, pendingAttachments)
-                val editId = editingId
-                if (text.isNotBlank()) {
-                    if (editId != null) {
-                        // Keep the draft and the editing banner when the target is gone;
-                        // clearing first would lose both without sending anything.
-                        if (controller.resendFrom(editId, text)) {
+            ClaudeComposer(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = when {
+                    editingId != null -> "修改这条消息…"
+                    running -> "输入消息，发送后排队…"
+                    else -> "输入回答…"
+                },
+                running = running,
+                queued = queued,
+                onCancelQueued = { controller.cancelQueued(it) },
+                onSend = {
+                    val text = AttachmentRefs.append(input, pendingAttachments)
+                    val editId = editingId
+                    if (text.isNotBlank()) {
+                        if (editId != null) {
+                            // Keep the draft and the editing banner when the target is gone;
+                            // clearing first would lose both without sending anything.
+                            if (controller.resendFrom(editId, text)) {
+                                input = ""
+                                pendingAttachments = arrayListOf()
+                                attachmentEpoch++
+                                editingId = null
+                                followBottom = true
+                            }
+                        } else if (controller.send(text)) {
+                            // Keep the draft if the queue is full (send returned false).
                             input = ""
                             pendingAttachments = arrayListOf()
                             attachmentEpoch++
-                            editingId = null
                             followBottom = true
                         }
-                    } else if (controller.send(text)) {
-                        // Keep the draft if the queue is full (send returned false).
-                        input = ""
-                        pendingAttachments = arrayListOf()
-                        attachmentEpoch++
-                        followBottom = true
                     }
-                }
-            },
-            onStop = { controller.stop() },
-            onAttach = { filePicker.launch(arrayOf("*/*")) },
-            attachments = attachmentItems,
-            onRemoveAttachment = { ref ->
-                pendingAttachments = ArrayList(pendingAttachments).apply { remove(ref) }
-            },
-            editing = editingId != null,
-            onCancelEdit = {
-                editingId = null
-                input = ""
-                pendingAttachments = arrayListOf()
-                attachmentEpoch++
-            },
-            focusRequester = composerFocus,
-            slashCommands = slashCommands,
-            onSlashAction = { action ->
-                when (action) {
-                    SlashAction.NEW_CHAT -> onNewChat()
-                    SlashAction.MODEL -> showModelMenu = true
-                    SlashAction.ATTACH -> filePicker.launch(arrayOf("*/*"))
-                    SlashAction.WORKSPACE -> onOpenWorkspace()
-                    SlashAction.SETTINGS -> onOpenSettings()
-                    SlashAction.STOP -> controller.stop()
-                    SlashAction.RETRY -> lastAssistantId?.let { id ->
-                        followBottom = true
-                        editingId = null
-                        controller.regenerate(id)
-                    }
-                    SlashAction.PLAN -> {
-                        if (settings.permissionMode == PermissionMode.PLAN) {
-                            toast("当前已经是只读规划模式")
-                        } else {
-                            scope.launch {
-                                container.settings.edit { it.copy(permissionMode = PermissionMode.PLAN) }
-                            }
-                            toast("已切换到只读规划；用 /permissions 更换模式")
+                },
+                onStop = { controller.stop() },
+                onAttach = { filePicker.launch(arrayOf("*/*")) },
+                attachments = attachmentItems,
+                onRemoveAttachment = { ref ->
+                    pendingAttachments = ArrayList(pendingAttachments).apply { remove(ref) }
+                },
+                editing = editingId != null,
+                onCancelEdit = {
+                    editingId = null
+                    input = ""
+                    pendingAttachments = arrayListOf()
+                    attachmentEpoch++
+                },
+                focusRequester = composerFocus,
+                slashCommands = slashCommands,
+                onSlashAction = { action ->
+                    when (action) {
+                        SlashAction.NEW_CHAT -> onNewChat()
+                        SlashAction.MODEL -> showModelMenu = true
+                        SlashAction.ATTACH -> filePicker.launch(arrayOf("*/*"))
+                        SlashAction.WORKSPACE -> onOpenWorkspace()
+                        SlashAction.SETTINGS -> onOpenSettings()
+                        SlashAction.STOP -> controller.stop()
+                        SlashAction.RETRY -> lastAssistantId?.let { id ->
+                            followBottom = true
+                            editingId = null
+                            controller.regenerate(id)
                         }
+                        SlashAction.PLAN -> {
+                            if (settings.permissionMode == PermissionMode.PLAN) {
+                                toast("当前已经是只读规划模式")
+                            } else {
+                                scope.launch {
+                                    container.settings.edit { it.copy(permissionMode = PermissionMode.PLAN) }
+                                }
+                                toast("已切换到只读规划；用 /permissions 更换模式")
+                            }
+                        }
+                        SlashAction.PERMISSIONS -> showPermissionMode = true
+                        SlashAction.HELP -> showSlashHelp = true
                     }
-                    SlashAction.PERMISSIONS -> showPermissionMode = true
-                    SlashAction.HELP -> showSlashHelp = true
-                }
-            },
-            modelLabel = remoteHostId
-                ?.let { remoteModelLabel(it, remoteState) }
-                ?: composerModelLabel(settings),
-            modelMenuOpen = showModelMenu,
-            onModelClick = { showModelMenu = !showModelMenu },
-            modelMenu = { offset ->
-                if (remoteHostId != null) {
-                    // Remote turns use the host's own Claude config; showing the local
-                    // tier picker here would imply a choice that has no effect.
-                    RemoteModelMenu(
-                        expanded = showModelMenu,
-                        modelLabel = remoteModelLabel(remoteHostId, remoteState),
-                        hostName = remoteHost?.name,
-                        offset = offset,
-                        onDismiss = { showModelMenu = false },
-                    )
-                } else {
-                    ModelDropdownMenu(
-                        expanded = showModelMenu,
-                        settings = settings,
-                        offset = offset,
-                        onSelectTier = { tier ->
-                            scope.launch {
-                                container.settings.edit { it.copy(activeTier = tier?.name ?: "") }
-                            }
-                        },
-                        onSelectAuto = {
-                            scope.launch {
-                                container.settings.edit { it.copy(activeTier = AppSettings.AUTO_MODEL) }
-                            }
-                        },
-                        onManageTiers = onOpenSettings,
-                        onDismiss = { showModelMenu = false },
-                    )
-                }
-            },
-            frostedState = pageGlass,
-        )
+                },
+                modelLabel = remoteHostId
+                    ?.let { remoteModelLabel(it, remoteState) }
+                    ?: composerModelLabel(settings),
+                modelMenuOpen = showModelMenu,
+                onModelClick = { showModelMenu = !showModelMenu },
+                modelMenu = { offset ->
+                    if (remoteHostId != null) {
+                        // Remote turns use the host's own Claude config; showing the local
+                        // tier picker here would imply a choice that has no effect.
+                        RemoteModelMenu(
+                            expanded = showModelMenu,
+                            modelLabel = remoteModelLabel(remoteHostId, remoteState),
+                            hostName = remoteHost?.name,
+                            offset = offset,
+                            onDismiss = { showModelMenu = false },
+                        )
+                    } else {
+                        ModelDropdownMenu(
+                            expanded = showModelMenu,
+                            settings = settings,
+                            offset = offset,
+                            onSelectTier = { tier ->
+                                scope.launch {
+                                    container.settings.edit { it.copy(activeTier = tier?.name ?: "") }
+                                }
+                            },
+                            onSelectAuto = {
+                                scope.launch {
+                                    container.settings.edit { it.copy(activeTier = AppSettings.AUTO_MODEL) }
+                                }
+                            },
+                            onManageTiers = onOpenSettings,
+                            onDismiss = { showModelMenu = false },
+                        )
+                    }
+                },
+                frostedState = pageGlass,
+            )
         }
 
         FloatingTopBar(

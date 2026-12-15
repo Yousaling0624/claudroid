@@ -95,6 +95,7 @@ Column(Modifier.width(menuWidth).glassSurface(...)) { ... }
 - 页面内容必须有一个且只有一个 `verticalScroll`，由 `SettingsScaffold` 或页面 scaffold
   拥有；卡片内部、下拉菜单内部不要再套页面级滚动。
 - 顶部栏和 Composer 是页面采样层的 sibling；不要放进 `.glassSource(...)` 的内容里。
+  聊天页的采样层铺满全屏，顶栏与底部输入区都透明悬浮在消息流之上，列表通过底部留白让最后一条消息能滚到输入区上方。
 - API < 31 或关闭玻璃时，`glassSurface` 自动退化为半透明实色 + 同款描边；不要另写 fallback。
 
 ## 4. 公共组件

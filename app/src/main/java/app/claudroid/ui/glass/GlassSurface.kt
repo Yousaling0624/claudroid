@@ -61,11 +61,11 @@ val LocalRootGlassBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 /**
  * Optional backdrop for a pane that is larger than the page layer, such as the
- * session drawer sheet. The page layer only covers the node that records it: on a
- * chat screen it stops above the composer, so a sheet sampling it by itself leaves
- * the bottom of the pane transparent and the live input bar reads through the thin
- * tint. A provider here can combine the page layer with an opaque base so the pane
- * covers the whole window.
+ * session drawer sheet. The page layer only records the scrolling content node, not
+ * the floating chrome around it; a sheet sampling it by itself leaves the rest of
+ * the pane transparent and the live chrome reads through the thin tint. A provider
+ * here can combine the page layer with an opaque base so the pane covers the whole
+ * window.
  */
 val LocalPaneBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 

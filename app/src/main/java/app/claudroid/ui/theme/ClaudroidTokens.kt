@@ -240,6 +240,8 @@ data class ClaudroidSizes(
     val queueCancelIcon: Dp = 12.dp,
     val composerFocusBorder: Dp = 1.5.dp,
     val composerFootnoteGap: Dp = 5.dp,
+    /** Fades the transcript into the page behind the floating composer and its footnote. */
+    val composerOverlayFade: Dp = 148.dp,
     /** Picked attachments: a square thumbnail in the composer tray, larger in a bubble. */
     val attachmentTile: Dp = 48.dp,
     val messageAttachmentTile: Dp = 64.dp,

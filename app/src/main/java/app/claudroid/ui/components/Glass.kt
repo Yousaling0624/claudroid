@@ -126,11 +126,11 @@ fun GlassSourceBox(
 
 /**
  * Backdrop for a pane that covers more than the captured page, such as the drawer
- * sheet. The page layer stops at its source node (on a chat screen, above the
- * composer); where it has no pixels the pane would show only its thin tint and the
- * live content behind reads through sharply. The canvas base fills the whole pane,
- * the page stays on top, so the sheet is one opaque frosted surface from top to
- * bottom.
+ * sheet. The page layer only records the scrolling content, not the window or the
+ * floating chrome around it; where it has no pixels the pane would show only its
+ * thin tint and the live content behind reads through sharply. The canvas base fills
+ * the whole pane, the page stays on top, so the sheet is one opaque frosted surface
+ * from top to bottom.
  */
 @Composable
 fun rememberPaneBackdrop(page: GlassState): Backdrop {
