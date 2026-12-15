@@ -64,6 +64,7 @@ import app.claudroid.ui.components.ClaudeComposer
 import app.claudroid.ui.components.ClaudeMark
 import app.claudroid.ui.components.FloatingTopBar
 import app.claudroid.ui.components.FloatingTopBarHeight
+import app.claudroid.ui.components.GlassSourceContent
 import app.claudroid.ui.components.GlassState
 import app.claudroid.ui.components.ModelDropdownMenu
 import app.claudroid.ui.components.RemoteModelMenu
@@ -461,15 +462,17 @@ private fun HomeScaffold(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .glassSource(pageGlass)
-                // The sampled page must include the warm gradient and blooms, not just
-                // the transparent content column over the root background.
-                .claudroidBackground(),
-            content = content,
-        )
+        GlassSourceContent(pageGlass) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .glassSource(pageGlass)
+                    // The sampled page must include the warm gradient and blooms, not just
+                    // the transparent content column over the root background.
+                    .claudroidBackground(),
+                content = content,
+            )
+        }
         Column(
             Modifier
                 .align(Alignment.BottomCenter)

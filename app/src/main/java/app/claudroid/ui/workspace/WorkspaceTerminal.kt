@@ -57,8 +57,8 @@ import app.claudroid.engine.TerminalRunner
 import app.claudroid.ui.components.ClaudeMark
 import app.claudroid.ui.components.ClaudeTopBar
 import app.claudroid.ui.components.glass
+import app.claudroid.ui.components.GlassSourceBox
 import app.claudroid.ui.components.GlassState
-import app.claudroid.ui.components.glassSource
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.glass.rememberPageGlass
@@ -281,11 +281,11 @@ fun WorkspaceTerminalScreen(
             },
         )
 
-        Box(
+        GlassSourceBox(
+            glassState,
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .glassSource(glassState)
         ) {
             if (!available) {
                 TerminalUnavailable(

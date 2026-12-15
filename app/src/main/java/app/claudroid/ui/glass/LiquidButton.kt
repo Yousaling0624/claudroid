@@ -213,7 +213,7 @@ fun LiquidButton(
 internal fun rememberLiquidBackdrop(): Backdrop? {
     if (!LocalGlassEnabled.current) return null
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
-    return LocalPaneBackdrop.current ?: LocalRootGlassBackdrop.current
+    return sampleableBackdrop(LocalPaneBackdrop.current ?: LocalRootGlassBackdrop.current)
 }
 
 // ---------------------------------------------------------------- upstream utils

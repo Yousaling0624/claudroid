@@ -55,10 +55,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.lerp
 import app.claudroid.ui.theme.ClaudroidTheme
+import app.claudroid.ui.theme.LocalGlassBlurLevel
+import app.claudroid.ui.theme.LocalGlassEnabled
 import app.claudroid.ui.theme.LocalHapticsEnabled
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberBackdrop
+import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
@@ -158,7 +161,20 @@ fun LiquidToggle(
     }
 
     val trackBackdrop = rememberLayerBackdrop()
-    val backdrop = rememberLiquidBackdrop()
+    val blurLevel = LocalGlassBlurLevel.current
+    // The toggle usually sits inside a settings card, which is also part of the page
+    // layer. Sampling the page layer from here would put that layer inside its own
+    // display list (RenderNode cycle -> RenderThread stack overflow), so the thumb
+    // samples the card surface it sits on instead. Upstream nests toggles the same way.
+    val cardSurface = colors.surface
+    val backdrop: Backdrop? = if (
+        LocalGlassEnabled.current &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    ) {
+        rememberCanvasBackdrop { drawRect(cardSurface) }
+    } else {
+        null
+    }
 
     Box(
         modifier,
@@ -209,7 +225,11 @@ fun LiquidToggle(
                 shape = { CircleShape },
                 effects = {
                     val progress = dampedDragAnimation.pressProgress
-                    blur(GlassTokens.LiquidToggleBlur.toPx() * (1f - progress))
+                    blur(
+                        GlassTokens.LiquidToggleBlur.toPx() *
+                            blurScaleForLevel(blurLevel) *
+                            (1f - progress)
+                    )
                     lens(
                         GlassTokens.LiquidToggleLensHeight.toPx() * progress,
                         GlassTokens.LiquidToggleLensAmount.toPx() * progress,

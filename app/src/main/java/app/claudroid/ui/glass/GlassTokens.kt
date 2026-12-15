@@ -337,14 +337,9 @@ internal fun glassTokens(style: GlassSurfaceStyle, dark: Boolean): GlassStyleTok
 /**
  * Applies the user's blur choice to a style's baseline radius.
  *
- * The four levels have to differ visibly on a real screen, not just in code: 0 is
- * handled before this (solid fallback), while 1/2/3 scale the token by 0.7/1/1.35.
- * Chrome's 22dp base therefore becomes 15.4 / 22 / 29.7dp, which is the range where
- * page text turns from legible-to-the-edge into a soft field.
- */
-/**
- * Blur presets must read as three visibly different materials: low is a light haze,
- * medium is the token radius, high doubles it. 0 is the "off" row in settings.
+ * Blur presets must read as three visibly different materials: low is a light haze
+ * (0.4×), medium is the token radius (1×), high doubles it (2×). 0 is the "off" row in
+ * settings, handled before this as the solid fallback.
  */
 internal fun Dp.blurForLevel(level: Int): Dp = when (level.coerceIn(0, 3)) {
     0 -> 0.dp

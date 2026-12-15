@@ -6,12 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,7 +28,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import app.claudroid.ui.glass.GlassTokens
+import app.claudroid.ui.glass.LocalGlassSourceBackdrop
 import app.claudroid.ui.glass.blurForLevel
+import app.claudroid.ui.glass.sampleableBackdrop
 import app.claudroid.ui.theme.AppColors
 import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalGlassBlurLevel
@@ -84,6 +88,43 @@ fun rememberGlassState(): GlassState {
 fun Modifier.glassSource(state: GlassState): Modifier = layerBackdrop(state)
 
 /**
+ * Runs [content] while telling glass surfaces that [state] is the layer being recorded
+ * above them. Used by [GlassSourceBox] and by sources that cannot switch to it (a
+ * [androidx.compose.foundation.layout.Column] source).
+ */
+@Composable
+fun GlassSourceContent(
+    state: GlassState,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalGlassSourceBackdrop provides state, content = content)
+}
+
+/**
+ * A [Box] that records its content as [state] for the floating glass outside it, and
+ * marks that layer as in-recording for everything inside it. A glass control inside the
+ * page (LiquidButton, LiquidToggle, glassSurface, Modifier.glass, GlassScrim) therefore
+ * degrades to its static material instead of sampling its own source — a RenderNode
+ * cycle that overflowed RenderThread's stack and crashed the settings pages.
+ */
+@Composable
+fun GlassSourceBox(
+    state: GlassState,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier.glassSource(state),
+        contentAlignment = contentAlignment,
+    ) {
+        GlassSourceContent(state) {
+            content()
+        }
+    }
+}
+
+/**
  * Backdrop for a pane that covers more than the captured page, such as the drawer
  * sheet. The page layer stops at its source node (on a chat screen, above the
  * composer); where it has no pixels the pane would show only its thin tint and the
@@ -132,8 +173,9 @@ fun Modifier.glass(
     // level as glassSurface; otherwise 外观 → 模糊 would silently skip those panes.
     val glassEnabled = LocalGlassEnabled.current
     val blurLevel = LocalGlassBlurLevel.current
+    val sampled = sampleableBackdrop(state)
 
-    if (state != null && glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    if (sampled != null && glassEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         // In dark mode a white wash lifts the pane off the near-black page; paper would
         // only make it a slightly lighter grey. Light mode keeps the warm paper tint.
         val body = tint ?: if (dark) {
@@ -143,7 +185,7 @@ fun Modifier.glass(
         }
         return this
             .drawBackdrop(
-                backdrop = state,
+                backdrop = sampled,
                 shape = { shape },
                 effects = {
                     // Same saturation path and order as glassSurface, so this legacy
@@ -309,11 +351,18 @@ fun GlassScrim(
     dimAlpha: Float = 0.14f,
 ) {
     val colors = MaterialTheme.appColors
-    val blur = if (frostedState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val glassEnabled = LocalGlassEnabled.current
+    val blurLevel = LocalGlassBlurLevel.current
+    val sampled = sampleableBackdrop(frostedState)
+    val blur = if (
+        sampled != null &&
+        glassEnabled &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    ) {
         Modifier.drawBackdrop(
-            backdrop = frostedState,
+            backdrop = sampled,
             shape = { RectangleShape },
-            effects = { blur(radius = blurRadius.toPx()) },
+            effects = { blur(radius = blurRadius.blurForLevel(blurLevel).toPx()) },
             onDrawSurface = { drawRect(colors.canvas.copy(alpha = tintAlpha)) },
         )
     } else {

@@ -70,6 +70,28 @@ val LocalRootGlassBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 val LocalPaneBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 /**
+ * The layer an enclosing `.glassSource` is currently recording, set by
+ * [app.claudroid.ui.components.GlassSourceContent] / [GlassSourceBox].
+ *
+ * A glass surface inside the same subtree must not sample that layer: drawBackdrop would
+ * place the source's RenderNode inside its own display list, and RenderThread overflows
+ * its stack in `RenderNode::prepareTreeImpl` when the layer is prepared. That crashed
+ * every settings page with glass enabled (a LiquidToggle or LiquidButton in the page
+ * body sampled the page layer that contained it).
+ */
+val LocalGlassSourceBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+/**
+ * Returns [candidate] unless it is the layer currently being recorded above us, in which
+ * case the caller must take its static fallback instead of building a RenderNode cycle.
+ */
+@Composable
+internal fun sampleableBackdrop(candidate: Backdrop?): Backdrop? {
+    val recording = LocalGlassSourceBackdrop.current
+    return if (candidate == null || candidate === recording) null else candidate
+}
+
+/**
  * The single entry point for new glass surfaces.
  *
  * Reads the root backdrop and [LocalGlassEnabled] from composition. Below Android 12
@@ -98,7 +120,7 @@ fun Modifier.glassSurface(
     val tokens = glassTokens(style, colors.dark)
     val blurLevel = LocalGlassBlurLevel.current
     val backdrop = if (!forceFallback && LocalGlassEnabled.current) {
-        LocalPaneBackdrop.current ?: LocalRootGlassBackdrop.current
+        sampleableBackdrop(LocalPaneBackdrop.current ?: LocalRootGlassBackdrop.current)
     } else {
         null
     }

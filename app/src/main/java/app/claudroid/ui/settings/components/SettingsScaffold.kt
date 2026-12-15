@@ -28,14 +28,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.claudroid.ui.components.glassSource
+import app.claudroid.ui.components.GlassSourceBox
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
-import app.claudroid.ui.glass.GlassSurfaceStyle
 import app.claudroid.ui.glass.LiquidButton
 import app.claudroid.ui.glass.LocalRootGlassBackdrop
 import app.claudroid.ui.glass.claudroidBackground
-import app.claudroid.ui.glass.glassSurface
 import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.ClaudroidTheme
@@ -72,10 +70,10 @@ fun SettingsScaffold(
 
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalRootGlassBackdrop provides pageGlass) {
-            Box(
+            GlassSourceBox(
+                pageGlass,
                 Modifier
                     .fillMaxSize()
-                    .glassSource(pageGlass)
                     .claudroidBackground(),
             ) {
                 CompositionLocalProvider(LocalSettingsMenuHost provides menuHost) {

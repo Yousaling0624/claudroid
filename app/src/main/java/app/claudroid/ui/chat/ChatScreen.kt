@@ -139,7 +139,7 @@ import app.claudroid.data.chatModelLabel
 import app.claudroid.data.composerModelLabel
 import app.claudroid.data.hasRemoteModel
 import app.claudroid.data.remoteModelLabel
-import app.claudroid.ui.components.glassSource
+import app.claudroid.ui.components.GlassSourceBox
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.components.rememberAiSuggestions
@@ -413,7 +413,8 @@ fun ChatScreen(
             .imePadding()
     ) {
         Column(Modifier.fillMaxSize()) {
-        Box(
+        GlassSourceBox(
+            pageGlass,
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -421,7 +422,6 @@ fun ChatScreen(
                 // glass surface, and a glass child must not live inside its source.
                 // The page gradient/blooms live inside the source so the glass has an
                 // actual ramp to blur and refract instead of a flat canvas fill.
-                .glassSource(pageGlass)
                 .claudroidBackground()
         ) {
             Column(Modifier.fillMaxSize()) {
