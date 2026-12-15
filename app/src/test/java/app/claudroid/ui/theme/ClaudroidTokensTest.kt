@@ -6,6 +6,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.GlassTokens
 import app.claudroid.ui.glass.glassTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -125,15 +126,28 @@ class ClaudroidTokensTest {
             assertTrue("dark lens height must not exceed light", dark.lensHeight <= light.lensHeight)
             assertTrue("dark lens amount must not exceed light", dark.lensAmount <= light.lensAmount)
             // Dark depth comes from the top-left rim and the top/bottom edges, not a
-            // perimeter halo. The rim may glow, but only in the 1dp border band.
-            assertTrue("dark rim must stay visible", dark.rimStartAlpha in 0.18f..0.35f)
-            assertTrue("dark rim must fade out", dark.rimEndAlpha in 0.02f..0.06f)
+            // perimeter halo. The rim may glow, but only in the 1dp border band and
+            // never as a 0.3+ white stroke on a 40dp button.
+            assertTrue("dark rim must stay visible", dark.rimStartAlpha in 0.14f..0.28f)
+            assertTrue("dark rim must fade out", dark.rimEndAlpha in 0.01f..0.05f)
             assertTrue("dark rim must dominate its fade", dark.rimStartAlpha > dark.rimEndAlpha * 3f)
-            assertTrue("dark pane keeps a top light line", dark.topLineAlpha > 0f)
+            assertTrue("dark pane keeps a quiet top light line", dark.topLineAlpha in 0.04f..0.18f)
+            assertTrue("light pane top line stays a hairline wash", light.topLineAlpha in 0.04f..0.18f)
+            assertTrue("top line is a single hairline, not a 2dp white bar", GlassTokens.TopLineHeight == 1.dp)
+            assertTrue("dark highlight stays a subtle sheen", dark.highlightAlpha <= 0.12f)
             assertTrue("dark pane keeps a bottom inner edge", dark.bottomEdgeAlpha > 0f)
             assertTrue("blur radius stays in the 20–28dp band", dark.blurRadius in 20.dp..28.dp)
             assertTrue("light blur radius stays in the 20–28dp band", light.blurRadius in 20.dp..28.dp)
             assertEquals(1.30f, dark.saturation, 0.0001f)
         }
+    }
+
+    @Test
+    fun glassColorControlsUseNeutralBrightness() {
+        // colorControls' brightness is additive 0–1: 0 leaves the backdrop alone, 1
+        // adds full white and clips every glass pane to a solid white sticker.
+        assertEquals(0f, GlassTokens.NeutralBrightness, 0f)
+        assertNotEquals(1f, GlassTokens.NeutralBrightness, 0f)
+        assertEquals(1f, GlassTokens.NeutralContrast, 0f)
     }
 }

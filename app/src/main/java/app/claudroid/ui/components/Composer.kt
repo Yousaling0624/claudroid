@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
@@ -180,8 +181,11 @@ fun ClaudeComposer(
     // route handler. Sheets and dialogs elsewhere follow the same last-registered rule.
     BackHandler(enabled = showSlashPalette) { slashOpen = false }
 
+    // `glassSurface` already paints the neutral 1dp rim; adding another solidBorder on
+    // top (especially white-tinted in dark mode) doubled the edge. Only the focus ring
+    // is drawn here, and it fades out completely when unfocused.
     val borderColor by animateColorAsState(
-        targetValue = if (focused) colors.accent else colors.solidBorder,
+        targetValue = if (focused) colors.accent else Color.Transparent,
         animationSpec = tween(Motion.MEDIUM, easing = Motion.EaseChrome),
         label = "composer-border",
     )

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import app.claudroid.ui.theme.ClaudroidColors
@@ -146,6 +147,19 @@ private fun Modifier.glassRimBorder(shape: Shape, tokens: GlassStyleTokens): Mod
  * hairline of light at the very top and a very faint dark band at the bottom.
  * Both are painted into the material, under the content.
  */
+/**
+ * Clips a draw block to the pane's silhouette. `drawBackdrop` clips the sampled layer
+ * itself, but `onDrawSurface` callbacks and the fallback's edge rects paint directly on
+ * the node's bounding box. Without this clip a round button gets square tint corners
+ * and a straight 1dp white line across the top, outside the circle.
+ */
+private fun DrawScope.clipToShape(shape: Shape, block: DrawScope.() -> Unit) {
+    val path = Path().apply {
+        addOutline(shape.createOutline(size, layoutDirection, this@clipToShape))
+    }
+    clipPath(path, block = block)
+}
+
 private fun DrawScope.drawGlassEdges(colors: ClaudroidColors, tokens: GlassStyleTokens) {
     val topHeight = GlassTokens.TopLineHeight.toPx()
     drawRect(
@@ -180,8 +194,13 @@ private fun Modifier.glassBackdrop(
     effects = {
         // Saturation first: a blurred-but-unsaturated backdrop is the grey film the
         // old material suffered from. `colorControls` replaces `vibrancy()`; stacking
-        // both would oversaturate twice.
-        colorControls(brightness = 1f, contrast = 1f, saturation = tokens.saturation)
+        // both would oversaturate twice. `brightness` is an additive 0–1 offset — its
+        // neutral value is 0, not 1; passing 1 clipped the backdrop to solid white.
+        colorControls(
+            brightness = GlassTokens.NeutralBrightness,
+            contrast = GlassTokens.NeutralContrast,
+            saturation = tokens.saturation,
+        )
         blur(radius = blurRadius.toPx())
         // Refraction is a RuntimeShader effect (API 33+); Backdrop skips it on older
         // versions. Scale by the shortest side so a 46dp pill still bends its edge
@@ -218,19 +237,21 @@ private fun Modifier.glassBackdrop(
         )
     },
     onDrawSurface = {
-        drawRect(colors.glassTint.copy(alpha = tokens.tintAlpha))
-        // Only the top of the pane catches light; the bottom stays clear so the
-        // backdrop reads through the glass instead of under another grey fill.
-        drawRect(
-            Brush.verticalGradient(
-                colors = listOf(
-                    colors.glassHighlight.copy(alpha = tokens.sheenAlpha),
-                    Color.Transparent,
-                ),
-                endY = size.height * tokens.sheenHeightFraction,
+        clipToShape(shape) {
+            drawRect(colors.glassTint.copy(alpha = tokens.tintAlpha))
+            // Only the top of the pane catches light; the bottom stays clear so the
+            // backdrop reads through the glass instead of under another grey fill.
+            drawRect(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        colors.glassHighlight.copy(alpha = tokens.sheenAlpha),
+                        Color.Transparent,
+                    ),
+                    endY = size.height * tokens.sheenHeightFraction,
+                )
             )
-        )
-        drawGlassEdges(colors, tokens)
+            drawGlassEdges(colors, tokens)
+        }
     },
 )
 
@@ -278,10 +299,11 @@ private fun Modifier.glassFallback(
             ),
             shape = shape,
         )
-        // The fallback keeps the same thick slab cues as the sampled material: a top
-        // hairline and a bottom inner edge. They sit behind the content, not over it.
+        // The fallback keeps the same slab cues as the sampled material: a top hairline
+        // and a bottom inner edge, clipped to the silhouette so they never draw a
+        // straight line outside a round button. They sit behind the content.
         .drawWithContent {
-            drawGlassEdges(colors, tokens)
+            clipToShape(shape) { drawGlassEdges(colors, tokens) }
             drawContent()
         }
 }

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.claudroid.ui.glass.GlassTokens
 import app.claudroid.ui.glass.blurForLevel
 import app.claudroid.ui.theme.AppColors
+import app.claudroid.ui.theme.ClaudroidTheme
 import app.claudroid.ui.theme.LocalGlassBlurLevel
 import app.claudroid.ui.theme.LocalGlassEnabled
 import app.claudroid.ui.theme.appColors
@@ -65,9 +66,16 @@ enum class GlassStyle { regular, clear }
  */
 @Composable
 fun rememberGlassState(): GlassState {
-    val colors = MaterialTheme.appColors
+    // Paint the same warm gradient the page uses, not a flat canvas fill: the glass
+    // material samples this base wherever the source node does not cover (behind the
+    // composer, below the transcript) and a flat fill gives blur/refraction nothing.
+    val colors = ClaudroidTheme.colors
     return rememberLayerBackdrop {
-        drawRect(colors.canvas)
+        drawRect(
+            Brush.verticalGradient(
+                listOf(colors.backgroundGradientTop, colors.backgroundGradientBottom),
+            )
+        )
         drawContent()
     }
 }
@@ -140,7 +148,13 @@ fun Modifier.glass(
                 effects = {
                     // Same saturation path and order as glassSurface, so this legacy
                     // wrapper cannot drift into the old grey, unsaturated material.
-                    colorControls(brightness = 1f, contrast = 1f, saturation = GlassTokens.Saturation)
+                    // Neutral brightness is 0 (additive offset), not 1 — 1 adds a full
+                    // 255 and turns the sampled backdrop solid white.
+                    colorControls(
+                        brightness = GlassTokens.NeutralBrightness,
+                        contrast = GlassTokens.NeutralContrast,
+                        saturation = GlassTokens.Saturation,
+                    )
                     blur(
                         radius = when (style) {
                             GlassStyle.regular -> 22.dp
@@ -161,17 +175,19 @@ fun Modifier.glass(
                 },
                 highlight = {
                     Highlight(
-                        width = 1.1.dp,
-                        blurRadius = 0.7.dp,
-                        alpha = if (dark) 0.80f else 0.62f,
+                        width = 1.dp,
+                        blurRadius = 0.6.dp,
+                        alpha = if (dark) 0.08f else 0.20f,
                     )
                 },
                 shadow = {
                     Shadow(
                         radius = 16.dp,
                         offset = DpOffset(0.dp, 5.dp),
+                        // Dark glass does not cast a glow: `ink` is near-white in the
+                        // dark palette, so the old shadow drew a halo around every pane.
                         color = colors.ink,
-                        alpha = if (dark) 0.34f else 0.13f,
+                        alpha = if (dark) 0f else 0.12f,
                     )
                 },
                 innerShadow = {
@@ -179,7 +195,7 @@ fun Modifier.glass(
                         radius = 7.dp,
                         offset = DpOffset(0.dp, 1.dp),
                         color = Color.Black,
-                        alpha = if (dark) 0.24f else 0.06f,
+                        alpha = if (dark) 0.10f else 0.05f,
                     )
                 },
                 onDrawSurface = {
@@ -190,7 +206,7 @@ fun Modifier.glass(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.White.copy(
-                                    alpha = (if (dark) 0.085f else 0.24f) * materialAlpha,
+                                    alpha = (if (dark) 0.04f else 0.10f) * materialAlpha,
                                 ),
                                 Color.Transparent,
                             ),
@@ -209,11 +225,11 @@ fun Modifier.glass(
     val fallbackBottom = if (dark) colors.canvas.copy(alpha = 0.52f) else colors.surface1.copy(alpha = 0.54f)
     return this
         .shadow(
-            elevation = 10.dp,
+            elevation = if (dark) 0.dp else 10.dp,
             shape = shape,
             clip = false,
-            ambientColor = colors.ink.copy(alpha = if (dark) 0.26f else 0.08f),
-            spotColor = colors.ink.copy(alpha = if (dark) 0.32f else 0.12f),
+            ambientColor = colors.ink.copy(alpha = if (dark) 0f else 0.08f),
+            spotColor = colors.ink.copy(alpha = if (dark) 0f else 0.12f),
         )
         .clip(shape)
         .background(
@@ -234,10 +250,12 @@ fun Modifier.glass(
  */
 private fun glassRim(colors: AppColors, alpha: Float): Brush = Brush.linearGradient(
     colors = listOf(
-        Color.White.copy(alpha = (if (colors.dark) 0.36f else 0.80f) * alpha),
-        Color.White.copy(alpha = (if (colors.dark) 0.06f else 0.16f) * alpha),
+        // Mirrors GlassTokens' quiet rim: an 0.8-alpha white line on a 40dp button
+        // reads as a painted stroke, not a lit edge.
+        Color.White.copy(alpha = (if (colors.dark) 0.18f else 0.26f) * alpha),
+        Color.White.copy(alpha = (if (colors.dark) 0.04f else 0.06f) * alpha),
         (if (colors.dark) Color.Black else colors.sand)
-            .copy(alpha = (if (colors.dark) 0.22f else 0.42f) * alpha),
+            .copy(alpha = (if (colors.dark) 0.15f else 0.30f) * alpha),
     ),
 )
 

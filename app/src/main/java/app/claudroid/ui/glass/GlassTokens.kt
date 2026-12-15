@@ -78,13 +78,30 @@ internal object GlassTokens {
     /** Saturation for every style. 1.2–1.4 is the visible-but-not-poster range. */
     const val Saturation = 1.30f
 
-    /** Rim highlight is white at these three stops, independent of the theme. */
-    const val RimHighlight = 0.35f
-    const val RimMid = 0.11f
-    const val RimEnd = 0.05f
+    /**
+     * Neutral values for `colorControls`. `brightness` is an additive offset in
+     * 0–1 units, so 0 is unchanged and 1 adds a full 255 to every channel — which
+     * clips the sampled backdrop to solid white and made every glass pane a white
+     * sticker. `contrast`/`saturation` use 1 as neutral.
+     */
+    const val NeutralBrightness = 0f
+    const val NeutralContrast = 1f
 
-    /** Thickness of the top light hairline and the bottom inner-edge band. */
-    val TopLineHeight = 2.dp
+    /**
+     * Rim highlight is white at these stops, independent of the theme. Keep the
+     * top-left edge a quiet sheen rather than a painted white line: on a 40–44dp
+     * button a 0.3+ alpha stroke reads as a white stroke before it reads as glass.
+     */
+    const val RimHighlight = 0.26f
+    const val RimMid = 0.08f
+    const val RimEnd = 0.03f
+
+    /**
+     * Thickness of the top light hairline and the bottom inner-edge band. The top
+     * line is a single hairline; at 2dp it was a visible white bar across every
+     * pill and button.
+     */
+    val TopLineHeight = 1.dp
     val BottomEdgeMaxHeight = 10.dp
     const val BottomEdgeFraction = 0.12f
 
@@ -98,17 +115,17 @@ internal object GlassTokens {
         lensDepth = true,
         lensChromaticAberration = true,
         tintAlpha = 0.32f,
-        sheenAlpha = 0.20f,
+        sheenAlpha = 0.12f,
         sheenHeightFraction = 0.48f,
         rimStartAlpha = RimHighlight,
         rimMidAlpha = RimMid,
         rimEndAlpha = RimEnd,
-        topLineAlpha = 0.42f,
+        topLineAlpha = 0.16f,
         bottomEdgeAlpha = 0.08f,
         borderWidth = 1.dp,
         highlightWidth = 1.dp,
         highlightBlurRadius = 0.6.dp,
-        highlightAlpha = 0.35f,
+        highlightAlpha = 0.20f,
         shadowRadius = 14.dp,
         shadowOffsetY = 5.dp,
         shadowAlpha = 0.12f,
@@ -130,17 +147,17 @@ internal object GlassTokens {
         lensDepth = true,
         lensChromaticAberration = false,
         tintAlpha = 0.50f,
-        sheenAlpha = 0.15f,
+        sheenAlpha = 0.10f,
         sheenHeightFraction = 0.50f,
-        rimStartAlpha = 0.28f,
-        rimMidAlpha = 0.09f,
-        rimEndAlpha = 0.04f,
-        topLineAlpha = 0.36f,
+        rimStartAlpha = 0.22f,
+        rimMidAlpha = 0.06f,
+        rimEndAlpha = 0.025f,
+        topLineAlpha = 0.14f,
         bottomEdgeAlpha = 0.09f,
         borderWidth = 1.dp,
         highlightWidth = 1.dp,
         highlightBlurRadius = 0.6.dp,
-        highlightAlpha = 0.26f,
+        highlightAlpha = 0.16f,
         shadowRadius = 18.dp,
         shadowOffsetY = 6.dp,
         shadowAlpha = 0.12f,
@@ -162,17 +179,17 @@ internal object GlassTokens {
         lensDepth = true,
         lensChromaticAberration = false,
         tintAlpha = 0.60f,
-        sheenAlpha = 0.11f,
+        sheenAlpha = 0.07f,
         sheenHeightFraction = 0.45f,
-        rimStartAlpha = 0.24f,
-        rimMidAlpha = 0.08f,
-        rimEndAlpha = 0.035f,
-        topLineAlpha = 0.30f,
+        rimStartAlpha = 0.20f,
+        rimMidAlpha = 0.055f,
+        rimEndAlpha = 0.02f,
+        topLineAlpha = 0.12f,
         bottomEdgeAlpha = 0.08f,
         borderWidth = 1.dp,
         highlightWidth = 1.dp,
         highlightBlurRadius = 0.6.dp,
-        highlightAlpha = 0.22f,
+        highlightAlpha = 0.14f,
         shadowRadius = 20.dp,
         shadowOffsetY = 6.dp,
         shadowAlpha = 0.14f,
@@ -199,17 +216,17 @@ internal object GlassTokens {
         lensDepth = true,
         lensChromaticAberration = false,
         tintAlpha = 0.08f,
-        sheenAlpha = 0.10f,
+        sheenAlpha = 0.05f,
         sheenHeightFraction = 0.48f,
-        rimStartAlpha = 0.30f,
-        rimMidAlpha = 0.08f,
-        rimEndAlpha = 0.05f,
-        topLineAlpha = 0.30f,
+        rimStartAlpha = 0.20f,
+        rimMidAlpha = 0.05f,
+        rimEndAlpha = 0.02f,
+        topLineAlpha = 0.10f,
         bottomEdgeAlpha = 0.16f,
         borderWidth = 1.dp,
         highlightWidth = 1.dp,
         highlightBlurRadius = 0.5.dp,
-        highlightAlpha = 0.20f,
+        highlightAlpha = 0.08f,
         shadowRadius = 0.dp,
         shadowOffsetY = 0.dp,
         shadowAlpha = 0f,
@@ -231,17 +248,17 @@ internal object GlassTokens {
         lensDepth = true,
         lensChromaticAberration = false,
         tintAlpha = 0.10f,
-        sheenAlpha = 0.07f,
+        sheenAlpha = 0.04f,
         sheenHeightFraction = 0.45f,
-        rimStartAlpha = 0.24f,
-        rimMidAlpha = 0.06f,
-        rimEndAlpha = 0.035f,
-        topLineAlpha = 0.24f,
+        rimStartAlpha = 0.18f,
+        rimMidAlpha = 0.04f,
+        rimEndAlpha = 0.02f,
+        topLineAlpha = 0.08f,
         bottomEdgeAlpha = 0.15f,
         borderWidth = 1.dp,
         highlightWidth = 1.dp,
         highlightBlurRadius = 0.5.dp,
-        highlightAlpha = 0.12f,
+        highlightAlpha = 0.06f,
         shadowRadius = 0.dp,
         shadowOffsetY = 0.dp,
         shadowAlpha = 0f,
@@ -263,17 +280,17 @@ internal object GlassTokens {
         lensDepth = true,
         lensChromaticAberration = false,
         tintAlpha = 0.10f,
-        sheenAlpha = 0.06f,
+        sheenAlpha = 0.03f,
         sheenHeightFraction = 0.42f,
-        rimStartAlpha = 0.20f,
-        rimMidAlpha = 0.05f,
-        rimEndAlpha = 0.03f,
-        topLineAlpha = 0.20f,
+        rimStartAlpha = 0.16f,
+        rimMidAlpha = 0.035f,
+        rimEndAlpha = 0.015f,
+        topLineAlpha = 0.07f,
         bottomEdgeAlpha = 0.14f,
         borderWidth = 1.dp,
         highlightWidth = 1.dp,
         highlightBlurRadius = 0.5.dp,
-        highlightAlpha = 0.10f,
+        highlightAlpha = 0.05f,
         shadowRadius = 0.dp,
         shadowOffsetY = 0.dp,
         shadowAlpha = 0f,

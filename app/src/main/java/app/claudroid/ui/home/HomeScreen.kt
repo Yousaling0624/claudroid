@@ -76,6 +76,7 @@ import app.claudroid.ui.components.rememberAiSuggestions
 import app.claudroid.ui.components.resolveAttachments
 import app.claudroid.ui.components.sessionTimeLabel
 import app.claudroid.ui.glass.GlassPreviewHost
+import app.claudroid.ui.glass.claudroidBackground
 import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.host.HostPickerPanel
 import app.claudroid.ui.host.HostSelectionBar
@@ -463,7 +464,10 @@ private fun HomeScaffold(
         Column(
             Modifier
                 .fillMaxSize()
-                .glassSource(pageGlass),
+                .glassSource(pageGlass)
+                // The sampled page must include the warm gradient and blooms, not just
+                // the transparent content column over the root background.
+                .claudroidBackground(),
             content = content,
         )
         Column(

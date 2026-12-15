@@ -423,7 +423,7 @@ fun PrimaryButton(
     val pressed by interaction.collectIsPressedAsState()
     val rimPulse by animateColorAsState(
         targetValue = if (pressed && enabled) {
-            Color.White.copy(alpha = if (colors.dark) 0.40f else 0.62f)
+            Color.White.copy(alpha = if (colors.dark) 0.18f else 0.30f)
         } else {
             Color.Transparent
         },
@@ -463,7 +463,7 @@ fun PrimaryButton(
                 if (enabled) {
                     Modifier.background(
                         Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = if (colors.dark) 0.10f else 0.18f),
+                            0f to Color.White.copy(alpha = if (colors.dark) 0.06f else 0.12f),
                             0.55f to Color.Transparent,
                             1f to Color.Transparent,
                         )
@@ -476,7 +476,7 @@ fun PrimaryButton(
                         1.dp,
                         Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = if (colors.dark) 0.16f else 0.38f),
+                                Color.White.copy(alpha = if (colors.dark) 0.10f else 0.22f),
                                 Color.Transparent,
                             )
                         ),
@@ -540,10 +540,9 @@ fun GhostButton(
         label = "ghost-rim-press",
     )
     val rim = Brush.verticalGradient(
-        listOf(
-            Color.White.copy(alpha = if (colors.dark) 0.10f else 0.55f),
-            if (destructive) colors.error.copy(alpha = 0.45f) else colors.sand,
-        )
+        0f to Color.White.copy(alpha = if (colors.dark) 0.06f else 0.24f),
+        0.45f to if (destructive) colors.error.copy(alpha = 0.45f) else colors.sand,
+        1f to if (destructive) colors.error.copy(alpha = 0.45f) else colors.sand,
     )
     Box(
         modifier

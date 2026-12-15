@@ -144,6 +144,7 @@ import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.components.rememberAiSuggestions
 import app.claudroid.ui.components.rememberSuggestionSkeletonAlpha
+import app.claudroid.ui.glass.claudroidBackground
 import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.md.MarkdownText
 import app.claudroid.ui.theme.AppIcons
@@ -411,18 +412,17 @@ fun ChatScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.appColors.canvas)
-        ) {
+        Column(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 // Keep the composer outside the sampled layer: its slash palette is a
                 // glass surface, and a glass child must not live inside its source.
+                // The page gradient/blooms live inside the source so the glass has an
+                // actual ramp to blur and refract instead of a flat canvas fill.
                 .glassSource(pageGlass)
+                .claudroidBackground()
         ) {
             Column(Modifier.fillMaxSize()) {
                 if (searching && messages.isNotEmpty()) {
