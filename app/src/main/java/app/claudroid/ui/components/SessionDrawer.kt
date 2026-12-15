@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import app.claudroid.AppContainer
 import app.claudroid.data.AppSettings
 import app.claudroid.data.Block
@@ -66,6 +67,7 @@ import app.claudroid.remote.RemotePhase
 import app.claudroid.remote.RemoteRuntime
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.LiquidButton
 import app.claudroid.ui.glass.glassSurface
 import app.claudroid.ui.host.HostPickerPanel
 import app.claudroid.ui.host.hostPhaseColor
@@ -720,17 +722,14 @@ private fun DrawerStatusPill(
             .height(sizes.drawerFooterHeight)
             .onGloballyPositioned { bounds = it.boundsInWindow() }
     ) {
-        Row(
-            Modifier
-                .fillMaxHeight()
-                .pressFeedback(shape = shapes.fullShape)
-                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-                .quietClickable {
-                    val anchor = bounds ?: return@quietClickable
-                    onOpen(anchor)
-                }
-                .padding(horizontal = spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
+        LiquidButton(
+            onClick = {
+                val anchor = bounds ?: return@LiquidButton
+                onOpen(anchor)
+            },
+            height = sizes.drawerFooterHeight,
+            contentPadding = spacing.sm,
+            contentSpacing = sizes.engineDotGap,
         ) {
             Box(
                 Modifier
@@ -738,7 +737,6 @@ private fun DrawerStatusPill(
                     .clip(shapes.fullShape)
                     .background(dotColor)
             )
-            Spacer(Modifier.width(sizes.engineDotGap))
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
@@ -757,29 +755,20 @@ private fun DrawerFooterAction(
     onClick: () -> Unit,
 ) {
     val colors = ClaudroidTheme.colors
-    val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
-    val haptic = LocalHapticFeedback.current
 
-    Box(
-        Modifier.size(sizes.drawerFooterHeight),
-        contentAlignment = Alignment.Center,
+    LiquidButton(
+        onClick = onClick,
+        modifier = Modifier.size(sizes.drawerFooterHeight),
+        contentPadding = sizes.zero,
+        height = sizes.drawerFooterHeight,
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pressFeedback(shape = shapes.fullShape)
-                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-                .quietClickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = colors.textSecondary,
-                modifier = Modifier.size(sizes.menuItemIcon),
-            )
-        }
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(sizes.menuItemIcon),
+        )
     }
 }
 

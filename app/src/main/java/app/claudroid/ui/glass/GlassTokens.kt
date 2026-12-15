@@ -105,6 +105,15 @@ internal object GlassTokens {
     val BottomEdgeMaxHeight = 10.dp
     const val BottomEdgeFraction = 0.12f
 
+    /** Kyant0 LiquidButton defaults (48dp row, 16dp side padding, 2dp blur, 12/24dp lens). */
+    val LiquidButtonHeight = 48.dp
+    val LiquidButtonPadding = 16.dp
+    val LiquidButtonSpacing = 8.dp
+    val LiquidButtonBlur = 2.dp
+    val LiquidButtonLensHeight = 12.dp
+    val LiquidButtonLensAmount = 24.dp
+    val LiquidButtonDragScale = 4.dp
+
     private val ChromeLight = GlassStyleTokens(
         blurRadius = 22.dp,
         saturation = Saturation,
@@ -114,8 +123,8 @@ internal object GlassTokens {
         lensAmountFraction = 0.70f,
         lensDepth = true,
         lensChromaticAberration = true,
-        tintAlpha = 0.32f,
-        sheenAlpha = 0.12f,
+        tintAlpha = 0.20f,
+        sheenAlpha = 0.08f,
         sheenHeightFraction = 0.48f,
         rimStartAlpha = RimHighlight,
         rimMidAlpha = RimMid,
@@ -146,8 +155,8 @@ internal object GlassTokens {
         lensAmountFraction = 0.36f,
         lensDepth = true,
         lensChromaticAberration = false,
-        tintAlpha = 0.50f,
-        sheenAlpha = 0.10f,
+        tintAlpha = 0.32f,
+        sheenAlpha = 0.06f,
         sheenHeightFraction = 0.50f,
         rimStartAlpha = 0.22f,
         rimMidAlpha = 0.06f,
@@ -178,8 +187,8 @@ internal object GlassTokens {
         lensAmountFraction = 0.28f,
         lensDepth = true,
         lensChromaticAberration = false,
-        tintAlpha = 0.60f,
-        sheenAlpha = 0.07f,
+        tintAlpha = 0.42f,
+        sheenAlpha = 0.05f,
         sheenHeightFraction = 0.45f,
         rimStartAlpha = 0.20f,
         rimMidAlpha = 0.055f,
@@ -320,9 +329,21 @@ internal fun glassTokens(style: GlassSurfaceStyle, dark: Boolean): GlassStyleTok
  * Chrome's 22dp base therefore becomes 15.4 / 22 / 29.7dp, which is the range where
  * page text turns from legible-to-the-edge into a soft field.
  */
+/**
+ * Blur presets must read as three visibly different materials: low is a light haze,
+ * medium is the token radius, high doubles it. 0 is the "off" row in settings.
+ */
 internal fun Dp.blurForLevel(level: Int): Dp = when (level.coerceIn(0, 3)) {
     0 -> 0.dp
-    1 -> this * 0.70f
-    3 -> this * 1.35f
+    1 -> this * 0.40f
+    3 -> this * 2.00f
     else -> this
+}
+
+/** Multiplier for surfaces with a fixed blur recipe (LiquidButton). */
+internal fun blurScaleForLevel(level: Int): Float = when (level.coerceIn(0, 3)) {
+    0 -> 0f
+    1 -> 0.5f
+    3 -> 2f
+    else -> 1f
 }

@@ -7,6 +7,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.claudroid.ui.glass.GlassSurfaceStyle
 import app.claudroid.ui.glass.GlassTokens
+import app.claudroid.ui.glass.blurForLevel
+import app.claudroid.ui.glass.blurScaleForLevel
 import app.claudroid.ui.glass.glassTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -149,5 +151,30 @@ class ClaudroidTokensTest {
         assertEquals(0f, GlassTokens.NeutralBrightness, 0f)
         assertNotEquals(1f, GlassTokens.NeutralBrightness, 0f)
         assertEquals(1f, GlassTokens.NeutralContrast, 0f)
+    }
+
+    @Test
+    fun blurPresetsAreVisiblyDifferent() {
+        // Low/mid/high must not be 0.7x/1.0x/1.35x (indistinguishable once blurred);
+        // low is under half, high is double the medium radius.
+        val base = 24.dp
+        assertEquals(0.dp, base.blurForLevel(0))
+        assertEquals(24.dp, base.blurForLevel(2))
+        assertTrue(base.blurForLevel(1) < base * 0.5f)
+        assertTrue(base.blurForLevel(3) >= base * 1.9f)
+        assertEquals(0f, blurScaleForLevel(0), 0f)
+        assertTrue(blurScaleForLevel(1) < 0.7f)
+        assertEquals(1f, blurScaleForLevel(2), 0f)
+        assertTrue(blurScaleForLevel(3) >= 1.9f)
+    }
+
+    @Test
+    fun lightGlassTintStaysTranslucent() {
+        // A 0.5–0.6 paper tint read as an opaque cream card, not glass.
+        GlassSurfaceStyle.values().forEach { style ->
+            val light = glassTokens(style, dark = false)
+            assertTrue("light ${style.name} tint <= 0.45", light.tintAlpha <= 0.45f)
+            assertTrue("light ${style.name} sheen <= 0.10", light.sheenAlpha <= 0.10f)
+        }
     }
 }

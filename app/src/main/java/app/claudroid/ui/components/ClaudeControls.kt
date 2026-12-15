@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import app.claudroid.ui.glass.LiquidButton
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.LocalReduceMotion
 import app.claudroid.ui.theme.Radii
@@ -410,91 +411,23 @@ fun PrimaryButton(
     destructive: Boolean = false,
 ) {
     val colors = MaterialTheme.appColors
-    val reduceMotion = LocalReduceMotion.current
-    val shape = CircleShape
     val foreground = when {
         !enabled -> colors.bone
         destructive -> MaterialTheme.colorScheme.onError
         else -> MaterialTheme.colorScheme.onPrimary
     }
-    val glow = if (destructive) colors.error else colors.orange
-    val shade = colors.codeBg
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val rimPulse by animateColorAsState(
-        targetValue = if (pressed && enabled) {
-            Color.White.copy(alpha = if (colors.dark) 0.18f else 0.30f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = tween(if (reduceMotion) 0 else Motion.FAST, easing = Motion.EaseChrome),
-        label = "primary-rim-press",
-    )
-    val fill: Brush = when {
-        !enabled -> SolidColor(colors.surface2)
-        destructive -> Brush.verticalGradient(
-            listOf(colors.error, lerp(colors.error, shade, 0.16f))
-        )
-        else -> Brush.verticalGradient(
-            listOf(colors.orange, lerp(colors.orange, shade, if (colors.dark) 0.08f else 0.12f))
-        )
+    val surface = when {
+        !enabled -> colors.surface2
+        destructive -> colors.error
+        else -> colors.orange
     }
-    Box(
-        modifier
-            .pressFeedback(enabled = enabled, shape = shape, pressedScale = 0.97f)
-            .then(
-                if (enabled) {
-                    Modifier.shadow(
-                        elevation = 10.dp,
-                        shape = shape,
-                        clip = false,
-                        ambientColor = glow.copy(alpha = 0.30f),
-                        spotColor = glow.copy(alpha = 0.38f),
-                    )
-                } else Modifier
-            )
-            .clip(shape)
-            .background(fill)
-            // The top sheen must be painted on the full capsule, not on the inner
-            // padded content: an inner `matchParentSize` box stopped 14dp below the
-            // top edge and left a hard band where the highlight began. A second
-            // background sits in the same draw layer as the fill and spans the node.
-            .then(
-                if (enabled) {
-                    Modifier.background(
-                        Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = if (colors.dark) 0.06f else 0.12f),
-                            0.55f to Color.Transparent,
-                            1f to Color.Transparent,
-                        )
-                    )
-                } else Modifier
-            )
-            .then(
-                if (enabled) {
-                    Modifier.border(
-                        1.dp,
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (colors.dark) 0.10f else 0.22f),
-                                Color.Transparent,
-                            )
-                        ),
-                        shape,
-                    )
-                } else Modifier
-            )
-            // Brightening the rim on press reads as a material response even while the
-            // fill is a gradient that cannot itself be tweened.
-            .border(1.dp, rimPulse, shape)
-            .hapticClickable(
-                enabled = enabled,
-                interactionSource = interaction,
-                onClick = onClick,
-            )
-            .heightIn(min = 50.dp)
-            .padding(horizontal = 22.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center,
+    LiquidButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        surfaceColor = surface,
+        height = 50.dp,
+        contentPadding = 22.dp,
     ) {
         Text(
             text,
@@ -517,59 +450,13 @@ fun GhostButton(
     destructive: Boolean = false,
 ) {
     val colors = MaterialTheme.appColors
-    val reduceMotion = LocalReduceMotion.current
-    val shape = CircleShape
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val fill by animateColorAsState(
-        targetValue = if (pressed && enabled) {
-            if (destructive) colors.error.copy(alpha = 0.07f) else colors.surface1
-        } else {
-            colors.paper
-        },
-        animationSpec = tween(if (reduceMotion) 0 else Motion.FAST, easing = Motion.EaseChrome),
-        label = "ghost-press-fill",
-    )
-    val rimPulse by animateColorAsState(
-        targetValue = if (pressed && enabled) {
-            if (destructive) colors.error.copy(alpha = 0.45f) else colors.ink.copy(alpha = 0.30f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = tween(if (reduceMotion) 0 else Motion.FAST, easing = Motion.EaseChrome),
-        label = "ghost-rim-press",
-    )
-    val rim = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = if (colors.dark) 0.06f else 0.24f),
-        0.45f to if (destructive) colors.error.copy(alpha = 0.45f) else colors.sand,
-        1f to if (destructive) colors.error.copy(alpha = 0.45f) else colors.sand,
-    )
-    Box(
-        modifier
-            .pressFeedback(enabled = enabled, shape = shape, pressedScale = 0.97f)
-            .then(
-                if (enabled) {
-                    Modifier.shadow(
-                        elevation = 2.dp,
-                        shape = shape,
-                        clip = false,
-                        ambientColor = colors.ink.copy(alpha = 0.06f),
-                        spotColor = colors.ink.copy(alpha = 0.08f),
-                    )
-                } else Modifier
-            )
-            .clip(shape)
-            .background(fill)
-            .border(1.dp, rim, shape)
-            .border(1.dp, rimPulse, shape)
-            .hapticClickable(
-                enabled = enabled,
-                interactionSource = interaction,
-                onClick = onClick,
-            )
-            .heightIn(min = 50.dp)
-            .padding(horizontal = 22.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center,
+    LiquidButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        surfaceColor = if (destructive) colors.error.copy(alpha = 0.14f) else Color.Unspecified,
+        height = 50.dp,
+        contentPadding = 22.dp,
     ) {
         Text(
             text,

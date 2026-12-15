@@ -40,6 +40,9 @@
 
 - 统一入口 `Modifier.glassSurface(style, shape)`；三种权重：
   `Chrome`（圆钮/胶囊）、`Panel`（抽屉/大面板/输入栏）、`Popup`（菜单/对话框）。
+- 可点击的玻璃按钮（圆钮、胶囊、Primary/Ghost）统一用 `ui/glass/LiquidButton.kt`：
+  移植自 Kyant0/AndroidLiquidGlass 的 `LiquidButton`（vibrancy + blur + lens +
+  拖动跟随高光），不再在调用方自拼 tint/圆角/按下态；面板与菜单仍走 `glassSurface`。
 - 玻璃节点必须是页面内容采样层（`.glassSource(pageGlass)`）的 **sibling**，不能放进被
   采样的内容里，否则会采样到自己。
 - 外层普通 `Box` 负责尺寸与偏移，内层只用 `fill` 类修饰符接 `glassSurface`；不得丢掉

@@ -153,7 +153,7 @@ private fun Modifier.glassRimBorder(shape: Shape, tokens: GlassStyleTokens): Mod
  * the node's bounding box. Without this clip a round button gets square tint corners
  * and a straight 1dp white line across the top, outside the circle.
  */
-private fun DrawScope.clipToShape(shape: Shape, block: DrawScope.() -> Unit) {
+internal fun DrawScope.clipToShape(shape: Shape, block: DrawScope.() -> Unit) {
     val path = Path().apply {
         addOutline(shape.createOutline(size, layoutDirection, this@clipToShape))
     }

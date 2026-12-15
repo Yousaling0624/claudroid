@@ -27,10 +27,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import app.claudroid.ui.components.glassSource
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.LiquidButton
 import app.claudroid.ui.glass.LocalRootGlassBackdrop
 import app.claudroid.ui.glass.claudroidBackground
 import app.claudroid.ui.glass.glassSurface
@@ -145,28 +147,24 @@ private fun SettingsBackButton(
     onClick: () -> Unit,
 ) {
     val colors = ClaudroidTheme.colors
-    val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
-    // The plain outer Box owns the 44dp geometry and the glass only fills it.
-    Box(Modifier.size(sizes.chromeButton)) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pressFeedback(shape = shapes.fullShape, dragMorph = true)
-                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-                .quietClickable(onClick = onClick)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = label
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                AppIcons.Back,
-                contentDescription = null,
-                tint = colors.textPrimary,
-                modifier = Modifier.size(sizes.chromeIcon),
-            )
-        }
+    // The wrapper owns the 44dp geometry; LiquidButton draws the glass inside it.
+    LiquidButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(sizes.chromeButton)
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+            },
+        contentPadding = sizes.zero,
+        height = sizes.chromeButton,
+    ) {
+        Icon(
+            AppIcons.Back,
+            contentDescription = null,
+            tint = colors.textPrimary,
+            modifier = Modifier.size(sizes.chromeIcon),
+        )
     }
 }

@@ -61,11 +61,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
 import app.claudroid.chat.PendingMessage
 import app.claudroid.core.AttachmentRefs
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.LiquidButton
 import app.claudroid.ui.glass.glassSurface
 import app.claudroid.ui.text.MiddleEllipsisText
 import app.claudroid.ui.theme.AppIcons
@@ -405,23 +407,19 @@ fun ClaudeComposer(
                 // upward, so send never drifts to the middle of a tall field.
                 verticalAlignment = Alignment.Bottom,
             ) {
-                // Fixed 40dp target on the wrapper; the glass fills it.
-                Box(Modifier.size(sizes.composerAction)) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .pressFeedback(shape = fullShape, dragMorph = true)
-                            .glassSurface(GlassSurfaceStyle.Chrome, fullShape)
-                            .quietClickable(onClick = onAttach),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            AppIcons.Plus,
-                            contentDescription = "添加附件",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(sizes.composerIcon),
-                        )
-                    }
+                // Fixed 40dp target on the wrapper; LiquidButton draws the glass inside it.
+                LiquidButton(
+                    onClick = onAttach,
+                    modifier = Modifier.size(sizes.composerAction),
+                    contentPadding = sizes.zero,
+                    height = sizes.composerAction,
+                ) {
+                    Icon(
+                        AppIcons.Plus,
+                        contentDescription = "添加附件",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(sizes.composerIcon),
+                    )
                 }
                 Spacer(Modifier.width(spacing.xxs))
                 Box(Modifier.weight(1f)) {
@@ -552,24 +550,19 @@ private fun ComposerModelPill(
             .widthIn(max = sizes.modelPillMaxWidth)
             .onSizeChanged { pillWidth = with(density) { it.width.toDp() } },
     ) {
-        Row(
-            Modifier
-                .fillMaxHeight()
-                .pressFeedback(shape = shapes.fullShape, dragMorph = true)
-                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-                .quietClickable(onClick = onClick)
-                .padding(horizontal = sizes.modelPillHorizontalPadding),
-            verticalAlignment = Alignment.CenterVertically,
+        LiquidButton(
+            onClick = onClick,
+            height = sizes.hostPillHeight,
+            contentPadding = sizes.modelPillHorizontalPadding,
+            contentSpacing = spacing.xxs,
         ) {
             ClaudeMark(size = sizes.hostPillIcon, color = colors.accent)
-            Spacer(Modifier.width(spacing.xxs))
             MiddleEllipsisText(
                 text = label,
                 style = AppType.modelPill,
                 color = colors.textSecondary,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Spacer(Modifier.width(spacing.xxs))
             RotatingChevron(
                 expanded = menuOpen,
                 tint = colors.textTertiary,

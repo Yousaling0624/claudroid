@@ -29,10 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.LiquidButton
 import app.claudroid.ui.glass.glassSurface
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
@@ -153,26 +155,20 @@ private fun TopBarButton(
     onClick: () -> Unit,
 ) {
     val colors = ClaudroidTheme.colors
-    val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
-    // The wrapper owns the 44dp touch target; the glass fills it, so the round
-    // silhouette and its hit area cannot drift apart.
-    Box(Modifier.size(sizes.chromeButton)) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pressFeedback(shape = shapes.fullShape, dragMorph = true)
-                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-                .quietClickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = colors.textSecondary,
-                modifier = Modifier.size(sizes.chromeIcon),
-            )
-        }
+    // The wrapper owns the 44dp touch target; LiquidButton draws the glass inside it.
+    LiquidButton(
+        onClick = onClick,
+        modifier = Modifier.size(sizes.chromeButton),
+        contentPadding = sizes.zero,
+        height = sizes.chromeButton,
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(sizes.chromeIcon),
+        )
     }
 }
 

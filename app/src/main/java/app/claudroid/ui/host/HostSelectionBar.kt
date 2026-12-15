@@ -30,6 +30,7 @@ import app.claudroid.remote.RemotePhase
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.LiquidButton
 import app.claudroid.ui.glass.glassSurface
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
@@ -123,14 +124,11 @@ private fun TargetPill(
             .height(sizes.hostPillHeight)
             .onGloballyPositioned { onBounds(it.boundsInWindow()) }
     ) {
-        Row(
-            Modifier
-                .fillMaxHeight()
-                .pressFeedback(shape = shapes.fullShape)
-                .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-                .quietClickable(onClick = onClick)
-                .padding(horizontal = spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
+        LiquidButton(
+            onClick = onClick,
+            height = sizes.hostPillHeight,
+            contentPadding = spacing.sm,
+            contentSpacing = spacing.xxs,
         ) {
             Icon(
                 icon,
@@ -138,7 +136,6 @@ private fun TargetPill(
                 tint = colors.textSecondary,
                 modifier = Modifier.size(sizes.hostPillIcon),
             )
-            Spacer(Modifier.width(spacing.xxs))
             Text(
                 label,
                 style = AppType.suggestionChip,
@@ -148,7 +145,6 @@ private fun TargetPill(
                 modifier = Modifier.widthIn(max = maxLabelWidth),
             )
             if (dotColor != null) {
-                Spacer(Modifier.width(spacing.xxs))
                 Box(
                     Modifier
                         .size(sizes.engineDot)
