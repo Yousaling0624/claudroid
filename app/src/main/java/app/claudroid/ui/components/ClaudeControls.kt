@@ -1,7 +1,6 @@
 package app.claudroid.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -466,40 +465,6 @@ fun GhostButton(
                 destructive -> colors.error
                 else -> colors.ink
             },
-        )
-    }
-}
-
-/** Hand-drawn switch; stock M3 Switch reads too cool next to the paper palette. */
-@Composable
-fun WarmSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val reduceMotion = LocalReduceMotion.current
-    val track by animateColorAsState(
-        targetValue = if (checked) MaterialTheme.appColors.ink else MaterialTheme.appColors.surface2,
-        animationSpec = tween(if (reduceMotion) 0 else Motion.MEDIUM, easing = Motion.EaseChrome),
-        label = "switch-track",
-    )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 20.dp else 2.dp,
-        animationSpec = if (reduceMotion) tween(0) else Motion.ReleaseDp,
-        label = "switch-thumb",
-    )
-    Box(
-        Modifier
-            .pressFeedback(shape = CircleShape)
-            .size(width = 44.dp, height = 26.dp)
-            .clip(CircleShape)
-            .background(track)
-            .border(1.dp, MaterialTheme.appColors.sand.copy(alpha = 0.55f), CircleShape)
-            .quietClickable { onCheckedChange(!checked) },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(
-            Modifier
-                .padding(start = thumbOffset)
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.appColors.paper)
         )
     }
 }

@@ -114,6 +114,19 @@ internal object GlassTokens {
     val LiquidButtonLensAmount = 24.dp
     val LiquidButtonDragScale = 4.dp
 
+    /** Kyant0 LiquidToggle geometry and drag physics (official 64×28 track, 40×24 thumb). */
+    val LiquidToggleWidth = 64.dp
+    val LiquidToggleHeight = 28.dp
+    val LiquidToggleThumbWidth = 40.dp
+    val LiquidToggleThumbHeight = 24.dp
+    val LiquidToggleDragWidth = 20.dp
+    val LiquidToggleInset = 2.dp
+    val LiquidToggleBlur = 8.dp
+    val LiquidToggleLensHeight = 5.dp
+    val LiquidToggleLensAmount = 10.dp
+    val LiquidToggleShadowRadius = 4.dp
+    val LiquidToggleInnerShadowRadius = 4.dp
+
     private val ChromeLight = GlassStyleTokens(
         blurRadius = 22.dp,
         saturation = Saturation,
@@ -340,7 +353,7 @@ internal fun Dp.blurForLevel(level: Int): Dp = when (level.coerceIn(0, 3)) {
     else -> this
 }
 
-/** Multiplier for surfaces with a fixed blur recipe (LiquidButton). */
+/** Multiplier for surfaces with a fixed blur recipe (LiquidButton/LiquidToggle). */
 internal fun blurScaleForLevel(level: Int): Float = when (level.coerceIn(0, 3)) {
     0 -> 0f
     1 -> 0.5f

@@ -19,6 +19,7 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -165,7 +166,17 @@ fun LiquidButton(
     } else {
         // Glass off, below API 31, or no sampled backdrop: keep the existing static
         // translucent surface so the button still has a silhouette and hit target.
-        Modifier.glassSurface(GlassSurfaceStyle.Chrome, shape)
+        // A specified surfaceColor/tint must still paint here; otherwise an accent
+        // action (send, new chat) would silently turn colourless when glass is off.
+        Modifier
+            .glassSurface(GlassSurfaceStyle.Chrome, shape)
+            .then(
+                when {
+                    surfaceColor.isSpecified -> Modifier.background(surfaceColor, shape)
+                    tint.isSpecified -> Modifier.background(tint.copy(alpha = 0.75f), shape)
+                    else -> Modifier
+                }
+            )
     }
 
     Row(
@@ -199,7 +210,7 @@ fun LiquidButton(
 }
 
 @Composable
-private fun rememberLiquidBackdrop(): Backdrop? {
+internal fun rememberLiquidBackdrop(): Backdrop? {
     if (!LocalGlassEnabled.current) return null
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
     return LocalPaneBackdrop.current ?: LocalRootGlassBackdrop.current
@@ -207,7 +218,7 @@ private fun rememberLiquidBackdrop(): Backdrop? {
 
 // ---------------------------------------------------------------- upstream utils
 
-class InteractiveHighlight(
+internal class InteractiveHighlight(
     val animationScope: CoroutineScope,
     val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset },
 ) {
@@ -305,7 +316,7 @@ half4 main(float2 coord) {
         }
 }
 
-private suspend fun PointerInputScope.inspectDragGestures(
+internal suspend fun PointerInputScope.inspectDragGestures(
     onDragStart: (down: PointerInputChange) -> Unit = {},
     onDragEnd: (change: PointerInputChange) -> Unit = {},
     onDragCancel: () -> Unit = {},

@@ -177,4 +177,10 @@ class ClaudroidTokensTest {
             assertTrue("light ${style.name} sheen <= 0.10", light.sheenAlpha <= 0.10f)
         }
     }
+
+    @Test
+    fun fixedRecipeBlurClampsOutOfRangeLevels() {
+        assertEquals(blurScaleForLevel(-4), blurScaleForLevel(0))
+        assertEquals(blurScaleForLevel(99), blurScaleForLevel(3))
+    }
 }

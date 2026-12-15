@@ -39,10 +39,10 @@ import app.claudroid.backup.BackupStatus
 import app.claudroid.backup.GithubConfig
 import app.claudroid.backup.S3Config
 import app.claudroid.backup.WebDavConfig
-import app.claudroid.ui.components.WarmSwitch
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.glass.GlassPreviewHost
+import app.claudroid.ui.glass.LiquidToggle
 import app.claudroid.ui.settings.components.SettingsCard
 import app.claudroid.ui.settings.components.SettingsDropdown
 import app.claudroid.ui.settings.components.SettingsInput
@@ -195,7 +195,7 @@ internal fun BackupTargetCard(
                     title = "路径风格（path-style）",
                     subtitle = "MinIO 等兼容服务通常开启；Amazon S3 通常关闭",
                     trailing = {
-                        WarmSwitch(config.s3.pathStyle) { value ->
+                        LiquidToggle(config.s3.pathStyle) { value ->
                             if (fieldsEnabled) {
                                 onChange(config.copy(s3 = config.s3.copy(pathStyle = value)))
                             }

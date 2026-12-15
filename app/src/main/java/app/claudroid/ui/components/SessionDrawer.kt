@@ -272,17 +272,16 @@ private fun DrawerBody(
                 }
             }
 
-            Row(
-                Modifier
+            LiquidButton(
+                onClick = onNewChat,
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = spacing.md, vertical = spacing.xs)
-                    .height(sizes.drawerPrimaryHeight)
-                    .pressFeedback(shape = shapes.mediumShape)
-                    .clip(shapes.mediumShape)
-                    .background(colors.accent)
-                    .quietClickable(onClick = onNewChat)
-                    .padding(horizontal = spacing.md),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = spacing.md, vertical = spacing.xs),
+                surfaceColor = colors.accent,
+                shape = shapes.mediumShape,
+                height = sizes.drawerPrimaryHeight,
+                contentPadding = spacing.md,
+                contentSpacing = spacing.xs,
             ) {
                 Icon(
                     AppIcons.Plus,
@@ -290,7 +289,6 @@ private fun DrawerBody(
                     tint = colors.onAccent,
                     modifier = Modifier.size(sizes.menuItemIcon),
                 )
-                Spacer(Modifier.width(spacing.xs))
                 Text(
                     "新对话",
                     style = MaterialTheme.typography.titleMedium.copy(

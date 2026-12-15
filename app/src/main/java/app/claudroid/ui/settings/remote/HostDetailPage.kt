@@ -34,8 +34,8 @@ import app.claudroid.remote.RemotePhase
 import app.claudroid.remote.RemoteRuntime
 import app.claudroid.remote.RemoteTunnelStatus
 import app.claudroid.ui.components.PrimaryButton
-import app.claudroid.ui.components.WarmSwitch
 import app.claudroid.ui.glass.GlassPreviewHost
+import app.claudroid.ui.glass.LiquidToggle
 import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.settings.components.SettingsCard
 import app.claudroid.ui.settings.components.SettingsDropdown
@@ -533,7 +533,7 @@ internal fun HostDetailContent(
                             else -> "开启后可从公网访问主机"
                         },
                         trailing = {
-                            WarmSwitch(
+                            LiquidToggle(
                                 checked = tunnelOn,
                                 onCheckedChange = { wantUp ->
                                     if (!tunnelBusy) onTunnel(if (wantUp) "start" else "stop")
