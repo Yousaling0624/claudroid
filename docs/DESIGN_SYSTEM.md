@@ -1,8 +1,7 @@
 # Claudroid 设计系统（Compose）
 
 > 新增界面、改视觉或评审 UI 前先读本文。它是 `app/src/main/java/app/claudroid/ui/` 的
-> 操作手册；设计语言的来龙去脉见 [`DESIGN.md`](DESIGN.md)，Flutter 模块的历史规范见
-> [`DESIGN_FLUTTER.md`](DESIGN_FLUTTER.md)。
+> 操作手册；设计语言的来龙去脉见 [`DESIGN.md`](DESIGN.md)。
 
 设计语言是**暖纸色 + 陶土橙**：平面纸张、1dp 发丝描边、衬线体承载助手的声音。
 橙色是焦点色，不是主题色：只出现在用户要点的动作、聚焦边框和少量品牌标记上。

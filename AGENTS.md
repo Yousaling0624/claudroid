@@ -22,7 +22,6 @@
 | OpenAI 兼容 / 协议翻译 | `docs/subsystems/proxy.md` | `docs/ARCHITECTURE.md` §10；`OpenAiMappingTest` |
 | Kotlin 数据 / 会话 / 平台通道 | `docs/subsystems/app.md` | `docs/BRIDGE_CONTRACT.md`、`docs/BACKUP.md` |
 | 新增 UI / 视觉改动 | `.claude/skills/compose-dev/SKILL.md`、`docs/DESIGN_SYSTEM.md` | `docs/DESIGN.md`、`app/src/main/java/app/claudroid/ui/theme/` |
-| Flutter UI / 交互 | `docs/subsystems/flutter.md` | `docs/DESIGN_FLUTTER.md`、`docs/BRIDGE_CONTRACT.md` |
 | bridge / 远程主机 | `docs/subsystems/bridge.md` | `docs/REMOTE_HOST.md`、`docs/BRIDGE_CONTRACT.md` |
 | 构建 / CI / 发布 | `docs/subsystems/release.md` | `.github/workflows/` |
 | 分派 subagent | `docs/AGENT_WORKFLOW.md` | — |
@@ -34,15 +33,14 @@
 
 - 开发机：WSL2（Linux 6.18，仓库 `~/project/claudroid`）+ Windows 11；Windows 工具链为
   JDK 25 LTS `C:\dev-toolchain\jdk`、Android SDK `C:\dev-toolchain\sdk`（platform 37.0 /
-  build-tools 36.0.0）、Flutter 3.47.9 `C:\dev-toolchain\flutter`。
+  build-tools 36.0.0）。
 - WSL 只有 Java 25，**不直接跑 Gradle**；统一用 `~/bot/bin/wsl-gradle.sh`（`wslpath` +
-  `gradlew.bat`，使用 Windows JDK 25 + SDK）。Flutter 用 `~/bot/win-flutter.sh`，
-  `FLUTTER_PROJECT=<checkout>/flutter` 指定 checkout。
+  `gradlew.bat`，使用 Windows JDK 25 + SDK）。
 - `adb` 在 WSL：`/usr/bin/adb`（Android tools 37.0.0p1）；没有 `jq` / `shellcheck`，脚本不要依赖。
 
 ### 运行环境（App）
 
-- 包名 `app.claudroid`，入口 `.MainActivity`（`FlutterActivity`）；
+- 包名 `app.claudroid`，入口 `.MainActivity`（`ComponentActivity` + Compose）；
   `minSdk 26 / targetSdk 28 / compileSdk 37`，`targetSdk 28` 是 PRoot/jail 的前提。
 - 无 root：Termux PRoot + Debian rootfs；有 root：`su` + busybox `chroot`。
 - **Android 虚拟机**：MuMu 跑在 Windows 侧（x86_64，720×1280，API 30+）；WSL 通过
@@ -73,13 +71,12 @@
 
 ## 1. 项目范围
 
-- `app/`：Android 客户端；Kotlin 引擎、数据层、会话逻辑、平台通道。
-- `flutter/`：add-to-app 模块，Gradle 构建必需；应用界面由 Compose 前端承载
-  （`app/src/main/java/app/claudroid/ui/`，见 `docs/DESIGN.md`），Dart 侧保留通道与历史界面。
+- `app/`：Android 客户端；Kotlin 引擎、数据层、会话逻辑与 Jetpack Compose 界面
+  （`app/src/main/java/app/claudroid/ui/`，见 `DESIGN.md`、`docs/DESIGN_SYSTEM.md`）。
 - `tools/`：构建期工具，尤其是 `fetch-proot.py`。
 - `bridge/`：主机侧守护进程（TypeScript / Node 20+），单独构建、测试、npm 分发。
 - `.github/`：PR 检查与 push main 自动发版。
-- `prototype/`：Compose 时期的历史原型；当前视觉以 `docs/DESIGN_FLUTTER.md` 与截图为淮。
+- `prototype/`：Compose 时期的历史原型；当前视觉以 `DESIGN.md` 与 `docs/DESIGN_SYSTEM.md` 为准。
 - 生成物不提交：`jniLibs/`、APK、`dist/`、`build/`、`local.properties`、`attachments/`。
 
 ## 2. 标准工作流
@@ -111,30 +108,26 @@
 
 | 改动范围 | 命令 | 在哪跑 |
 | --- | --- | --- |
-| Android / Kotlin | `~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false` | WSL，委托 Windows |
+| Android / Kotlin | `~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug` | WSL，委托 Windows |
 | UI 设计字面量 | `python3 tools/check-design-literals.py` | WSL（纯 Python） |
-| Flutter | `FLUTTER_PROJECT=$PWD/flutter ~/bot/win-flutter.sh analyze` / `test` | WSL → Windows |
 | bridge | `cd bridge && npm ci && npm test && npm run build` | WSL（Node 22） |
 | 发版脚本 | `bash -n .github/scripts/release-notes.sh` | WSL |
 | Android VM | `adb devices -l`；`adb install -r ...`；`~/project/android-use/bin/android-use app launch app.claudroid`；`... observe / wait / logs` | WSL + MuMu |
 | CI | PR 跑 `ci.yml`；push `main` 跑 `release.yml` | GitHub Actions |
 
-- `-Pandroid.newDsl=false` 必须在命令行（Flutter 插件 + AGP 9 兼容开关）；CI/原生
-  Linux/Windows 用 `./gradlew`，本地 WSL 一律走 helper。
-- 首次或 `tools/fetch-proot.py` 变更后先 `python3 tools/fetch-proot.py --all`；`pubspec`
-  变更后先 `FLUTTER_PROJECT=$PWD/flutter ~/bot/win-flutter.sh pub get`
-  （Windows/原生可直接 `cd flutter && flutter pub get`）。
+- CI/原生 Linux/Windows 用 `./gradlew`，本地 WSL 一律走 helper。
+- 首次或 `tools/fetch-proot.py` 变更后先 `python3 tools/fetch-proot.py --all`。
 - WSL/UNC 构建若报 `UNC path is missing hostname`，`wsl-gradle.sh` 会自动清理 depfile；
-  手工构建时删掉 `flutter_build.d` 重跑。这是环境问题，不要改仓库代码。
+  这是环境问题，不要改仓库代码。
 - 区分「环境问题」与「代码问题」；环境偶发失败可重试一次并注明，代码问题必须修。
 
 ## 3. 版本与发布
 
 - **不要手动升版本号、打 tag、发 Release。** 本地 `versionName` 由 `localVersionName()`
   推导（无 tag 时 `0.1.0-dev`），只是本地基线。
-- push `main`（命中 `app/**`、`flutter/**`、`tools/**`、Gradle 或工作流路径）时，
+- push `main`（命中 `app/**`、`tools/**`、Gradle 或工作流路径）时，
   `release.yml` 会：生成 `versionName = 0.1.<run_number>`、`versionCode = 1000 + run_number`；
-  装 Flutter 3.47.9；跑单测 + `assembleRelease`；上传 APK + sha256；创建/更新 Release。
+  跑单测 + `assembleRelease`；上传 APK + sha256；创建/更新 Release。
 - 纯文档改动不命中路径，不会发版；不要为了发版改无关文件。
 - `bridge/` 单独测试与分发，不进入 App 发版路径；npm 版本由 `bridge-release.yml` 计算。
 - 签名密钥只放 GitHub Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
@@ -189,7 +182,7 @@
 
 > 写/审代码前先读 `docs/code-standards.md`；下面是摘要，冲突时以本文为准。
 
-- Kotlin official style；Flutter 只用 `prism_ui`，不 import Material；视觉细则见 `docs/DESIGN_FLUTTER.md`。
+- Kotlin official style；界面只用 Jetpack Compose（`ui/`），视觉细则见 `DESIGN.md` 与 `docs/DESIGN_SYSTEM.md`。
 - 新增 UI / 视觉改动前先读 `docs/DESIGN_SYSTEM.md`；Compose UI 代码禁止设计字面量
   （`Color(0x…)`、`.dp`、`.sp`、数字圆角），令牌文件与 `tools/design-literals-allowlist.txt`
   的存量清单除外；提交前跑 `python3 tools/check-design-literals.py`。
@@ -213,8 +206,8 @@
 
 ## 9. 测试
 
-- 新增/修改纯逻辑必须补单测：Kotlin `app/src/test/**`；Flutter `flutter/test/**`；
-  daemon `bridge/test/**`（vitest）；对应命令全量通过（Android 命令均带 `-Pandroid.newDsl=false`）。
+- 新增/修改纯逻辑必须补单测：Kotlin `app/src/test/**`；daemon `bridge/test/**`（vitest）；
+  对应命令全量通过。
 - 不 mock 网络「凑覆盖率」；用真实响应样例喂纯解析函数；不删除、不跳过已有测试。
 - 真机项（PRoot 启动、chroot、DNS、root、安装升级）CI 覆盖不了；改到相关路径时在 Android VM
   上用 `android-use` 冒烟，并记录结果与未覆盖项。

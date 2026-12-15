@@ -16,9 +16,9 @@
 | --- | --- | --- | --- | --- | --- |
 | L01 | 引擎/删除 | 删 jail 前必须先 `umount`，只走 `RootExec.deleteJail()` | 1 次（历史） | ARCHITECTURE §4.1 | 生效 |
 | L02 | 引擎/兼容 | `targetSdk` 保持 28，升级前先证明 PRoot/二进制可执行 | 1 次（历史） | ARCHITECTURE §3 | 生效 |
-| L03 | 构建 | Gradle 命令必须带 `-Pandroid.newDsl=false` | 1 次（历史） | `ci.yml` | 生效 |
+| L03 | 构建 | Gradle 命令必须带 `-Pandroid.newDsl=false` | 1 次（历史） | `ci.yml` | 已退役 |
 | L04 | 构建/环境 | WSL 构建走 `~/bot/bin/wsl-gradle.sh` | 1 次（历史） | `wsl-gradle.sh` | 生效 |
-| L05 | 构建/Flutter | `flutter/` 验证在 Windows 侧跑 | 1 次（历史） | `win-flutter.sh` | 生效 |
+| L05 | 构建/Flutter | `flutter/` 验证在 Windows 侧跑 | 1 次（历史） | `win-flutter.sh` | 已退役 |
 | L06 | 提交 | 禁止 `git add -A` / `git add .` | 1 次（历史） | `.gitignore` | 生效 |
 | L07 | CI/流程 | CI 红灯不许合并、不许发版 | 1 次（历史） | `ci.yml` / `release.yml` | 生效 |
 | L08 | 发布 | 不手改版本号 / tag / Release | 1 次（历史） | AGENTS §3 | 生效 |
@@ -51,12 +51,14 @@
 
 ## L03 Gradle 必须带 `-Pandroid.newDsl=false`
 
+- **状态**：已退役（2026-12-15 移除 Flutter 模块后不再需要该开关）。
+
 - **领域**：构建 · **出现**：1 次（历史） · **状态**：生效
 - **原因**：Flutter 插件解析 AGP 的 legacy `BaseExtension`，AGP 9 的新 DSL 不再注册它；
   这个参数只能从命令行传，`settings.gradle.kts` 里设不了。
 - **规则**：所有 `testDebugUnitTest` / `assembleDebug` / `assembleRelease` 命令都带
   `-Pandroid.newDsl=false`。漏掉会触发 Flutter 插件 NPE。
-- **证据**：`.github/workflows/ci.yml`；`docs/FLUTTER.md`。
+- **证据**：`.github/workflows/ci.yml`。
 
 ## L04 WSL 构建走 Windows 工具链
 
@@ -68,6 +70,8 @@
 - **证据**：`~/bot/TICK.md`；脚本本体 `~/bot/bin/wsl-gradle.sh`。
 
 ## L05 Flutter 验证在 Windows 侧做
+
+- **状态**：已退役（2026-12-15 Flutter 前端已删除，界面统一为 Jetpack Compose）。
 
 - **领域**：构建/Flutter · **出现**：1 次（历史） · **状态**：生效
 - **原因**：WSL 没有 Flutter；`flutter/` 是应用唯一前端，Gradle 构建也依赖它。

@@ -33,11 +33,10 @@
 - 纯逻辑（协议翻译、路径/参数拼装、解析、设置迁移）必须补 `app/src/test/**` 单测。
 - 协议字段变化必须在 `OpenAiMappingTest` 补纯函数测试；用真实响应样例喂纯解析函数。
 
-## 3. Flutter
+## 3. Compose UI
 
-- 只用 `prism_ui`，不 import Material；视觉细则看 `docs/DESIGN_FLUTTER.md`。
+- 视觉细则看 `docs/DESIGN_SYSTEM.md`，禁止设计字面量。
 - 流式 UI 自动滚底；用户上翻后不强行拉回；错误提示给下一步操作，不只给报错码。
-- 纯逻辑补 `flutter/test/**`；验证用 `FLUTTER_PROJECT=$PWD/flutter ~/bot/win-flutter.sh analyze|test`。
 
 ## 4. 接口与安全
 

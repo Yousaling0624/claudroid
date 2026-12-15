@@ -5,7 +5,6 @@ on:
   pull_request:
     paths:
       - 'app/**'
-      - 'flutter/**'
       - 'bridge/**'
       - 'tools/**'
       - 'gradle/**'
@@ -55,41 +54,9 @@ jobs:
           "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" >/dev/null
         shell: bash
 
-      # The Flutter UI is the only frontend; every Gradle build needs the SDK.
-      # Pinned to an exact stable release, same as release.yml: flutter/pubspec.yaml
-      # requires >=3.47.0, and moving the SDK changes the generated module project.
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.47.9'
-          channel: stable
-          cache: true
-
       # v6 moves caching into a proprietary component; v5 is Node 24 and still MIT.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
-
-      # settings.gradle.kts reads flutter.sdk from local.properties (or FLUTTER_ROOT).
-      # local.properties is gitignored, so it is written here rather than committed.
-      - name: Point Gradle at the Flutter SDK
-        run: |
-          flutter_root="${FLUTTER_ROOT:-$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")}"
-          test -d "$flutter_root/bin"
-          echo "flutter.sdk=$flutter_root" >> local.properties
-          cat local.properties
-
-      # Generates flutter/.android/Flutter, which settings.gradle.kts checks for.
-      - name: Generate Flutter module project
-        working-directory: flutter
-        run: flutter pub get
-
-      - name: Analyze Flutter UI
-        working-directory: flutter
-        run: flutter analyze
-
-      - name: Test Flutter UI
-        working-directory: flutter
-        run: flutter test
 
       - name: Restore proot runtime
         uses: actions/cache@v6
@@ -105,16 +72,13 @@ jobs:
       - name: Check release notes script
         run: bash -n .github/scripts/release-notes.sh
 
-      # -Pandroid.newDsl=false is required: Flutter's plugin resolves AGP's legacy
-      # BaseExtension, which AGP 9's new DSL no longer registers. It cannot be set
-      # from settings.gradle.kts, so it stays on the command line.
       - name: Unit tests
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest -Pandroid.newDsl=false
+          ./gradlew --no-daemon testDebugUnitTest
 
       - name: Assemble debug APK
-        run: ./gradlew --no-daemon assembleDebug -Pandroid.newDsl=false
+        run: ./gradlew --no-daemon assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7

@@ -11,8 +11,8 @@ Agent 就能真正操作这台设备（刷 Magisk 模块、改系统文件、执
 [`docs/REMOTE_HOST.md`](docs/REMOTE_HOST.md)。
 
 ```
-┌──────────── Android App（Kotlin 引擎 + Flutter 前端）────────────┐
-│  会话列表 / 对话流 / 设置（Flutter，唯一前端）                    │
+┌────────── Android App（Kotlin 引擎 + Jetpack Compose 前端）──────────┐
+│  会话列表 / 对话流 / 设置 / 工作区（Compose，唯一前端）             │
 │    · 流式输出、思考/工具合并折叠、消息编辑/重新回答、费用/耗时   │
 │    · Anthropic / OpenAI 兼容端点 + 服务商预设 + 模型列表         │
 ├─────────────────── 引擎层（纯 Kotlin，零第三方 SDK）─────────────┤
@@ -33,11 +33,11 @@ Agent 就能真正操作这台设备（刷 Magisk 模块、改系统文件、执
 
 ## 界面
 
-应用使用 **Flutter 前端**（`flutter/`，唯一前端）：视觉方向是 **FlClash 结构 + Claude 质感**：
-分组列表、液态玻璃与统一动效沿用 FlClash，底色与文字改用暖纸 + 陶土橙，助手正文与首页问候
-使用衬线。界面只由 Flutter 渲染，业务逻辑仍全部在 Kotlin 引擎里，两者通过冻结的桥接契约
-通信。视觉规则见 [`docs/DESIGN_FLUTTER.md`](docs/DESIGN_FLUTTER.md)；Compose 时代的
-[`docs/DESIGN.md`](docs/DESIGN.md) 只作历史参考。
+应用使用 **Jetpack Compose 前端**（`app/src/main/java/app/claudroid/ui/`）：视觉方向是
+**FlClash 结构 + Claude 质感**：分组列表、液态玻璃与统一动效沿用 FlClash，底色与文字改用
+暖纸 + 陶土橙，助手正文与首页问候使用衬线。界面与状态直接由 Compose 承载，业务逻辑在
+Kotlin 引擎里，不再经过 Flutter/平台通道。视觉规则见 [`DESIGN.md`](DESIGN.md) 与
+[`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md)。
 
 | 首页 | 侧边栏抽屉 | 对话（浅色） |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ Agent 就能真正操作这台设备（刷 Magisk 模块、改系统文件、执
 | --- | --- |
 | ![模型选择](docs/screenshots/models.png) | ![思考与工具折叠](docs/screenshots/thinking.png) |
 
-截图来自 MuMu 模拟器上的 Flutter 前端（720×1280），覆盖浅色 / 深色、模型下拉与嵌套折叠。
+截图来自 MuMu 模拟器（720×1280），覆盖浅色 / 深色、模型下拉与嵌套折叠。
 模型档位从顶栏的模型按钮向下展开。`prototype/index.html` 是 Compose 时期的可点击原型，
 保留作历史交互参考，支持深链：`#chat` / `#settings`、`?theme=dark`、`?still=1`。
 
@@ -111,26 +111,22 @@ Android 10 起，`targetSdk ≥ 29` 的应用**不允许 exec() 自己数据目�
 
 ### 构建
 
-需要 JDK 25、Android SDK（platform 37.0 + build-tools 36.0.0）、Python 3，以及 **Flutter SDK**
-（界面唯一实现是 `flutter/`，Gradle 构建必须能找到它）。
+需要 JDK 25、Android SDK（platform 37.0 + build-tools 36.0.0）、Python 3。
 
 ```bash
 python3 tools/fetch-proot.py --all     # 下载并打包 PRoot 运行时
-cd flutter && flutter pub get          # 生成 flutter/.android/（Windows 侧；WSL 见下）
-cd ..
 
-# 本机 WSL 开发机（Windows JDK 25 / SDK / Flutter）：
-~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false
+# 本机 WSL 开发机（Windows JDK 25 / SDK）：
+~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug
 
 # Windows / 原生 Linux（JDK 25 + SDK 已就绪）：
-# ./gradlew testDebugUnitTest assembleDebug -Pandroid.newDsl=false
+# ./gradlew testDebugUnitTest assembleDebug
 
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-> WSL 里没有 Flutter：`pub get` / `analyze` / `test` 用
-> `FLUTTER_PROJECT=... ~/bot/win-flutter.sh`；Gradle 不要直接 `./gradlew`，用
-> `~/bot/bin/wsl-gradle.sh`。环境细节见 [`AGENTS.md`](AGENTS.md) §0。
+> WSL 里 Gradle 不要直接 `./gradlew`，用 `~/bot/bin/wsl-gradle.sh`。
+> 环境细节见 [`AGENTS.md`](AGENTS.md) §0。
 
 ### 在 Android 虚拟机 / 模拟器上验证
 
@@ -155,29 +151,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 视觉验收才截图：`~/project/android-use/bin/android-use shot --annotate --path /tmp/ui.png`。
 MuMu 覆盖不了 arm64、root/chroot、DNS、Magisk、真实升级路径；这些仍要真机验证。
 
-Gradle 通过 `local.properties` 的 `flutter.sdk`（或环境变量 `FLUTTER_ROOT`）定位 Flutter。
-`-Pandroid.newDsl=false` 是 Flutter Gradle 插件 + AGP 9 的已知兼容开关，原因见
-[`docs/FLUTTER.md`](docs/FLUTTER.md)。
-
-Windows 可用仓库脚本一键装工具链，再执行 `tools/build-apk.sh`（Flutter SDK 需另行安装，
-并在 `local.properties` 写 `flutter.sdk`，或导出 `FLUTTER_ROOT`）：
+Windows 可用仓库脚本一键装工具链，再执行 `tools/build-apk.sh`：
 
 ```bash
 bash tools/setup-toolchain.sh     # JDK25 / cmdline-tools / SDK / Gradle → C:\dev-toolchain
-cd flutter && flutter pub get
-cd .. && bash tools/build-apk.sh
+bash tools/build-apk.sh
 ```
 
 也可以用 Android Studio 直接打开项目。
-
-改了 `flutter/` 时另跑纯前端检查。WSL 用：
-
-```bash
-FLUTTER_PROJECT="$PWD/flutter" ~/bot/win-flutter.sh analyze
-FLUTTER_PROJECT="$PWD/flutter" ~/bot/win-flutter.sh test
-```
-
-Windows 侧可直接 `cd flutter && flutter analyze && flutter test`。
 
 
 ### CI / 发版
@@ -281,23 +262,17 @@ claudroid/
 │   ├── data/                   设置(DataStore) + 服务商预设 + 会话(JSON 文件)
 │   ├── engine/                 容器组装、PRoot / chroot、CLI 进程与 OpenAI 兼容桥
 │   ├── chat/                   会话逻辑：回合、历史重放、中断修复、分支
-│   ├── bridge/                 Flutter 桥接：MethodChannel / EventChannel、平台视图
-│   └── MainActivity.kt         唯一宿主：复用缓存引擎并挂载 Flutter
+│   └── ui/                     Jetpack Compose 界面、玻璃材质与设计令牌
+│   └── MainActivity.kt         唯一宿主：ComponentActivity + Compose 路由
 ├── app/src/test/java/…         单测（协议翻译 / 解析 / tar / proot 参数 / 会话逻辑）
-├── flutter/                    唯一前端（add-to-app 模块）
-│   ├── lib/bridge/             MethodChannel / EventChannel 封装与事件折叠
-│   ├── lib/models/             Dart 侧数据结构
-│   └── lib/ui/                 页面、设置二级页与 prism_ui 组件
 ├── bridge/                     主机侧守护进程（Node 20+，远程主机；不参与 Android 构建）
 │   ├── src/                    配对 / turn / SSE / 权限 / 文件 RPC / 隧道
 │   └── test/                   vitest：协议、权限、重连、路径逃逸
 ├── prototype/index.html        Compose 时期的高保真原型（历史参考）
 ├── docs/
 │   ├── ARCHITECTURE.md         引擎架构、执行路径与 Auto 模型
-│   ├── DESIGN.md               Compose 时期的视觉规范（历史参考）
-│   ├── DESIGN_FLUTTER.md       Flutter 前端的视觉规范
-│   ├── FLUTTER.md              Flutter 模块结构、构建配方与 flag 的由来
-│   ├── BRIDGE_CONTRACT.md      Kotlin ↔ Dart 桥接契约（冻结）
+│   ├── DESIGN.md               Compose 视觉规范
+│   ├── DESIGN_SYSTEM.md        设计令牌与密度规范
 │   ├── REMOTE_HOST.md          远程主机：守护进程、配对、隧道、安全模型
 │   ├── AGENT_WORKFLOW.md       subagent 分工与成本分层
 │   └── screenshots/            发布前端截图
@@ -359,7 +334,7 @@ Claude Code CLI --(Anthropic /v1/messages)--> 127.0.0.1:<随机端口>  内置�
   支持逐条允许 / 拒绝。
 - 远程同一设备默认最多 4 个 turn 并发（主机 `maxConcurrentTurns` 可配），同一 CLI 会话仍不允许并发 resume；本地引擎仍为单 turn。隧道 binary 需装在主机侧。
 - 一个 turn 一个进程（+ `--resume`），换来稳定；代价是每轮约 100 ms 启动开销。
-- 截图为 Flutter 前端的真实截图。
+- 截图为 Compose 前端的真实截图。
 
 ## 许可证
 

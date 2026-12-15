@@ -5,11 +5,10 @@ on:
     branches: [main]
     tags:
       # Dev previews are cut from feature branches. They share this workflow so
-      # signing and the Flutter packaging checks stay identical to stable builds.
+      # signing and packaging checks stay identical to stable builds.
       - 'v*-dev*'
     paths:
       - 'app/**'
-      - 'flutter/**'
       - 'tools/**'
       - 'gradle/**'
       - 'gradlew'
@@ -59,32 +58,9 @@ jobs:
           "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" >/dev/null
         shell: bash
 
-      # Pinned to an exact stable release, same as ci.yml: flutter/pubspec.yaml requires
-      # >=3.47.0, and moving the SDK changes the generated module project.
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.47.9'
-          channel: stable
-          cache: true
-
       # v6 moves caching into a proprietary component; v5 is Node 24 and still MIT.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
-
-      # settings.gradle.kts reads flutter.sdk from local.properties (or FLUTTER_ROOT).
-      # local.properties is gitignored, so it is written here rather than committed.
-      - name: Point Gradle at the Flutter SDK
-        run: |
-          flutter_root="${FLUTTER_ROOT:-$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")}"
-          test -d "$flutter_root/bin"
-          echo "flutter.sdk=$flutter_root" >> local.properties
-          cat local.properties
-
-      # Generates flutter/.android/Flutter, which settings.gradle.kts checks for.
-      - name: Generate Flutter module project
-        working-directory: flutter
-        run: flutter pub get
 
       - name: Restore proot runtime
         uses: actions/cache@v6
@@ -138,33 +114,16 @@ jobs:
           echo "CLAUDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "CLAUDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
-      # -Pandroid.newDsl=false is required by Flutter's Gradle plugin (it resolves AGP's
-      # legacy BaseExtension); it cannot be set from settings.gradle.kts, so it stays on
-      # the command line. The Flutter UI is always part of the app now.
       - name: Unit tests
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest -Pandroid.newDsl=false
+          ./gradlew --no-daemon testDebugUnitTest
 
       - name: Assemble APK
         run: |
           ./gradlew --no-daemon ${{ steps.version.outputs.apk_task }} \
             -PversionName="${{ steps.version.outputs.version }}" \
-            -PversionCode="${{ steps.version.outputs.version_code }}" \
-            -Pandroid.newDsl=false
-
-      # The Flutter UI is the only frontend; assert its engine and assets really made
-      # it into the APK so a packaging regression cannot silently ship an empty shell.
-      - name: Verify Flutter frontend is packaged
-        run: |
-          if [ "${{ steps.version.outputs.variant }}" = "dev" ]; then
-            apk="app/build/outputs/apk/dev/app-dev.apk"
-          else
-            apk="app/build/outputs/apk/release/app-release.apk"
-          fi
-          test -f "$apk"
-          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libapp.so'
-          unzip -l "$apk" | grep -q 'assets/flutter_assets/AssetManifest.bin'
+            -PversionCode="${{ steps.version.outputs.version_code }}"
 
       - name: Rename & checksum
         run: |

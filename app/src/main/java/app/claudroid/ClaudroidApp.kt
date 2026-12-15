@@ -91,14 +91,6 @@ class AppContainer(app: Application) {
     /** Background schedule (docs/BACKUP.md §5.5); synced on launch and after saveConfig. */
     val backupScheduler = AutoBackupScheduler(app)
 
-    /**
-     * Terminal state is owned by BridgePlugin, but the auto-backup JobService can run
-     * without a Flutter engine attached. The bridge installs this probe on attach;
-     * null means no terminal can be running, so the job proceeds.
-     */
-    @Volatile
-    var terminalProbe: (() -> Boolean)? = null
-
     private val chats = mutableMapOf<String, ChatController>()
 
     /** One controller per session, kept alive so a running turn survives navigation. */

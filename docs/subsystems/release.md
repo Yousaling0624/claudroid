@@ -29,5 +29,5 @@ FLUTTER_PROJECT=$PWD/flutter ~/bot/win-flutter.sh test
 ## 入口
 
 - `.github/workflows/ci.yml`、`release.yml`、`bridge-release.yml`
-- `.github/scripts/`、`app/build.gradle.kts`、`flutter/pubspec.yaml`
-- `docs/FLUTTER.md` §构建；完整验证矩阵见 `AGENTS.md` §2.3。
+- `.github/scripts/`、`app/build.gradle.kts`
+- 完整验证矩阵见 `AGENTS.md` §2.3。

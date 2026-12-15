@@ -8,7 +8,6 @@
 | 引擎 | PRoot / chroot / jail / CLI 进程 / stream-json / 安装升级 | [engine.md](engine.md) | `ARCHITECTURE.md` §2–9、§11 |
 | 代理 | Anthropic / OpenAI 协议、流式、tool_calls、reasoning | [proxy.md](proxy.md) | `ARCHITECTURE.md` §10 |
 | App | Kotlin 数据层、会话、平台通道、备份、远程主机 | [app.md](app.md) | `BRIDGE_CONTRACT.md`、`BACKUP.md` |
-| Flutter | 聊天 / 首页 / 设置 / 抽屉 / 工作区、主题与动效 | [flutter.md](flutter.md) | `DESIGN_FLUTTER.md`、`FLUTTER.md`、`BRIDGE_CONTRACT.md` |
 | Bridge | 主机侧 daemon、配对、远程会话、隧道 | [bridge.md](bridge.md) | `REMOTE_HOST.md`、`BRIDGE_CONTRACT.md` |
 | 发布 | Gradle / AGP、CI、签名、release notes | [release.md](release.md) | `AGENTS.md` §3、`.github/workflows/` |
 

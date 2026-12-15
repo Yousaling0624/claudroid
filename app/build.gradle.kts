@@ -146,8 +146,6 @@ android {
         create("dev") {
             initWith(getByName("release"))
             applicationIdSuffix = ".dev"
-            // The Flutter module only publishes debug/profile/release variants.
-            matchingFallbacks += listOf("release")
             signingConfig = signingConfigs.findByName("env") ?: signingConfigs.getByName("debug")
         }
     }
@@ -217,9 +215,6 @@ tasks.named("preBuild").configure {
 }
 
 dependencies {
-    // The Flutter UI is the app's only frontend (settings.gradle.kts always includes it).
-    implementation(project(":flutter"))
-
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.activity:activity-compose:1.9.3")

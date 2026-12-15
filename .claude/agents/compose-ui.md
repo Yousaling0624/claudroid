@@ -26,8 +26,6 @@ add-to-app 模块，Dart 侧只保留通道与历史界面，除非 brief 明确
 - `app/src/main/java/app/claudroid/ui/**`：页面、组件、主题令牌、玻璃材质、Markdown 与动效。
 - `app/src/test/**`：Compose 截图测试（Roborazzi + Robolectric）与纯逻辑测试。
 - 展示相关的 Kotlin 小改动（`chat/` 的展示字段、`bridge/` 的只读数据）在 brief 明确时一并处理。
-- `flutter/**` 只在 brief 明确要求维护该模块时处理；那时先读 `docs/subsystems/flutter.md`
-  与 `docs/DESIGN_FLUTTER.md`，或把任务交给 Flutter 侧负责人。
 
 ## 设计约束
 
@@ -49,7 +47,6 @@ add-to-app 模块，Dart 侧只保留通道与历史界面，除非 brief 明确
 ## 成本分层（重要）
 
 - 你是设计负责人：定共享 token、信息层级、材质与动效，并做最终 2–3 张关键截图评审。
-- 机械实现可以拆给 `ui-impl`（按你冻结的 spec）；你只保留需要审美判断的部分。
 - 不要在这个代理里跑完整 `~/bot/bin/wsl-gradle.sh testDebugUnitTest assembleDebug -Pandroid.newDsl=false`、
   反复安装/点按/截图；例行构建与机械检查交给 `qa-build`（Haiku）。
 - 需求中途追加时，先让主会话更新 brief/spec，再继续实现，避免重复读上下文。
