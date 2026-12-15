@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.LiquidButton
 import app.claudroid.ui.glass.glassSurface
 import app.claudroid.ui.theme.AppIcons
 import app.claudroid.ui.theme.AppType
@@ -258,14 +259,14 @@ private fun TitlePill(
     val shapes = ClaudroidTheme.shapes
     val sizes = ClaudroidTheme.sizes
     val spacing = ClaudroidTheme.spacing
-    Row(
-        Modifier
-            .fillMaxSize()
-            .pressFeedback(enabled = hasMenu, shape = shapes.fullShape, dragMorph = true)
-            .glassSurface(GlassSurfaceStyle.Chrome, shapes.fullShape)
-            .quietClickable(enabled = hasMenu) { onClick?.invoke() }
-            .padding(horizontal = sizes.titlePillHorizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
+    LiquidButton(
+        onClick = { onClick?.invoke() },
+        modifier = Modifier.fillMaxSize(),
+        enabled = hasMenu,
+        shape = shapes.fullShape,
+        height = sizes.chromeButton,
+        contentPadding = sizes.titlePillHorizontalPadding,
+        contentSpacing = spacing.xxs,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -294,7 +295,6 @@ private fun TitlePill(
             }
         }
         if (hasMenu) {
-            Spacer(Modifier.width(spacing.xxs))
             RotatingChevron(
                 expanded = menuOpen,
                 tint = colors.textTertiary,

@@ -73,12 +73,12 @@ import app.claudroid.ui.components.GlassIconButton
 import app.claudroid.ui.components.ModelListSheet
 import app.claudroid.ui.components.PrimaryButton
 import app.claudroid.ui.components.SettingsGlassDialog
-import app.claudroid.ui.components.WarmSwitch
 import app.claudroid.ui.components.pageTransition
 import app.claudroid.ui.components.pressFeedback
 import app.claudroid.ui.components.quietClickable
 import app.claudroid.ui.gallery.DesignGalleryScreen
 import app.claudroid.ui.glass.GlassPreviewHost
+import app.claudroid.ui.glass.LiquidToggle
 import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.settings.backup.BackupPage
 import app.claudroid.ui.settings.components.SettingsCard
@@ -1480,7 +1480,7 @@ private fun AppearancePage(
                     title = "玻璃效果",
                     subtitle = "关闭或低内存设备上使用半透明实色 + 1dp 描边，更省电也更清晰",
                     trailing = {
-                        WarmSwitch(settings.glassEffect) { enabled ->
+                        LiquidToggle(settings.glassEffect) { enabled ->
                             onEdit { it.copy(glassEffect = enabled) }
                         }
                     },
@@ -1528,7 +1528,7 @@ private fun AppearancePage(
                     title = "触感反馈",
                     subtitle = "点击模型、发送、附件、会话和设置项时轻振；部分系统关闭触感后不再振动",
                     trailing = {
-                        WarmSwitch(settings.hapticsEnabled) { enabled ->
+                        LiquidToggle(settings.hapticsEnabled) { enabled ->
                             onEdit { it.copy(hapticsEnabled = enabled) }
                         }
                     },
@@ -1637,7 +1637,7 @@ private fun LabSwitch(
     SettingsItem(
         title = title,
         subtitle = subtitle,
-        trailing = { WarmSwitch(checked, onChange) },
+        trailing = { LiquidToggle(checked, onCheckedChange = onChange) },
     )
 }
 
@@ -1711,7 +1711,7 @@ private fun AdvancedPage(
                     title = "启动时自动检查更新",
                     subtitle = "关闭后仍可在「引擎与权限」手动检查",
                     trailing = {
-                        WarmSwitch(settings.autoUpdate) { on ->
+                        LiquidToggle(settings.autoUpdate) { on ->
                             onEdit { it.copy(autoUpdate = on) }
                         }
                     },

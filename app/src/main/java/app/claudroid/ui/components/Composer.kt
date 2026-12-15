@@ -65,6 +65,7 @@ import app.claudroid.chat.PendingMessage
 import app.claudroid.core.AttachmentRefs
 import app.claudroid.ui.glass.GlassPreviewHost
 import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.LiquidButton
 import app.claudroid.ui.glass.glassSurface
 import app.claudroid.ui.text.MiddleEllipsisText
 import app.claudroid.ui.theme.AppIcons
@@ -479,18 +480,14 @@ fun ClaudeComposer(
                     )
                 }
                 Spacer(Modifier.width(spacing.xxs))
-                Box(
-                    Modifier
-                        .size(sizes.composerAction)
-                        // The morph layer already presses to chromeScale; a second legacy
-                        // scale on the same button would compound into a 0.90 press.
-                        .pressFeedback(shape = fullShape, dragMorph = true)
-                        .clip(fullShape)
-                        .background(sendColor)
-                        .hapticClickable(enabled = enabled) {
-                            if (showStop) onStop() else onSend()
-                        },
-                    contentAlignment = Alignment.Center,
+                LiquidButton(
+                    onClick = { if (showStop) onStop() else onSend() },
+                    modifier = Modifier.size(sizes.composerAction),
+                    enabled = enabled,
+                    surfaceColor = sendColor,
+                    shape = fullShape,
+                    height = sizes.composerAction,
+                    contentPadding = sizes.zero,
                 ) {
                     if (showStop) {
                         Icon(

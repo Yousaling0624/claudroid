@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import app.claudroid.ui.theme.ClaudroidColors
@@ -166,6 +167,19 @@ private fun DrawScope.drawGlassEdges(colors: ClaudroidColors, tokens: GlassStyle
             endY = size.height,
         )
     )
+}
+
+/**
+ * Clips drawing to [shape]. Used by the ported Kyant0 components for their surface
+ * tint/fill overlays in `onDrawSurface`: that callback is not clipped by the modifier
+ * chain, so a round button would otherwise get square tint corners and a straight
+ * hairline across the top, outside the circle.
+ */
+internal fun DrawScope.clipToShape(shape: Shape, block: DrawScope.() -> Unit) {
+    val path = Path().apply {
+        addOutline(shape.createOutline(size, layoutDirection, this@clipToShape))
+    }
+    clipPath(path) { block() }
 }
 
 private fun Modifier.glassBackdrop(

@@ -6,6 +6,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.claudroid.ui.glass.GlassSurfaceStyle
+import app.claudroid.ui.glass.blurScaleForLevel
 import app.claudroid.ui.glass.glassTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -135,5 +136,15 @@ class ClaudroidTokensTest {
             assertTrue("light blur radius stays in the 20–28dp band", light.blurRadius in 20.dp..28.dp)
             assertEquals(1.30f, dark.saturation, 0.0001f)
         }
+    }
+
+    @Test
+    fun fixedRecipeBlurScalesMonotonicallyWithSettingAndClampsOutOfRange() {
+        assertEquals(0f, blurScaleForLevel(0), 0f)
+        assertEquals(0.5f, blurScaleForLevel(1), 0f)
+        assertEquals(1f, blurScaleForLevel(2), 0f)
+        assertEquals(2f, blurScaleForLevel(3), 0f)
+        assertEquals(blurScaleForLevel(-4), blurScaleForLevel(0))
+        assertEquals(blurScaleForLevel(99), blurScaleForLevel(3))
     }
 }

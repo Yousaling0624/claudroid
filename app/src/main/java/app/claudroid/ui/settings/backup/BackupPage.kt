@@ -34,7 +34,7 @@ import app.claudroid.backup.BackupPhase
 import app.claudroid.ui.components.GhostButton
 import app.claudroid.ui.components.PrimaryButton
 import app.claudroid.ui.components.SettingsGlassDialog
-import app.claudroid.ui.components.WarmSwitch
+import app.claudroid.ui.glass.LiquidToggle
 import app.claudroid.ui.glass.rememberPageGlass
 import app.claudroid.ui.settings.components.SettingsCard
 import app.claudroid.ui.settings.components.SettingsDropdown
@@ -358,7 +358,7 @@ fun BackupPage(
                             "关闭时仍可手动「立即备份」"
                         },
                         trailing = {
-                            WarmSwitch(draft.auto.enabled) { value ->
+                            LiquidToggle(draft.auto.enabled) { value ->
                                 if (!active) {
                                     commit(draft.copy(auto = draft.auto.copy(enabled = value)))
                                 }
@@ -444,7 +444,7 @@ fun BackupPage(
                         title = "同时恢复设置",
                         subtitle = "用备份里的设置覆盖本机；API Key、环境变量与代理设置保持不变",
                         trailing = {
-                            WarmSwitch(request.restoreSettings) { value ->
+                            LiquidToggle(request.restoreSettings) { value ->
                                 confirm = request.copy(restoreSettings = value)
                             }
                         },
